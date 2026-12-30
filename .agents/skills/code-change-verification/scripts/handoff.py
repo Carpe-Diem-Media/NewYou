@@ -8,7 +8,6 @@ OCR v1 schema verified against alibaba/open-code-review 7e5ce06, v1.13.10.
 from __future__ import annotations
 
 import argparse
-from contextlib import nullcontext
 import fcntl
 import json
 import os
@@ -24,7 +23,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, local_verification, newyou_attest, parallel_admission
+from tools import ci_attestation, full_verification_lease, local_verification, newyou_attest, parallel_admission
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -446,7 +445,7 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
-def run_disposable(argv, output):
+def run_disposable(argv, output, **options):
     # Raising inside Popen can lose the handle after the new session starts.
     # Latch both signals until we own the child and throughout its EXIT trap.
     cancelled = False
@@ -460,7 +459,7 @@ def run_disposable(argv, output):
         previous_term = signal.signal(signal.SIGTERM, cancel)
         try:
             with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
-                                  start_new_session=True) as process:
+                                  start_new_session=True, **options) as process:
                 while not cancelled:
                     try:
                         process.wait(timeout=0.1)
@@ -495,11 +494,12 @@ def local(state_path, binding, paths, focused, deep=False, *,
         require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
         require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
         workers = 4
-    with parallel_admission.exclusive() if parallel else nullcontext() as lease:
-        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
+    with full_verification_lease.acquire(verification, binding, ROOT) as lease:
+        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port,
+                         verification=verification)
 
 
-def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port):
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *, verification):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -527,7 +527,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
     deep = deep or classify_deep_application_changes(paths)
-    if lease is not None:
+    if verification == "parallel":
         seed = 17 if seed is None else seed
         verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
                   '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
@@ -562,12 +562,15 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             commands.append([*TEST_MIX, 'check.deep'])
             kinds.append('deep')
     assets = None
-    if lease is None and local_verification.supports_serial_tailwind():
+    if verification == "serial" and local_verification.supports_serial_tailwind():
         argv = [sys.executable, '-m', 'tools.local_verification', 'prepare-serial-tailwind']
         log = state_path.parent / 'serial-tailwind.log'
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
+        lease.begin("asset")
         with private_output(log) as output:
-            status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT).returncode
+            status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                    pass_fds=(lease.fd,), env=lease.environment()).returncode
+        lease.complete()
         require(status == 0, f'serial Tailwind preparation failed; inspect {log}; no tests started')
         require(worktree()[0] == binding, 'worktree changed during serial Tailwind preparation')
         assets = dict(command=argv, exit_code=0, log=str(log))
@@ -621,7 +624,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 else:
                     immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, original_first, immediate,
+                parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
                 details = dict(reason=str(exc))
@@ -631,12 +634,25 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 save_preflight('deferred', **details)
                 raise
             save_preflight('admitted', immediate=immediate)
-            options['pass_fds'] = (lease,)
+        if disposable:
+            lease.begin("disposable", execution=argv[4], port=disposable_port)
+        elif kinds[index] == 'parallel':
+            lease.begin("parallel")
+        elif kinds[index] in ('serial', 'deep'):
+            lease.begin("shared")
+        else:
+            lease.begin("focused")
+        options.update(pass_fds=(lease.fd,), env=lease.environment(disposable=disposable))
         with private_output(log) as output:
             if disposable:
-                status = run_disposable(argv, output)
+                status = run_disposable(argv, output, **options)
             else:
                 status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        if disposable:
+            if status == 0:
+                lease.complete(disposable=True)
+        elif kinds[index] != 'parallel':
+            lease.complete()
         if status == 1 and kinds[index] == 'parallel' and workers == 4:
             # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
             reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
@@ -678,6 +694,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
+            lease.complete()
         results.append(result)
     if disposable_port is not None:
         verify_base(binding)

@@ -29,8 +29,41 @@ esac
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 docker=(docker --host unix:///var/run/docker.sock)
 
+# The broad public entrypoint obtains the same full lease before probing a
+# port or starting any DB/command. Targeted standalone Mix tasks remain free.
+# A nested handoff must present a real inherited descriptor, not merely an ID.
+managed=false
+broad=false
+case ${2:-} in
+  check|check.deep) broad=true ;;
+  do)
+    task_boundary=true
+    for word in "${@:3}"; do
+      if [[ $word == + ]]; then task_boundary=true; continue; fi
+      if [[ $task_boundary == true ]]; then
+        case ${word%,} in check|check.deep) broad=true ;; esac
+      fi
+      if [[ $word == *, ]]; then task_boundary=true; else task_boundary=false; fi
+    done ;;
+esac
+if [[ -v NEWYOU_FULL_LEASE_FD || -v NEWYOU_FULL_LEASE_ID || -v NEWYOU_FULL_LEASE_EXECUTION ]]; then
+  managed=true
+  run_id=${NEWYOU_FULL_LEASE_EXECUTION:-}
+  [[ $run_id =~ ^[0-9a-f]{32}$ && ( -z $handoff_id || $handoff_id == "$run_id" ) ]] || die 'Invalid nested full-verification execution.'
+  python3 -m tools.full_verification_lease claim "$run_id" "$port" || die 'Full-verification lease claim failed.'
+elif [[ $broad == true ]]; then
+  exec python3 -m tools.full_verification_lease direct "$port" "$handoff_id" -- "$@"
+else
+  run_id=${handoff_id:-$(openssl rand -hex 16)}
+fi
+lease_transition() {
+  if [[ $managed == true ]]; then
+    python3 -m tools.full_verification_lease "$1" "$run_id" "$port" "${@:2}"
+  fi
+}
+
 # Docker also claims the exact port. A race cannot select a replacement port.
-python3 - "$port" <<'PY' || die 'The selected loopback port is unavailable.'
+python3 - "$port" <<'PY' || { lease_transition clean || true; die 'The selected loopback port is unavailable.'; }
 import socket
 import sys
 
@@ -42,10 +75,10 @@ with socket.socket() as probe:
         sys.exit(1)
 PY
 
-run_id=${handoff_id:-$(openssl rand -hex 16)}
 container_name="newyou-test-$run_id"
 evidence=$(mktemp -d /tmp/newyou-disposable-test.XXXXXXXX)
 container=
+creation_requested=false
 owned() {
   local identity
   identity=$("${docker[@]}" inspect --format '{{.Id}} {{index .Config.Labels "io.newyou.disposable-test"}}' "$container") &&
@@ -53,20 +86,26 @@ owned() {
 }
 
 cleanup() {
-  local result=$? remaining=
+  local result=$? remaining= cleanup_proven=true
   trap - EXIT
   if [[ -n $container ]]; then
     if ! owned; then
       printf '%s\n' 'Container ownership verification failed. No cleanup was attempted.' >&2
       result=1
+      cleanup_proven=false
     else
       if (( result != 0 )); then
         "${docker[@]}" logs "$container" >"$evidence/postgres.log" 2>&1 || true
       fi
-      "${docker[@]}" rm -fv "$container" >/dev/null || result=1
-      remaining=$("${docker[@]}" ps -aq --no-trunc --filter "id=$container") || result=1
-      [[ -z $remaining ]] || result=1
+      "${docker[@]}" rm -fv "$container" >/dev/null || { result=1; cleanup_proven=false; }
+      remaining=$("${docker[@]}" ps -aq --no-trunc --filter "id=$container") || { result=1; cleanup_proven=false; }
+      [[ -z $remaining ]] || { result=1; cleanup_proven=false; }
     fi
+  elif [[ $creation_requested == true ]]; then
+    cleanup_proven=false
+  fi
+  if [[ $managed == true && $cleanup_proven == true ]]; then
+    lease_transition clean || result=1
   fi
   rm -f -- "$evidence/admin-password"
   if (( result == 0 )); then
@@ -92,6 +131,8 @@ openssl rand -hex 24 >"$evidence/admin-password"
 test_password=$(openssl rand -hex 24)
 
 # Match hosted TEST's version and restricted role on an execution-owned server.
+lease_transition creating || die 'Could not persist disposable creation intent.'
+creation_requested=true
 created_id=$("${docker[@]}" create \
   --name "$container_name" \
   --label "io.newyou.disposable-test=$run_id" \
@@ -103,6 +144,7 @@ created_id=$("${docker[@]}" create \
 
 [[ $created_id =~ ^[0-9a-f]{64}$ ]] || die 'Docker did not return an exact container ID.'
 container=$created_id
+lease_transition known "$container" || die 'Could not persist exact container identity.'
 printf 'container=%s\n' "$container" >>"$evidence/allocation.log"
 owned || die 'Container ownership verification failed before start.'
 "${docker[@]}" start "$container" >/dev/null

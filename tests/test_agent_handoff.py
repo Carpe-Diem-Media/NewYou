@@ -68,6 +68,18 @@ class HandoffTests(unittest.TestCase):
         # Existing tests isolate the handoff from local asset/tool availability.
         self.serial_tailwind = self.enterContext(patch.object(
             gate.local_verification, 'supports_serial_tailwind', return_value=False))
+        # Existing handoff tests mock command/receipt behavior. Keep their
+        # actual descriptor in an isolated directory and test the journal
+        # protocol independently in test_full_verification_lease.
+        scratch = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(gate.parallel_admission, 'state_directory', return_value=Path(scratch)/'state'))
+        @contextmanager
+        def lease_fixture(*_args, **_kwargs):
+            with gate.parallel_admission.exclusive() as fd:
+                yield SimpleNamespace(fd=fd, begin=lambda *_a, **_k: None,
+                                      complete=lambda **_k: None,
+                                      environment=lambda **_k: dict(os.environ))
+        self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
 
     def test_serial_tailwind_preflight_first_and_fail_closed(self):
         self.serial_tailwind.return_value = True
@@ -88,7 +100,7 @@ class HandoffTests(unittest.TestCase):
                     options['stdout'].write('synthetic asset evidence\n')
                     return SimpleNamespace(returncode=1 if fail else 0)
 
-                def run(argv, output):
+                def run(argv, output, **options):
                     self.assertEqual(argv[:4], ['bash', 'tools/disposable_test.sh', '55434', '--handoff-id'])
                     events.append(argv[7])
                     output.write(f'Result: 2 passed\nDisposable TEST cleaned: {argv[4]} 55434 {argv[4]*2}\n')
@@ -584,7 +596,7 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / 'state.json'
 
-            def run(argv, output):
+            def run(argv, output, **options):
                 self.assertEqual(argv[:4], ['bash', 'tools/disposable_test.sh', '55434', '--handoff-id'])
                 output.write(f'Result: 2 passed\nDisposable TEST cleaned: {argv[4]} 55434 {argv[4]*2}\n')
                 return 0
@@ -615,7 +627,7 @@ class HandoffTests(unittest.TestCase):
                 state = Path(directory) / 'state.json'
                 state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
 
-                def run(argv, output):
+                def run(argv, output, **options):
                     execution = '0'*32 if marker == 'stale' else argv[4]
                     port = 55435 if marker == 'wrong port' else 55434
                     output.write('Result: 2 passed\n')
@@ -702,7 +714,7 @@ class HandoffTests(unittest.TestCase):
                 root = Path(directory)
                 state = root / "state.json"
 
-                def run(argv, *, cwd, stdout, stderr):
+                def run(argv, *, cwd, stdout, stderr, **options):
                     if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                     else:
@@ -870,9 +882,10 @@ class HandoffTests(unittest.TestCase):
                     focused = "mise exec -- devcore-project run test -- mix test test/preview_test.exs"
 
                 def run(argv, *, cwd, stdout, stderr, **options):
-                    if options:
+                    if argv[0] == "/reviewed/devcore-project":
                         events.append("engine")
-                        self.assertEqual(options, {"pass_fds": (7,)})
+                        self.assertEqual(options["pass_fds"], (7,))
+                        self.assertIn("env", options)
                         return SimpleNamespace(returncode=0)
                     events.append("focus")
                     self.assertEqual(argv, focused.split())
@@ -943,7 +956,8 @@ class HandoffTests(unittest.TestCase):
                     if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                         return SimpleNamespace(returncode=0)
-                    self.assertEqual(options, {"pass_fds": (7,)})
+                    self.assertEqual(options["pass_fds"], (7,))
+                    self.assertIn("env", options)
                     self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
                                             ".devcore/verify", "--seed", "123", "--wait", "1",
                                             "--workers", "4" if adaptive else "2"])
@@ -989,8 +1003,9 @@ class HandoffTests(unittest.TestCase):
                 execution = root / "owned-generation"
 
                 def run(argv, *, cwd, stdout, stderr, **options):
-                    if options:
-                        self.assertEqual(options, {"pass_fds": (7,)})
+                    if argv[0] == "/reviewed/devcore-project":
+                        self.assertEqual(options["pass_fds"], (7,))
+                        self.assertIn("env", options)
                         self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "4" if adaptive else "2"])
                     else:
                         self.assertEqual(argv, focused[0].split())

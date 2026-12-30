@@ -390,7 +390,7 @@ Both PostgreSQL roles must remain `NOCREATEDB`.
 
 ## Full local verification
 
-Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff permits one parallel invocation per user across NewYou worktrees and caps ordinary opt-in runs at two workers. Only on `jc-kubuntu`, explicit owner approval for a four-or-two qualification run permits `--four-or-two` instead of `--workers`. Accept four or two at admission and defer below two. Never retry a failed run with fewer workers. Diagnose any failed or deferred invocation before running another check.
+Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff and documented broad disposable wrapper share one [full-verification lease](.devcore/README.md#common-full-verification-lease) per user across NewYou worktrees. The handoff caps ordinary opt-in runs at two workers. Only on `jc-kubuntu`, explicit owner approval for a four-or-two qualification run permits `--four-or-two` instead of `--workers`. Accept four or two at admission and defer below two. Never retry a failed run with fewer workers. Diagnose any failed or deferred invocation before running another check.
 
 Focused tests continue through Mise and the normal DevCore TEST profile.
 
