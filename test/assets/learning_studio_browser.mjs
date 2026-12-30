@@ -146,6 +146,7 @@ try {
   console.log("Studio header actions submit current fields in English and Afrikaans; implicit Enter stays in Save")
 
   const navigateManage = async current => {
+    await activateManageTab(current, "navigate-management")
     await current.click('nav [phx-value-screen="manage"]')
     await current.waitForSelector("#learning-management")
   }
@@ -156,6 +157,16 @@ try {
     invalid: "Voer ’n denkbeeldige naam en ’n adres wat op @example.test eindig in.",
     duplicate: "Daardie leerder is reeds op die lys.",
     stale: "Kon nie stoor nie. Herlaai vir die nuutste weergawe."
+  }
+  const activateManageTab = async (current, stage) => {
+    // Model the user's actual tab switch. Hidden-tab default rAF polling can
+    // stall even while a form becomes ready; do not increase any timeout.
+    console.log("Manage tab activation", JSON.stringify({stage, phase: "bring-to-front"}))
+    await current.bringToFront()
+    await current.waitForFunction(() => document.visibilityState === "visible")
+    const visible = await current.evaluate(() => document.visibilityState === "visible")
+    console.log("Manage tab visibility", JSON.stringify({stage, visible}))
+    assert.equal(visible, true, `Manage ${stage} must operate on the foreground-visible tab`)
   }
   const waitManageReady = current => current.waitForFunction(selector => {
     const form = document.querySelector(selector)
@@ -174,6 +185,7 @@ try {
   const addLearner = async (current, stage, name, email, expected) => {
     // Wait only for the *prior* submit to unlock the form. Never skip a validation,
     // stale-write or retry outcome and never wait for a Studio pending-change event.
+    await activateManageTab(current, stage)
     console.log("Manage stage", JSON.stringify({stage, phase: "prior-unlock"}))
     await waitManageReady(current)
     const formId = await current.$eval(addForm, form => form.id)
@@ -266,6 +278,7 @@ try {
   try {
     stale.setDefaultTimeout(5000)
     console.log("Manage stale substep", JSON.stringify({phase: "navigate-entry"}))
+    await activateManageTab(stale, "stale-entry")
     await stale.goto(`${base}/dev/learn`)
     await stale.waitForSelector(".phx-connected")
     console.log("Manage stale substep", JSON.stringify({phase: "navigate-management"}))
@@ -276,12 +289,15 @@ try {
     await assertRoster(stale, "Winning change", "winner@example.test", false)
     console.log("Manage stale substep", JSON.stringify({phase: "winner-write"}))
     await addLearner(page, "winning-change", "Winning change", "winner@example.test", "added")
+    await activateManageTab(stale, "stale-before-rejected-write")
     await assertRoster(stale, "Winning change", "winner@example.test", false)
     console.log("Manage stale substep", JSON.stringify({phase: "stale-write"}))
     await addLearner(stale, "stale-rejected", "Stale change", "stale@example.test", "stale")
+    await activateManageTab(page, "winner-after-stale-rejection")
     await assertRoster(page, "Winning change", "winner@example.test", true)
     await assertRoster(page, "Stale change", "stale@example.test", false)
     console.log("Manage stale substep", JSON.stringify({phase: "reload"}))
+    await activateManageTab(stale, "stale-before-reload")
     await stale.reload()
     await stale.waitForSelector(".phx-connected")
     await navigateManage(stale)
