@@ -17,6 +17,8 @@ MIN_AVAILABLE = 7 * 1024 ** 3
 MAX_SWAP_OUT = 16 * MIB
 WINDOW_SECONDS = 120
 SAMPLE_SECONDS = 5
+# A long focused stage must not leave most of the last measured window stale.
+MAX_PRELAUNCH_WINDOW_AGE_SECONDS = WINDOW_SECONDS // 2
 ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
@@ -205,9 +207,26 @@ def check_change(first, last, current):
             raise AdmissionError(f"parallel verification deferred: {resource} PSI changed after preflight")
 
 
-def recheck(samples):
+def preflight_age(samples):
+    if not samples:
+        raise AdmissionError("parallel preflight has no samples")
+    age = time.monotonic() - samples[-1]["at"]
+    if age < 0:
+        raise AdmissionError("parallel preflight clock moved backwards")
+    return age
+
+
+def recheck(samples, *, original_first=None):
     current = sample()
-    check_change(samples[0], samples[-1], current)
+    try:
+        check_change(samples[0], samples[-1], current)
+        if original_first is not None:
+            check_resources(original_first, current)
+    except AdmissionError as exc:
+        # sample() contains aggregate, bounded resource counters only. Preserve
+        # this exact failed comparison without resampling or changing the guard.
+        exc.rejected_sample = current
+        raise
     return current
 
 
