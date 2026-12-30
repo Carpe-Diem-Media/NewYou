@@ -196,6 +196,7 @@ def validate_exact_runtime_evidence(run, record):
                and type(resources["samples"]) is list and resources["samples"],
                "exact-eight retained runtime telemetry missing or malformed")
     reference = record["admission"]
+    previous_swap_out = None
     for index, sample in enumerate([resources["baseline"], *resources["samples"]]):
         ci.require(type(sample) is dict and all(sample.get(key) == reference[key]
                    and type(sample[key]) is type(reference[key]) for key in ("cpus", "affinity", "cpu_limits"))
@@ -209,6 +210,11 @@ def validate_exact_runtime_evidence(run, record):
                            and len(sample["io"][kind]) == 2 and all(isinstance(v,str) for v in sample["io"][kind])
                            for kind in ("memory", "io")),
                    "exact-eight retained runtime metric shape or affinity differs")
+        # The pinned engine reads both actual full PSI values, including its
+        # baseline. A transient valid value above an admission threshold is
+        # not itself a runtime failure; do not infer a sustained streak.
+        parallel_admission.engine_full_pressure(sample, "memory")
+        parallel_admission.engine_full_pressure(sample, "io")
         if index:
             ci.require(type(sample.get("at")) in (int,float) and math.isfinite(sample["at"]) and sample["at"] >= 0
                        and sample.get("phase") in ("admitted","preparing","running","verifying")
@@ -219,6 +225,12 @@ def validate_exact_runtime_evidence(run, record):
             ci.require(sample["available"] >= 8 * 1024**3 and sample["disk_free"] >= 5 * 1024**3
                        and 0 <= sample["swap_out"] - resources["baseline"]["swap_out"] < 64 * 1024**2,
                        "exact-eight retained sample contradicts pinned hard runtime bounds")
+            # The reviewed 1.4.1 engine rejects a decrease at any actual
+            # observation, even above the original baseline. Do not replay
+            # its adaptive periodic streak or infer unobserved intervals.
+            ci.require(sample["swap_out"] >= previous_swap_out,
+                       "exact-eight retained swap-out counter decreased")
+        previous_swap_out = sample["swap_out"]
     ci.require(resources["samples"][-1]["phase"] == "verifying",
                "exact-eight retained runtime telemetry lacks final verifying sample")
     postgres = parallel_admission.private_json(evidence / "postgres.json")

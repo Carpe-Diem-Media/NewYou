@@ -934,6 +934,37 @@ class ExactEightConsumerTests(unittest.TestCase):
                     local_verification.validate_receipt(record,verdict,self.source,self.base,17,True,
                         pin=admission.previous_eight_pin(),exact_workers=8,run=run,witness=witness)
                 cleanup.assert_called_once()
+                # Even a completed final verifying sample whose counter
+                # stays within the baseline/hard bounds is impossible if a
+                # preceding actual observation already had a higher count.
+                runtime=evidence/"resources.json"
+                original=runtime.read_bytes(); counters=json.loads(original)
+                baseline=counters["baseline"]["swap_out"]
+                running,verifying=counters["samples"]
+                self.write(runtime,dict(counters,samples=[dict(running,swap_out=baseline+4096),
+                                                         dict(verifying,swap_out=baseline+4096)]))
+                local_verification.validate_exact_runtime_evidence(run,record)
+                self.write(runtime,dict(counters,samples=[dict(running,swap_out=baseline+4096),
+                                                         dict(verifying,swap_out=baseline)]))
+                with self.assertRaisesRegex(ValueError,"swap-out counter decreased"):
+                    local_verification.validate_exact_runtime_evidence(run,record)
+                # Both PSI values must be real finite readings, including the
+                # baseline. A temporary high but well-formed sample is valid
+                # retained evidence (no consumer replay of pressure streaks).
+                high_memory=["some avg10=0.0 avg60=0.0 total=0","full avg10=2.0 avg60=0.0 total=0"]
+                high_io=["some avg10=0.0 avg60=0.0 total=0","full avg10=6.0 avg60=0.0 total=0"]
+                transient=dict(running,io={"memory":high_memory,"io":high_io})
+                self.write(runtime,dict(counters,samples=[transient,verifying]))
+                local_verification.validate_exact_runtime_evidence(run,record)
+                for bad_value in ("nan","-1","9"*400):
+                    malformed_io=["some avg10=0.0 avg60=0.0 total=0",f"full avg10={bad_value} avg60=0.0 total=0"]
+                    bad_sample=dict(running,io={"memory":high_memory,"io":malformed_io})
+                    bad_baseline=dict(counters["baseline"],io={"memory":high_memory,"io":malformed_io})
+                    for changed in (dict(counters,samples=[bad_sample,verifying]),dict(counters,baseline=bad_baseline)):
+                        self.write(runtime,changed)
+                        with self.assertRaisesRegex(ValueError,"pressure telemetry differs"):
+                            local_verification.validate_exact_runtime_evidence(run,record)
+                runtime.write_bytes(original)
                 for name in ("resources.json","postgres.json"):
                     path=evidence/name; original=path.read_bytes();path.unlink()
                     with self.assertRaises((ValueError,FileNotFoundError)):validate()

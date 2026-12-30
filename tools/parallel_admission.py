@@ -569,6 +569,25 @@ def prelaunch_observation(value, source, first, immediate):
     return {key: value[key] for key in ("binding", "samples", "immediate", "initial_samples", "refresh") if key in value}
 
 
+def engine_full_pressure(metrics, resource):
+    """Read the actual retained full avg10 PSI, without an admission limit."""
+    io = metrics.get("io")
+    rows = io.get(resource) if type(io) is dict else None
+    if type(rows) is not list or len(rows) != 2 or any(type(row) is not str for row in rows):
+        raise AdmissionError("retained exact-eight pressure telemetry differs")
+    full = [row for row in rows if row.startswith("full ")]
+    fields = full[0].split()[1:] if len(full) == 1 else []
+    if any("=" not in field for field in fields):
+        raise AdmissionError("retained exact-eight pressure telemetry differs")
+    values = [field.split("=", 1)[1] for field in fields if field.startswith("avg10=")]
+    if len(values) != 1 or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", values[0]):
+        raise AdmissionError("retained exact-eight pressure telemetry differs")
+    value = float(values[0])
+    if not math.isfinite(value) or value < 0:
+        raise AdmissionError("retained exact-eight pressure telemetry differs")
+    return value
+
+
 def engine_metric(metrics, reference=None):
     """Re-evaluate the pinned upstream admission arithmetic on retained samples."""
     cpus, affinity, limits = (metrics[name] for name in ("cpus", "affinity", "cpu_limits"))
@@ -589,12 +608,7 @@ def engine_metric(metrics, reference=None):
             or min((available - 3 * 1024**3) // (2 * 1024**3), int(cpus - max(2, load)) // 2) < 8):
         raise AdmissionError("retained exact-eight memory, disk or load capacity differs")
     for resource, limit in (("memory", 1), ("io", 5)):
-        rows = metrics["io"].get(resource)
-        if type(rows) is not list or len(rows) != 2 or any(type(row) is not str for row in rows):
-            raise AdmissionError("retained exact-eight pressure telemetry differs")
-        full = [row for row in rows if row.startswith("full ")]
-        match = re.search(r"(?:^| )avg10=([0-9]+(?:\.[0-9]+)?)(?: |$)", full[0]) if len(full) == 1 else None
-        if not match or float(match[1]) > limit:
+        if engine_full_pressure(metrics, resource) > limit:
             raise AdmissionError("retained exact-eight pressure exceeds the admission threshold")
     if reference is not None and (any(metrics[name] != reference[name] for name in
                                      ("cpus", "affinity", "cpu_limits", "swap_out"))
