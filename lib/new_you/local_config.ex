@@ -87,7 +87,7 @@ defmodule NewYou.LocalConfig do
       id ->
         with true <- Regex.match?(~r/\A[0-9a-f]{32}\z/, id),
              {port, ""} <- Integer.parse(get_env.("TEST_DATABASE_PORT") || ""),
-             true <- port in 1024..65535 and port not in [5432, 55432, 55433] do
+             true <- port in 1024..65535 and port not in [5432, 55432, 55433, 55438] do
           port
         else
           _ -> reject_disposable_test!()

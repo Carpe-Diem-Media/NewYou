@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+from socket import gethostname
 import stat
 import time
 
@@ -16,9 +17,12 @@ MIN_AVAILABLE = 7 * 1024 ** 3
 MAX_SWAP_OUT = 16 * MIB
 WINDOW_SECONDS = 120
 SAMPLE_SECONDS = 5
+# A long focused stage must not leave most of the last measured window stale.
+MAX_PRELAUNCH_WINDOW_AGE_SECONDS = WINDOW_SECONDS // 2
 ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
+MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
 
 
@@ -139,6 +143,17 @@ def check_resources(first, current):
         raise AdmissionError(f"parallel verification deferred: {delta / MIB:.2f} MiB host swap-out; limit 16 MiB")
 
 
+def is_kubuntu_host():
+    """Use the kernel hostname for the initial Kubuntu-only rollout."""
+    return gethostname() == "jc-kubuntu"
+
+
+def workload_limit(group):
+    if is_kubuntu_host() and group in ("agent", "browser"):
+        return MAX_INTERACTIVE_SPREAD
+    return MAX_WORKLOAD_SPREAD
+
+
 def check_window(samples):
     first, last = samples[0], samples[-1]
     if last["at"] - first["at"] < WINDOW_SECONDS:
@@ -159,7 +174,7 @@ def check_window(samples):
         raise AdmissionError("parallel verification deferred: available memory changed during preflight")
     for group in first["pss"]:
         values = [row["pss"][group] for row in samples]
-        if max(values) - min(values) > MAX_WORKLOAD_SPREAD:
+        if max(values) - min(values) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed during preflight")
     middle = samples[len(samples) // 2]
     for resource, (_, limit) in PSI_LIMITS.items():
@@ -185,16 +200,33 @@ def check_change(first, last, current):
     if abs(current["available_bytes"] - last["available_bytes"]) > MIB * 1024:
         raise AdmissionError("parallel verification deferred: available memory changed after preflight")
     for group, before in last["pss"].items():
-        if abs(current["pss"][group] - before) > MAX_WORKLOAD_SPREAD:
+        if abs(current["pss"][group] - before) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed after preflight")
     for resource, (_, limit) in PSI_LIMITS.items():
         if abs(current["pressure"][resource][0] - last["pressure"][resource][0]) > limit:
             raise AdmissionError(f"parallel verification deferred: {resource} PSI changed after preflight")
 
 
-def recheck(samples):
+def preflight_age(samples):
+    if not samples:
+        raise AdmissionError("parallel preflight has no samples")
+    age = time.monotonic() - samples[-1]["at"]
+    if age < 0:
+        raise AdmissionError("parallel preflight clock moved backwards")
+    return age
+
+
+def recheck(samples, *, original_first=None):
     current = sample()
-    check_change(samples[0], samples[-1], current)
+    try:
+        check_change(samples[0], samples[-1], current)
+        if original_first is not None:
+            check_resources(original_first, current)
+    except AdmissionError as exc:
+        # sample() contains aggregate, bounded resource counters only. Preserve
+        # this exact failed comparison without resampling or changing the guard.
+        exc.rejected_sample = current
+        raise
     return current
 
 
@@ -213,13 +245,17 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate):
+def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False):
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
-                  deep=deep, first=first, immediate=immediate)
+                  deep=deep, first=first, immediate=immediate, four_or_two=four_or_two)
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
     os.ftruncate(fd, len(payload))
+
+
+class CapacityDeferred(AdmissionError):
+    """DevCore reserved fewer workers than the selected policy permits."""
 
 
 def authorize_execution_start(request):
@@ -235,6 +271,17 @@ def authorize_execution_start(request):
                     or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
                     or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
                 raise AdmissionError("parallel preflight does not belong to this invocation")
+            if approval["four_or_two"]:
+                # DevCore treats --workers as a ceiling. Inspect the actual reservation
+                # during describe, before cache preparation or database creation.
+                state = json.loads((Path(request["evidence"]).parent / "state.json").read_text())
+                allocations = state["allocations"]
+                if (state["generation"] != request["generation"] or state["source"] != request["source"]
+                        or state["state"] != "preparing" or not isinstance(allocations, list)
+                        or len(allocations) not in (1, 2, 4)):
+                    raise AdmissionError("invalid admission for four-or-two verification")
+                if len(allocations) == 1:
+                    raise CapacityDeferred("parallel verification deferred: fewer than two workers available")
     except AdmissionError:
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:

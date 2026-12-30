@@ -160,7 +160,7 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
         expected.extend([CAPACITY + 'Discover application tests',
                          CAPACITY + 'Static application checks',
                          *(CAPACITY + name for name in ('DEV environment exclusion',
-                             'PROD environment exclusion', 'Integrated workload proof', 'Paystack fast proof',
+                             'PROD environment exclusion', 'Integrated workload proof', 'Studio committed-state proof', 'Paystack fast proof',
                              'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                          *(CAPACITY + f'Test shard {n}' for n in range(1, SHARDS + 1)),
                          CAPACITY + 'Verify application coverage'])
@@ -482,14 +482,25 @@ def run_disposable(argv, output):
     return process.returncode
 
 
-def local(state_path, binding, paths, focused, deep=False, *,
-          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None):
-    parallel = verification == 'parallel'
+def validate_disposable_port(verification, disposable_port):
+    """Reject shared and retained DEV endpoints before any local work."""
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
+                and disposable_port not in (5432, 55432, 55433, 55438),
+                'select an unreserved serial disposable TEST port')
+
+
+def local(state_path, binding, paths, focused, deep=False, *,
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
+          disposable_port=None, four_or_two=False):
+    parallel = verification == 'parallel'
+    validate_disposable_port(verification, disposable_port)
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    if four_or_two:
+        require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
+        require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
+        workers = 4
     with parallel_admission.exclusive() if parallel else nullcontext() as lease:
         return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
 
@@ -532,14 +543,20 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         commands.append(verify)
         kinds.append('parallel')
         samples = []
+        preflight_context = {}
         preflight = state_path.with_name(f'parallel-preflight-{uuid4().hex}.json')
+
+        def save_preflight(status, **details):
+            write_state(preflight, dict(binding=binding, status=status, samples=samples,
+                                       **preflight_context, **details))
+
         print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
         try:
             parallel_admission.observe(samples)
         except (ValueError, OSError) as exc:
-            write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+            save_preflight('deferred', reason=str(exc))
             raise
-        write_state(preflight, dict(binding=binding, status='observed', samples=samples))
+        save_preflight('observed')
         require(worktree()[0] == binding, 'worktree changed during parallel preflight')
     else:
         serial = [*TEST_MIX, 'check']
@@ -569,21 +586,69 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
         options = {}
         if kinds[index] == 'parallel':
-            verify_base(binding)
+            immediate = None
             try:
-                immediate = parallel_admission.recheck(samples)
+                verify_base(binding)
+                age = parallel_admission.preflight_age(samples)
+                original_first = samples[0]
+                if age > parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS:
+                    # This is one planned freshness refresh before any DevCore
+                    # request, never a recovery from a rejected admission check.
+                    preflight_context.update(
+                        initial_samples=samples,
+                        refresh=dict(reason='aged after focused verification',
+                                     age_seconds=age,
+                                     limit_seconds=parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS))
+                    samples = []
+                    save_preflight('refreshing')
+                    print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
+                    parallel_admission.observe(samples)
+                    # Preserve the cumulative hard swap-out budget across
+                    # both windows and the zero-swap guard across the unsampled gap.
+                    original_last = preflight_context["initial_samples"][-1]
+                    for sample_index, row in enumerate(samples):
+                        try:
+                            parallel_admission.check_resources(original_first, row)
+                            parallel_admission.check_resources(original_last, row)
+                            if sample_index == 0 and row["swap_out_bytes"] != original_last["swap_out_bytes"]:
+                                raise parallel_admission.AdmissionError(
+                                    "parallel verification deferred: host swapped out between preflight windows")
+                        except parallel_admission.AdmissionError as exc:
+                            exc.rejected_sample = row
+                            raise
+                    save_preflight('observed')
+                    require(worktree()[0] == binding, 'worktree changed during parallel preflight refresh')
+                    verify_base(binding)
+                    refreshed_age = parallel_admission.preflight_age(samples)
+                    preflight_context['refresh']['post_refresh_age_seconds'] = refreshed_age
+                    require(refreshed_age <= parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS,
+                            'refreshed parallel preflight expired before launch')
+                    immediate = parallel_admission.recheck(samples, original_first=original_first)
+                else:
+                    immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
+                parallel_admission.bind_launch(lease, source, seed, deep, original_first, immediate,
+                                               four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
-                write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+                details = dict(reason=str(exc))
+                rejected = getattr(exc, 'rejected_sample', immediate)
+                if rejected is not None:
+                    details['rejected_sample'] = rejected
+                save_preflight('deferred', **details)
                 raise
-            write_state(preflight, dict(binding=binding, status='admitted', samples=samples, immediate=immediate))
+            save_preflight('admitted', immediate=immediate)
             options['pass_fds'] = (lease,)
         with private_output(log) as output:
             if disposable:
                 status = run_disposable(argv, output)
             else:
                 status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        if status == 1 and kinds[index] == 'parallel' and workers == 4:
+            # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
+            reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
+            if re.search(rf'(?m)^Verification failed: {reason}\. Evidence: ', log.read_text()):
+                save_preflight('deferred', immediate=immediate, reason='insufficient worker capacity')
+                raise GateError(f'parallel verification deferred: four or two workers unavailable; inspect {log}')
         require(status == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
         if kinds[index].endswith('-test'):
             report = log.read_text()
@@ -611,7 +676,11 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             source = {key: binding[key] for key in ('head', 'tree')}
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
                                                                      binding['base'], seed, deep)
-            require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
+            actual = result['parallel']['workers']
+            if workers == 4:
+                require(actual in (2, 4), 'DevCore returned an unapproved worker count')
+            else:
+                require(actual <= (workers or 2), 'DevCore exceeded the approved worker limit')
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
@@ -653,6 +722,8 @@ def main():
     parser.add_argument('--disposable-port', type=int, help='serial only: fresh disposable TEST per Mix command')
     parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
     parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--four-or-two', action='store_true',
+                        help='Kubuntu qualification only: request four workers, accept two or defer')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
@@ -667,7 +738,9 @@ def main():
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
+        require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
@@ -694,7 +767,8 @@ def main():
                 require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
                 local(state_path, binding, paths, args.focused, args.deep,
                       verification=args.verification, seed=args.seed, workers=args.workers,
-                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port)
+                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                      four_or_two=args.four_or_two)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':

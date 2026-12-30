@@ -57,8 +57,10 @@ try {
         if (waiter) {
           clearTimeout(waiter.timer);
           pending.delete(message.id);
-          if (message.error) waiter.reject(protocolError(message.error));
-          else waiter.resolve(message.result);
+          if (message.error) {
+            const supportMethod = input.mode === 'support_lookup' ? waiter.method : undefined;
+            waiter.reject(protocolError(message.error, supportMethod));
+          } else waiter.resolve(message.result);
         }
       } else if (message.method) {
         if (message.method === 'Runtime.executionContextsCleared') {
@@ -1302,6 +1304,7 @@ try {
   await call('Target.disposeBrowserContext', { browserContextId: context.browserContextId });
 } catch (error) {
   failure = boundedFailureCode(error);
+  if (input.mode === 'support_lookup' && failure === 'browser.protocol') checkpoint = error.checkpoint;
   checks.browser_completed = false;
 } finally {
   try {
