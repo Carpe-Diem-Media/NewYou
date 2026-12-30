@@ -24,7 +24,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, local_verification, newyou_attest, parallel_admission
+from tools import ci_attestation, hosted_verification, local_verification, newyou_attest, parallel_admission
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -174,14 +174,15 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
                 f'missing or unsuccessful required check: {name}')
 
 
-def collect_ci(binding, paths, override):
+def collect_ci(binding, paths, override, *, witnessed_base=False):
     """Read hosted exact-head proof. ci_attestation checks logs and candidate tree.
 
     collect does not require or create approval. The reviewed_head argument only
     binds the candidate being inspected, before independent Master Gate review.
     """
     pr = discover_pr(binding['head'], override)
-    require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
+    if not witnessed_base:
+        require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
     runs = api(f'actions/workflows/foundation-integrity.yml/runs?event=pull_request&head_sha={binding["head"]}&per_page=100')
     require(runs.get('total_count', 101) <= 100, 'workflow list unavailable or truncated')
     matching = [r for r in runs.get('workflow_runs', [])
@@ -194,6 +195,10 @@ def collect_ci(binding, paths, override):
         evidence = ci_attestation.collect(pr['number'], binding['head'], run['id'], trust_mode='public-protected')
     except ci_attestation.AttestationError as exc:
         raise GateError(f'hosted candidate verification failed: {exc}') from exc
+    if witnessed_base:
+        # This exception applies only to the informational PR base snapshot,
+        # not named main/candidate parents or the local binding.
+        ci_attestation._check_reported_base(pr, binding['base'], evidence.get('named_ref_witnesses') is True)
     route = classify_changed_paths(paths, pr_number=pr['number'])
     validate_ci(evidence, binding, application=route['application_changes'],
                 deep=classify_deep_application_changes(paths), hex_audit=classify_hex_audit_changes(paths))
@@ -715,7 +720,7 @@ def private_output(path, *, exclusive=False):
 def main():
     global ROOT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish'])
+    parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish', 'hosted-finish'])
     parser.add_argument('--focused', action='append', default=[], help='argv string, no shell, for ticket-scoped proof')
     parser.add_argument('--verification', choices=('serial', 'parallel'), default=DEFAULT_VERIFICATION,
                         help='select the local verification backend')
@@ -733,6 +738,7 @@ def main():
     parser.add_argument('--ticket', help='WELL identifier for the final evidence summary')
     parser.add_argument('--retry-reason', help='explicit reason for another paid attempt on the same local receipt')
     parser.add_argument('--disposition-review', type=int, help='existing independent exact-head GitHub PR review ID')
+    parser.add_argument('--scope-review', type=int, help='counterpart exact-head COMMENTED eligibility review for hosted-finish only')
     args = parser.parse_args()
     try:
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
@@ -740,6 +746,14 @@ def main():
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
         require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        require(args.scope_review is None or args.stage == 'hosted-finish', '--scope-review requires hosted-finish')
+        if args.stage == 'hosted-finish':
+            require(args.ticket and re.fullmatch(r'WELL-[1-9][0-9]*', args.ticket)
+                    and args.scope_review is not None and args.scope_review > 0, 'hosted-finish requires ticket and scope review')
+            require(not args.focused and not args.deep and args.verification == DEFAULT_VERIFICATION
+                    and args.seed is None and args.workers is None and not args.disposition_review
+                    and not args.retry_reason and not args.exclude and args.budget == DEFAULT_BUDGET,
+                    'hosted-finish does not accept local or OCR options')
         validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
@@ -750,6 +764,27 @@ def main():
             if args.stage == 'discover-pr' or args.pr is not None:
                 result['pr'] = discover_pr(binding['head'], args.pr)
             print(json.dumps(result, indent=2))
+            return 0
+        if args.stage == 'hosted-finish':
+            # Explicit separate evidence route, with no local state read/write,
+            # local execution receipt, OCR or resource lease.
+            try:
+                pr = discover_pr(binding['head'], args.pr)
+                hosted_verification.ordinary_paths(paths, pr['number'])
+                changes = hosted_verification.change_modes(command('git', 'diff', '--raw', '--no-abbrev',
+                    '--no-renames', '-z', f'{binding["merge_base"]}..{binding["head"]}'), paths)
+                proof = collect_ci(binding, paths, pr['number'], witnessed_base=True)['evidence']
+                tracked = {}
+                for line in command('git', 'ls-tree', '-r', binding['head'], 'test').splitlines():
+                    meta, path = line.split('\t', 1)
+                    mode, kind, blob = meta.split()
+                    if kind == 'blob' and mode in ('100644', '100755'):
+                        tracked[path] = blob
+                report = hosted_verification.finish(binding=binding, paths=paths, ticket=args.ticket,
+                    pr=pr, ci=proof, changes=changes, review_id=args.scope_review, api=api, blobs=tracked, fresh_binding=worktree)
+            except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
+                raise GateError('malformed hosted verification evidence; no handoff') from exc
+            print(json.dumps(report, indent=2))
             return 0
         directory = Path(command('git', 'rev-parse', '--path-format=absolute', '--git-path', 'agent-handoff'))
         directory.mkdir(mode=0o700, exist_ok=True)
