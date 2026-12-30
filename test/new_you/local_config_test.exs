@@ -107,9 +107,11 @@ defmodule NewYou.LocalConfigTest do
         "TEST_DATABASE_PORT" => Integer.to_string(port)
       }
 
-      assert_raise ArgumentError, ~r/Disposable TEST database identity could not be verified/, fn ->
-        LocalConfig.repo(:test, environment(settings))
-      end
+      assert_raise ArgumentError,
+                   ~r/Disposable TEST database identity could not be verified/,
+                   fn ->
+                     LocalConfig.repo(:test, environment(settings))
+                   end
     end
   end
 
