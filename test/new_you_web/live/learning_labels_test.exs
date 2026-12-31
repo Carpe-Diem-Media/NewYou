@@ -85,6 +85,7 @@ defmodule NewYouWeb.LearningLabelsTest do
       lang: lang,
       notice: nil,
       error: nil,
+      error_context: nil,
       ui: %{},
       uploads: %{}
     })
