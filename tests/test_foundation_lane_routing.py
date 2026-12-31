@@ -35,7 +35,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         workflow = (WORKFLOWS / 'application-ci.yml').read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
         shards = workflow.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
-        self.assertIn("run: mix assets.build", setup)
+        self.assertIn('run: python3 tools/ci/hosted_build_guard.py assets --state-dir "$CI_BUILD_GUARD_DIR"', setup)
         self.assertLess(shards.index("application-test-setup"), shards.index("tools.exunit_ci execute"))
 
     def test_tailwind_download_is_verified_before_install(self):
@@ -221,6 +221,9 @@ class MixedAndUnknownRoutingTests(unittest.TestCase):
     def test_mixed_application_and_governance_runs_both(self):
         decision = _route(["lib/new_you/accounts.ex", "docs/history/02_OPEN_WORK_v1.2.90.md"])
         self.assertEqual({"application_changes": True}, decision)
+
+    def test_hosted_browser_build_guard_selects_application_ci(self):
+        self.assertEqual({"application_changes": True}, _route(["tools/ci/hosted_build_guard.py"]))
 
     def test_disposable_test_runner_selects_application_ci(self):
         self.assertEqual({"application_changes": True}, _route(["tools/disposable_test.sh"]))

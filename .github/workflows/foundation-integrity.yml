@@ -103,6 +103,8 @@ jobs:
           python -m unittest tests.test_full_verification_lease -v
       - name: Run dependency cache recovery tests
         run: python -m unittest discover -s tests -p 'test_ci_cache_recovery.py' -v
+      - name: Verify hosted browser build guard regressions
+        run: python -m unittest tests.test_ci_hosted_build_guard -v
       - name: Run Hex security audit regression tests
         run: python -m unittest discover -s tests -p 'test_hex_security_audit.py' -v
       - name: Run Foundation Smoke tests

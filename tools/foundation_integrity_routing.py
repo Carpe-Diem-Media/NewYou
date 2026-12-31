@@ -67,6 +67,7 @@ APPLICATION_FILES = frozenset(
         "tests/test_capability_knowledge.py",
         "tools/hex_security_audit.py",
         "tools/ci/prepare_cached_dependencies.sh",
+        "tools/ci/hosted_build_guard.py",
         "tools/ci/cache_manifest.py",
         "tools/ci/studio_hosted_test.py",
         "tools/check_magic_login_evidence.py",
