@@ -24,10 +24,12 @@ SHA = re.compile(r"[0-9a-f]{40}")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 PILOT_PATH = re.compile(r"test/new_you/merge_queue_pilot_[a-z0-9]+_test\.exs")
 MAX_PREFIX = 2
+# Actual isolated native queue readback: GraphQL times are seconds; the REST
+# ruleset uses explicitly named minutes. Preserve the exact intended duration.
 CONFIG = {
-    "checkResponseTimeout": 45, "maximumEntriesToBuild": 2,
+    "checkResponseTimeout": 2700, "maximumEntriesToBuild": 2,
     "maximumEntriesToMerge": 1, "minimumEntriesToMerge": 1,
-    "minimumEntriesToMergeWaitTime": 1, "mergeMethod": "MERGE",
+    "minimumEntriesToMergeWaitTime": 60, "mergeMethod": "MERGE",
     "mergingStrategy": "ALLGREEN",
 }
 REST_CONFIG = {

@@ -95,7 +95,7 @@ class FakeProvider:
         self.tip = {"name": q.PILOT, "protected": True, "commit": {"sha": B if rejected else L}}
         self.main = {"name": "main", "protected": True, "commit": {"sha": B}}
         self.queue_row = {"databaseId": q.REPO_ID, "nameWithOwner": q.REPO, "mainQueue": None,
-                          "pilotQueue": {"id": QUEUE_ID, "configuration": q.GRAPH_CONFIG,
+                          "pilotQueue": {"id": QUEUE_ID, "configuration": deepcopy(q.GRAPH_CONFIG),
                                          "entries": {"totalCount": 0, "pageInfo": {"hasNextPage": False},
                                                      "nodes": []}},
                           "pullRequest": {"number": PR, "headRefOid": H, "baseRefName": q.PILOT,
@@ -322,6 +322,17 @@ class QueueConsumerTest(unittest.TestCase):
                        {"binding": pair(head=H)}, {"status": "success"}):
             with self.subTest(change=change), self.assertRaises(q.GateError):
                 q.final_receipt({**value, **change}, pair())
+
+    def test_actual_graphql_seconds_do_not_relax_rest_minute_policy(self):
+        self.assertEqual(q.GRAPH_CONFIG["minimumEntriesToMergeWaitTime"], 60)
+        self.assertEqual(q.GRAPH_CONFIG["checkResponseTimeout"], 2700)
+        self.assertEqual(q.QUEUE["min_entries_to_merge_wait_minutes"], 1)
+        self.assertEqual(q.QUEUE["check_response_timeout_minutes"], 45)
+        for field, value in (("minimumEntriesToMergeWaitTime", 1), ("checkResponseTimeout", 45)):
+            provider = FakeProvider()
+            provider.queue_row["pilotQueue"]["configuration"][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(q.GateError, "GraphQL queue configuration"):
+                q.rule_snapshot(provider, RULESET, PR)
 
     def test_provider_required_and_rules_fail_closed(self):
         cases = [

@@ -39,10 +39,12 @@ QUEUE = {
     "min_entries_to_merge": 1, "max_entries_to_merge": 1,
     "min_entries_to_merge_wait_minutes": 1, "check_response_timeout_minutes": 45,
 }
+# GraphQL's actual pilot readback reports seconds, while QUEUE uses REST
+# minutes. The one-minute wait and 45-minute check window are unchanged.
 GRAPH_CONFIG = {
     "mergeMethod": "MERGE", "mergingStrategy": "ALLGREEN", "maximumEntriesToBuild": 2,
     "minimumEntriesToMerge": 1, "maximumEntriesToMerge": 1,
-    "minimumEntriesToMergeWaitTime": 1, "checkResponseTimeout": 45,
+    "minimumEntriesToMergeWaitTime": 60, "checkResponseTimeout": 2700,
 }
 PAIR_FIELDS = frozenset("""kind event repository repository_id head_repository_id sha head tree base
     event_base base_ref group_ref run attempt queue_id entries""".split())

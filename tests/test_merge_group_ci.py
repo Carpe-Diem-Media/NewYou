@@ -398,6 +398,21 @@ class MergeGroupContractTest(unittest.TestCase):
         self.assertIn('require_pilot_inventory(binding, manifest["files"], expected)', inspect.getsource(exunit_ci.verify))
         self.assertIn('require_pilot_inventory(binding, manifest["files"], union)', inspect.getsource(exunit_ci.verify))
 
+    def test_live_graphql_queue_seconds_and_rest_minutes_are_distinct(self):
+        self.assertEqual(q.CONFIG["minimumEntriesToMergeWaitTime"], 60)
+        self.assertEqual(q.CONFIG["checkResponseTimeout"], 2700)
+        self.assertEqual(q.REST_CONFIG["min_entries_to_merge_wait_minutes"], 1)
+        self.assertEqual(q.REST_CONFIG["check_response_timeout_minutes"], 45)
+        provider = Provider()
+        binding = provider.bind()
+        for field, wrong in (("minimumEntriesToMergeWaitTime", 1), ("checkResponseTimeout", 45)):
+            with self.subTest(field=field):
+                original = provider.queue_value["configuration"][field]
+                provider.queue_value["configuration"][field] = wrong
+                with self.assertRaisesRegex(ValueError, "queue configuration"):
+                    provider.recheck(binding)
+                provider.queue_value["configuration"][field] = original
+
     def test_graphql_must_positively_show_main_queue_absent(self):
         api = q.GitHub()
         queue = Provider().queue_value
