@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from uuid import uuid4
 
 from tools import local_verification, parallel_admission as admission
@@ -28,7 +29,8 @@ TAG = "NEWYOU_FULL_OPERATION"
 MODES = {"serial", "parallel", "direct-disposable"}
 KINDS = {"asset", "focused", "shared", "parallel", "disposable"}
 PHASES = {"launch-intent", "wrapper-started", "create-uncertain", "known-id", "clean"}
-PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438})
+PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438, 55820, 55821,
+                                      *range(55800,55804), *range(55810,55814)})
 STOCK_PARALLEL_PORTS = frozenset(range(55434, 55438))
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -251,6 +253,23 @@ def surviving_children():
         if survivors:
             return survivors
     raise admission.AdmissionError("verification child reconciliation did not stabilize")
+
+
+def wait_managed(child, cancelled=lambda: False):
+    """Wait for our one direct child while reaping exited adopted descendants.
+
+    An unreaped adopted zombie keeps its process group visible to checks run
+    inside the child. Popen alone collects the direct child's status. Live
+    descendants are untouched, and the final drain stays authoritative.
+    """
+    while not cancelled() and child.poll() is None:
+        for pid in child_pids():
+            if pid != child.pid:
+                try:
+                    os.waitpid(pid, os.WNOHANG)
+                except ChildProcessError:
+                    pass
+        time.sleep(0.05)
 
 
 @contextmanager
@@ -576,18 +595,13 @@ def direct(port, handoff, argv):
             try:
                 with subprocess.Popen([*command, "--", *argv], env=lease.environment(disposable=True),
                                       pass_fds=(lease.fd,), start_new_session=True) as child:
-                    while not cancelled:
-                        try:
-                            child.wait(timeout=0.1)
-                            break
-                        except subprocess.TimeoutExpired:
-                            continue
+                    wait_managed(child, lambda: cancelled)
                     if cancelled and child.returncode is None:
                         try:
                             os.killpg(child.pid, signal.SIGTERM)
                         except ProcessLookupError:
                             pass
-                        child.wait()
+                        wait_managed(child)
             finally:
                 signal.signal(signal.SIGTERM, old_term)
         finally:
