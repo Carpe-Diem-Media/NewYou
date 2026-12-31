@@ -449,6 +449,20 @@ class Provider:
         return self.transport.json(f"repos/{REPO}/check-runs/{ident}", method="PATCH", payload=payload)
 
 
+    def create_prequeue_check(self, payload):
+        from tools import merge_group_prequeue as prequeue
+        prequeue.validate_write_payload(payload, True)
+        self.valid()
+        return self.transport.json(f"repos/{REPO}/check-runs", method="POST", payload=payload)
+
+    def update_prequeue_check(self, ident, payload):
+        from tools import merge_group_prequeue as prequeue
+        require(bounded_id(ident), "invalid exact ordinary prequeue check id")
+        prequeue.validate_write_payload(payload, False)
+        self.valid()
+        return self.transport.json(f"repos/{REPO}/check-runs/{ident}", method="PATCH", payload=payload)
+
+
 def commit_tuple(api, sha):
     record = api.commit(sha)
     tree, parents = record["commit"]["tree"]["sha"], [r["sha"] for r in record["parents"]]
