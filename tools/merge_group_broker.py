@@ -364,7 +364,7 @@ def qualify_metadata_selection(identity,key_file,*,jwt=jwt_for_key,jwt_transport
         observed=clock()
         require(type(inventory.get("total_count")) is int and inventory["total_count"]==1
                 and isinstance(inventory.get("repositories"),list) and len(inventory["repositories"])==1
-                and (not inventory_meta.get("link") or 'rel="next"' not in inventory_meta["link"]),
+                and inventory_meta.get("link") is None,
                 "actual complete selected repository inventory not exact singleton")
         row=inventory["repositories"][0]
         require(row.get("id")==REPO_ID and row.get("full_name")==REPO
@@ -400,7 +400,9 @@ def validate_selection_receipt(proof, identity, installation, clock=now_utc):
     repository list in the authenticated owner administration interface, retain
     the private evidence, and have the founder certify its exact digest in an
     authenticated review on the isolated pilot. A local JSON assertion alone
-    is insufficient. No broader installation token is ever minted.
+    is insufficient. The operational token stays restricted to this one repo.
+    V2 separately permits an exact metadata-only, unfiltered inventory token
+    which must be revoked before the independently certified API receipt.
     """
     require(isinstance(proof, dict) and set(proof) == {"receipt", "pr", "review"},
             "missing independent owner settings proof")

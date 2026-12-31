@@ -698,6 +698,8 @@ class MetadataInventoryTest(unittest.TestCase):
             lambda a:a.repo_list.update(total_count=2),
             lambda a:a.repo_list["repositories"][0].update(id=1),
             lambda a:setattr(a,"link",'<next>; rel="next"'),
+            lambda a:setattr(a,"link","<ambiguous>; rel=next"),
+            lambda a:setattr(a,"link",'<other>; rel="last"'),
             lambda a:setattr(a,"change_revision",True),
             lambda a:setattr(a,"revoke_status",200),
             lambda a:a.grant.update(expires_at=b.iso(a.clock()+timedelta(hours=4))),
