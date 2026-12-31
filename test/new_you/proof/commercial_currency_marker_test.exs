@@ -9,8 +9,8 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
   @state "XCP.ZAR" <> String.duplicate("A", 57)
   @meta ~s(<meta name="csrf-token" content="#{@csrf}">)
   @input_csrf ~s(<input name="_csrf_token" type="hidden" hidden value="#{@csrf}">)
-  @input_state ~s(<input type="hidden" name="state" value="#{@state}">)
-  @intent ~s(<input type="hidden" name="intent" value="refresh">)
+  @input_state ~s(<input phx-r type="hidden" name="state" value="#{@state}">)
+  @intent ~s(<input phx-r type="hidden" name="intent" value="refresh">)
   @fields @input_csrf <> @intent <> @input_state
 
   test "old raw currency assertion fails on a deterministic opaque token match" do
@@ -46,17 +46,19 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
           ~s(<input type="hidden" name="other" value="#{@state}">),
           form(
             "case-refresh",
-            @input_csrf <> @intent <> ~s(<input type="hidden" name="state" value="ZAR">)
+            @input_csrf <> @intent <> ~s(<input phx-r type="hidden" name="state" value="ZAR">)
           ),
           form(
             "case-refresh",
             @input_csrf <>
-              @intent <> ~s(<input type="hidden" name="state" value="#{@state}" title="other">)
+              @intent <>
+              ~s(<input phx-r type="hidden" name="state" value="#{@state}" title="other">)
           ),
           form(
             "case-refresh",
             @input_csrf <>
-              @intent <> ~s(<input type="hidden" name="state" value="#{@state}" value="other">)
+              @intent <>
+              ~s(<input phx-r type="hidden" name="state" value="#{@state}" value="other">)
           ),
           form("case-refresh", @fields <> @input_state),
           form("case-refresh", @fields) <> form("case-refresh", ""),
@@ -86,7 +88,7 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
           String.replace(
             correct,
             @intent,
-            ~s(<input type="hidden" name="intent" value="propose">)
+            ~s(<input phx-r type="hidden" name="intent" value="propose">)
           ),
           String.replace(correct, @intent, @intent <> @intent),
           String.replace(correct, @intent, "<div>" <> @intent <> "</div>"),
@@ -135,6 +137,29 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
         flunk("pinned form comparator accepted an unverified root attribute")
       end
     end
+  end
+
+  test "configured slot-root attributes are exact and component CSRF remains distinct" do
+    body = doc(@meta, form("case-refresh", @fields))
+
+    refute Marker.present?(body)
+
+    for input <- [@intent, @input_state],
+        replacement <- [
+          String.replace(input, "<input phx-r ", "<input "),
+          String.replace(input, "<input phx-r ", ~s(<input phx-r="wrong" )),
+          String.replace(input, "<input phx-r ", "<input phx-r phx-r "),
+          String.replace(input, "<input phx-r ", ~s(<input phx-r data-unknown="other" ))
+        ] do
+      changed = String.replace(body, input, replacement)
+      assert changed != body
+      assert Marker.present?(changed)
+    end
+
+    changed =
+      String.replace(body, @input_csrf, String.replace(@input_csrf, "<input ", "<input phx-r "))
+
+    assert Marker.present?(changed)
   end
 
   test "assertion failure contains only a fixed sanitized category" do
