@@ -1,6 +1,6 @@
 # WELL-579 coordinated dual-four verification
 
-Status: **source-only paging-witness successor (WELL-586), not enabled or qualified**.
+Status: **released paging-witness qualification pin (WELL-586), not enabled or qualified**.
 The prior independently verified opt-in DevCore [v1.5.0 prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.0)
 release `505261397`, signed annotated tag
 `8419f2e35f00ca1cd2bb40a1cbb99f13b677f2b5`, reviewed merged commit
@@ -13,12 +13,23 @@ this successor. Two actual v1.5.0 Dot2 admissions deferred before test or
 DB allocation on observed global page-out; their causes were not proven.
 Stock v1.3.1 and the exact legacy journal were restored through the supported
 rollback. The new active lane record requires schema 2 and the coordinated
-v1.5.1 witness contract. `APPROVED_RELEASE` remains unset until the actual
-compatible release has been independently reviewed, published, downloaded,
-verified and pinned by a separate accepted change. No version-only, old-record,
-private-binary or tag-name reuse. Do not bypass the journal, change the common
-lock inode or activate from this source-only change. Stable default and legacy
-stock verification are not changed.
+v1.5.1 witness contract. Actual [DevCore v1.5.1 opt-in prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.1)
+release `505376099`, verified signed annotated tag
+`8ee9756d8dca790ccf3f8386d3b04e9b64e2dc5e`, peels to verified reviewed merged
+commit `ffe5c9fc93f9c8019ac470db63221acf8a232598` (tree
+`b3a852e4d18ebe63e9d4f1b834967fa9a8d7bd7b`). Authenticated downloaded
+`devcore-project` asset `978126170` (271832 bytes), SHA-256
+`becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e`,
+and checksum companion `978126167` (82 bytes), SHA-256
+`9d04fe596fd8f466e9778dfb5ae8c1d5f54d985a4b96e73d53ac3512ea7b1bd0`,
+are independently verified against the actual named checksum. GitHub reports
+the prerelease mutable, so the consumer pins exact signed peeled commit and
+executable bytes, not the tag name alone or the earlier reviewed source head.
+The actual stable latest and legacy stock verification remain unchanged.
+No version-only, old-record, private-binary or tag-name reuse. Do not bypass
+the journal, change the common lock inode, install or activate before the
+reviewed pin lands, actual published-byte rehearsal and separate current
+owner-authorized cutover prerequisites are met.
 
 The supported future local invocation is the existing canonical handoff,
 with explicit opt-in parallel approval and `--four-or-two --dual-lane dot`
@@ -106,11 +117,11 @@ exact terminal engine resources absent. It never clears peer records,
 claims a test passed, or guesses a missing generation. Unknown start or
 kernel ownership requires separately governed exact recovery.
 
-Remaining before rollout: independent review and exact current source/local/
-hosted verification of this paging successor, actual verified compatible
-release and exact pin successor; protected merges; separately owner-authorized
-old-mode drain, actual artifact recheck at installation, activation and
-rollback proof; real scope/FD and
+Remaining before rollout: independent review and exact current local/hosted
+verification of this combined paging successor and verified released pin;
+protected merge; actual published-byte compatibility/rollback rehearsal;
+separately owner-authorized old-mode drain, actual artifact recheck at
+installation, activation and rollback proof; real scope/FD and
 effective app proof; actual two independent overlapping 2+2, 4+2, and 4+4
 candidates with separately bound canonical receipts, full cleanup and
 resource telemetry under representative T3 Code activity. The pin itself

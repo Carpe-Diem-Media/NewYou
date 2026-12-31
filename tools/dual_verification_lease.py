@@ -1,11 +1,11 @@
 """Private dual-four whole-operation custody (WELL-579).
 
-The versioned whole-operation paging witness requires a compatible reviewed
-release and separate owner-authorized qualification. No compatible released
-pin has been approved for this source-only candidate. Never activate using a
-candidate digest, caller assertion, raw Docker endpoint, copied legacy
-executable or an alternate state root. Same-UID cooperating workflows, not
-isolation from a malicious same-UID process, are the supported threat boundary.
+The versioned whole-operation paging witness is pinned to the exact reviewed
+compatible release for separately owner-authorized qualification. Pinning is
+not activation or daily qualification. Never activate using a candidate
+digest, caller assertion, raw Docker endpoint, copied legacy executable or
+an alternate state root. Same-UID cooperating workflows, not isolation from a
+malicious same-UID process, are the supported threat boundary.
 """
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
@@ -48,12 +48,16 @@ DUAL_PAGING_INTERVAL_MIN = 4.5
 DUAL_PAGING_INTERVAL_MAX = 6.0
 DUAL_PAGING_HARD_MAX = 64*MIB
 CGROUP = Path("/sys/fs/cgroup")
-ENGINE_SOURCE = "4270aa1ff2081c586841b98f161a40b7e749c995"
-ENGINE_SOURCE_SHA256 = "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"
-# Prior v1.5.0 source identities above are historical provenance. Only an
-# independently verified released v1.5.1 (compatible paging witness) may
-# populate this pin. The old active row/engine must not be reused.
-APPROVED_RELEASE = None
+ENGINE_SOURCE = "b8288ca3c4457bfeaf791f13fd5ec9388def915b"
+ENGINE_SOURCE_SHA256 = "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e"
+# Verified signed v1.5.1 tag's peeled merged release commit and authenticated
+# executable bytes, not the earlier reviewed source head. The old active
+# row/engine must not be reused. Real cutover remains separately governed.
+APPROVED_RELEASE = {
+    "version": "1.5.1",
+    "release": "ffe5c9fc93f9c8019ac470db63221acf8a232598",
+    "sha256": "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e",
+}
 COMMON = "parallel.lock"
 JOURNAL = "full-lease.json"
 SUBDIR = "dual-four-v1"

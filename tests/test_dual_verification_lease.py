@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from tools import dual_verification_lease as dual, full_verification_lease as legacy
 from tools import local_verification
 
-# Synthetic pin for the future compatible witness protocol, never a released artifact.
+# Synthetic mock pin for the compatible witness protocol, never a released artifact.
 PIN={"version":"1.5.1","release":"a"*40,"sha256":"b"*64}
 OLD_PIN={"version":"1.5.0","release":"38e58d9a2f029deafd9687c1fa834e72c0e2a970",
          "sha256":"759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"}
@@ -160,15 +160,17 @@ def synthetic_evidence(root,lease,record, *, benign_observations=False):
 
 
 class DualLeaseTests(TestCase):
-    def test_incompatible_prior_release_and_unreleased_new_pin_cannot_activate(self):
-        self.assertIsNone(dual.APPROVED_RELEASE)
+    def test_exact_compatible_published_pin_and_incompatible_prior_release(self):
+        expected={"version":"1.5.1", "release":"ffe5c9fc93f9c8019ac470db63221acf8a232598",
+                  "sha256":"becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e"}
+        self.assertEqual(dual.approved_pin(),expected)
+        self.assertNotEqual(expected["release"],dual.ENGINE_SOURCE)
+        supplied=dual.approved_pin()
+        supplied["release"]="0"*40
+        self.assertEqual(dual.approved_pin(),expected)
         self.assertFalse(dual.valid_pin(OLD_PIN))
         with patch.object(dual,"APPROVED_RELEASE",OLD_PIN),self.assertRaises(ValueError):
             dual.approved_pin()
-        with patch.object(dual,"APPROVED_RELEASE",PIN):
-            supplied=dual.approved_pin()
-            supplied["release"]="0"*40
-            self.assertEqual(dual.approved_pin(),PIN)
 
     def test_unapproved_or_malformed_pin_cannot_activate_or_launch(self):
         for value in (None, {}, OLD_PIN, dict(PIN, version="1.4.1"),
