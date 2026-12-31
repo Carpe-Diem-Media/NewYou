@@ -19,15 +19,17 @@ import sys
 import zipfile
 
 from tools import ci_attestation as native, ci_pair, exunit_ci as ci, newyou_attest as accounts
+from tools import merge_group_policy as policy
 from tools.hosted_verification import decode, unique_rows, step_passed
 
 REPO, REPO_ID = accounts.REPOSITORY, accounts.REPOSITORY_ID
 PILOT = "well-571-merge-queue-pilot"
 PREFIX = f"refs/heads/gh-readonly-queue/{PILOT}/"
 WORKFLOW = ".github/workflows/foundation-integrity.yml"
-PAIR_KIND = "merge-group-pair-v1"
-SCOPE_KIND = "newyou-merge-queue-pilot-scope/v1"
-RESULT_KIND = "newyou-merge-queue-pilot-result/v1"
+PAIR_KIND = "merge-group-pair-v2"
+SCOPE_KIND = "newyou-merge-queue-pilot-scope/v2"
+SCOPE_PREFIX = "newyou-merge-queue-pilot-scope/"
+RESULT_KIND = "newyou-merge-queue-pilot-result/v2"
 GITHUB_ACTIONS_APP = 15368
 MAX_ZIP = 8 * 1024 * 1024
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -47,9 +49,9 @@ GRAPH_CONFIG = {
     "minimumEntriesToMergeWaitTime": 60, "checkResponseTimeout": 2700,
 }
 PAIR_FIELDS = frozenset("""kind event repository repository_id head_repository_id sha head tree base
-    event_base base_ref group_ref run attempt queue_id entries""".split())
+    event_base base_ref group_ref run attempt queue_id policy entries""".split())
 ENTRY_FIELDS = frozenset("""entry_id position pr source_head source_ref source_tree base candidate tree
-    author approval_review scope_review plane_decision path blob""".split())
+    author approval_review scope_review scope_sha256 plane_decision path blob""".split())
 ROUTE = "Route CI lanes"
 FOUNDATION = "Foundation Integrity"
 PLAN = ci.CAPACITY + "Discover application tests"
@@ -150,7 +152,8 @@ def member_binding(value):
             and value["scope_review"] < value["approval_review"]
             and value["candidate"] not in (value["base"], value["source_head"])
             and value["source_head"] != value["base"]
-            and value["author"] in accounts.PR_ACCOUNTS
+            and value["author"] == accounts.AGENT_LOGIN
+            and isinstance(value["scope_sha256"], str) and DIGEST.fullmatch(value["scope_sha256"])
             and isinstance(value["plane_decision"], str) and UUID.fullmatch(value["plane_decision"])
             and isinstance(value["path"], str) and PILOT_FILE.fullmatch(value["path"]),
             "invalid pilot member identity")
@@ -167,6 +170,8 @@ def binding(value, run, group):
             and isinstance(value["group_ref"], str) and value["group_ref"].startswith(PREFIX)
             and len(value["group_ref"]) > len(PREFIX)
             and nonempty(value["queue_id"]), "wrong repository, pilot, run or group identity")
+    policy.validate_policy(value["policy"])
+    require(value["policy"]["queue_id"] == value["queue_id"], "group policy queue identity differs")
     entries = value["entries"]
     require(isinstance(entries, list) and 1 <= len(entries) <= 2, "pilot bounds exceeded")
     for i, entry in enumerate(entries):
@@ -211,6 +216,11 @@ class GitHub:
     def get(self, path):
         return self.api(f"repos/{REPO}/{path}" if path else f"repos/{REPO}")
 
+    def fresh(self, path):
+        # Authentication and fresh private HTTP response metadata are checked
+        # centrally; never substitute an anonymous cached public observation.
+        return policy.fresh_json(f"repos/{REPO}/{path}")
+
     def pages(self, path):
         result = decode(self.raw("--paginate", "--slurp", f"repos/{REPO}/{path}"))
         require(isinstance(result, list) and all(isinstance(v, list) for v in result),
@@ -233,70 +243,63 @@ class GitHub:
         return self.raw(f"repos/{REPO}/actions/artifacts/{ident}/zip")
 
 
-def exact_rules(configured, effective, ruleset_id, expected):
-    """Reject incomplete, ambiguous or out-of-scope effective protections."""
-    left, right = unique_rows(configured, "type"), unique_rows(effective, "type")
-    require(set(left) == set(right) == expected, "unexpected effective protection set")
-    require(all(row.get("ruleset_id") == ruleset_id and row.get("ruleset_source") == REPO
-                and row.get("ruleset_source_type") == "Repository" for row in effective)
-            and all(same(left[key].get("parameters"), right[key].get("parameters")) for key in expected),
-            "effective protection provenance or parameters differ")
-
-
 def rule_snapshot(api, ruleset_id, pr):
+    """Authenticate both full admin revisions; no redacted fields are accepted."""
+    actor = api.api("user")
+    require(accounts.pr_account(actor) == accounts.FOUNDER_LOGIN,
+            "actual authenticated personal admin is required")
+    require(integer(ruleset_id) and ruleset_id != policy.MAIN_ID, "invalid dedicated ruleset selector")
     repository = api.get("")
-    require(repository.get("id") == REPO_ID and repository.get("full_name") == REPO
-            and repository.get("visibility") == "public" and repository.get("private") is False
-            and repository.get("default_branch") == "main", "incorrect canonical repository")
+    require(repository.get("permissions", {}).get("admin") is True,
+            "actual personal repository admin permission is required")
     current_main = api.get("branches/main")
-    main_rule = api.get("rulesets/24191860")
-    main_effective = api.get("rules/branches/main")
-    native.verify_trust_mode("public-protected", repository, current_main, main_rule, main_effective)
-    native.verify_native_review_rules(main_effective)
-    ordinary_rules = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
-    exact_rules(main_rule["rules"], main_effective, 24191860, ordinary_rules)
-    main_rules = unique_rows(main_rule["rules"], "type")
-    require(same(main_rule["conditions"], {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}})
-            and same(main_rules["required_status_checks"]["parameters"], {
-                "do_not_enforce_on_create": False, "strict_required_status_checks_policy": True,
-                "required_status_checks": [{"context": FOUNDATION}],
-            }), "main protection must remain the existing strict Foundation rule")
-    rule = api.get(f"rulesets/{ruleset_id}")
-    effective = api.get(f"rules/branches/{PILOT}")
-    require(integer(ruleset_id) and ruleset_id != 24191860 and rule.get("id") == ruleset_id
-            and rule.get("source") == REPO and rule.get("source_type") == "Repository"
-            and rule.get("target") == "branch" and rule.get("enforcement") == "active"
-            and rule.get("bypass_actors") == [] and rule.get("current_user_can_bypass") == "never"
-            and same(rule.get("conditions"), {"ref_name": {"include": [f"refs/heads/{PILOT}"], "exclude": []}}),
-            "pilot ruleset is not exact and bypass-free")
-    must = ordinary_rules | {"merge_queue"}
-    exact_rules(rule["rules"], effective, ruleset_id, must)
-    for rows in (rule["rules"], effective):
-        indexed = unique_rows(rows, "type")
-        native.verify_native_review_rules(rows)
-        require(same(indexed["merge_queue"].get("parameters"), QUEUE), "unexpected native queue policy")
-        params = indexed["required_status_checks"].get("parameters", {})
-        # The isolated pilot's native queue supplies strict composite testing;
-        # ordinary main remains protected by its original strict rule above.
-        require(same(params, {"do_not_enforce_on_create": False,
-                             "strict_required_status_checks_policy": False,
-                             "required_status_checks": [{"context": FOUNDATION, "integration_id": GITHUB_ACTIONS_APP}]})
-                and all(same(indexed[k].get("parameters"), main_rules[k].get("parameters"))
-                        for k in ("pull_request", "non_fast_forward", "deletion")),
-                "pilot required check or retained review/branch protection differs")
+    pilot_branch = api.get(f"branches/{PILOT}")
+    # These must be authenticated, fresh provider reads, never an anonymous
+    # public cache. The shared capture validates the complete exact policy.
+    main_rule = api.fresh("rulesets/24191860?includes_parents=false")
+    main_effective = api.fresh("rules/branches/main")
+    rule = api.fresh(f"rulesets/{ruleset_id}?includes_parents=false")
+    effective = api.fresh(f"rules/branches/{PILOT}")
+    require(rule.get("id") == ruleset_id, "actual dedicated ruleset differs")
     q = api.queue(pr)
     require(q.get("databaseId") == REPO_ID and q.get("nameWithOwner") == REPO
             and "mainQueue" in q and q["mainQueue"] is None and isinstance(q.get("pilotQueue"), dict)
             and same(q["pilotQueue"].get("configuration"), GRAPH_CONFIG),
             "actual GraphQL queue configuration differs")
     entries = q["pilotQueue"]["entries"]
-    require(entries["pageInfo"]["hasNextPage"] is False and entries["totalCount"] == len(entries["nodes"]),
-            "queue membership is incomplete")
+    require(entries["pageInfo"]["hasNextPage"] is False and type(entries["totalCount"]) is int
+            and entries["totalCount"] == len(entries["nodes"]), "queue membership is incomplete")
     owners = api.get(f"contents/.github/CODEOWNERS?ref={PILOT}")
     require(owners.get("encoding") == "base64"
             and base64.b64decode(owners["content"]).decode("utf-8") == accounts.CODEOWNERS,
             "pilot CODEOWNERS differs from reviewed authority")
-    return q, rule, effective
+    witness = policy.capture(repository, current_main, main_rule, main_effective, pilot_branch,
+                             rule, effective, q["pilotQueue"]["id"], admin=True, actor=actor)
+    return q, witness
+
+
+def policy_witness(api, ruleset_id, pr, head):
+    """Read-only admin witness for an exact not-yet-queued synthetic pilot source.
+
+    This emits only actual current rule evidence, not approval, CI or authority
+    to enqueue. The independent counterpart must bind it in a v2 scope review.
+    """
+    p = api.get(f"pulls/{pr}")
+    require(p.get("number") == pr and p.get("state") == "open" and p.get("merged") is False
+            and p.get("draft") is False and accounts.pr_account(p.get("user", {})) == accounts.AGENT_LOGIN
+            and p["head"]["sha"] == head and p["base"]["ref"] == PILOT
+            and all(side["repo"]["id"] == REPO_ID and side["repo"]["full_name"] == REPO
+                    for side in (p["base"], p["head"])), "policy witness is not for the exact ready pilot PR")
+    no_hold(p)
+    q, witness = rule_snapshot(api, ruleset_id, pr)
+    row = q["pullRequest"]
+    require(row["number"] == pr and row["headRefOid"] == head and row["baseRefName"] == PILOT
+            and row["state"] == "OPEN" and row["isDraft"] is False and row["isInMergeQueue"] is False
+            and row["mergeQueueEntry"] is None, "policy witness requires current unqueued exact source")
+    q2, witness2 = rule_snapshot(api, ruleset_id, pr)
+    require(same(p, api.get(f"pulls/{pr}")) and same(q, q2) and same(witness, witness2),
+            "policy witness source or actual admin revision changed")
+    return witness
 
 
 def exact_group_run(record, group):
@@ -416,31 +419,39 @@ def tree_blobs(api, tree):
             if r.get("type") == "blob" and r.get("mode") == "100644" and oid(r.get("sha"))}
 
 
-def scope_expected(entry):
+def scope_expected(entry, witness):
     return {"schema": SCOPE_KIND, "ticket": "WELL-571", "plane_decision": entry["plane_decision"],
             "decision": "eligible", "local_required": False, "manual_required": False,
             "rights_required": False, "hold": False, "pr": entry["pr"], "head": entry["source_head"],
-            "base_ref": PILOT, "path": entry["path"], "blob": entry["blob"]}
+            "base_ref": PILOT, "path": entry["path"], "blob": entry["blob"], "policy": witness}
 
 
-def reviews(api, entry, pr, start):
+def reviews(api, entry, pr, start, witness):
     number = entry["pr"]
     rows = api.pages(f"pulls/{number}/reviews?per_page=100")
     by_id = unique_rows(rows, "id")
     approval = native.verify_native_review(pr, rows)
     scope = by_id.get(entry["scope_review"], {})
     counterpart = accounts.counterpart(pr["user"])
+    require(counterpart == accounts.FOUNDER_LOGIN and entry["author"] == accounts.AGENT_LOGIN,
+            "pilot scope requires the actual independent personal administrator")
     require(approval["id"] == entry["approval_review"]
             and scope.get("state") == "COMMENTED" and scope.get("commit_id") == entry["source_head"]
             and accounts.pr_account(scope.get("user", {})) == counterpart
             and scope.get("html_url") == f"https://github.com/{REPO}/pull/{number}#pullrequestreview-{entry['scope_review']}"
+            and all(timestamp(witness[k]["updated_at"]) <= timestamp(scope.get("submitted_at"))
+                    for k in ("main", "pilot"))
             and timestamp(scope.get("submitted_at")) <= timestamp(approval["submitted_at"]) <= start
-            and isinstance(scope.get("body"), str) and len(scope["body"]) <= 65536
-            and same(decode(scope["body"]), scope_expected(entry)), "member scope or independent approval differs")
+            and isinstance(scope.get("body"), str) and len(scope["body"]) <= 65536,
+            "member scope chronology or independent approval differs")
+    document = decode(scope["body"])
+    require(same(document, scope_expected(entry, witness))
+            and policy.digest(document) == entry["scope_sha256"],
+            "member authenticated v2 policy scope or complete digest differs")
     for item in rows:
         if item["id"] > scope["id"] and item.get("user", {}).get("id") == accounts.PR_ACCOUNTS[counterpart]:
             require(item.get("state") not in ("CHANGES_REQUESTED", "DISMISSED")
-                    and SCOPE_KIND not in (item.get("body") or ""), "newer scope/hold supersedes member")
+                    and SCOPE_PREFIX not in (item.get("body") or ""), "newer scope/hold supersedes member")
     return {"approval_review": approval["id"], "scope_review": scope["id"]}
 
 
@@ -477,7 +488,7 @@ def member(api, pair, entry, start):
     for tree in (entry["source_tree"], entry["tree"]):
         require(tree_blobs(api, tree).get(entry["path"]) == entry["blob"],
                 "member path/blob absent in exact provider tree")
-    reviews(api, entry, p, start)
+    reviews(api, entry, p, start, pair["policy"])
     return p
 
 
@@ -630,8 +641,9 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
     prior_runs = prior_runs or {}
     pair, jobs, record, witness, coverage, artifacts = read_binding(api, run, group, success)
     last = pair["entries"][-1]
-    q, rules, effective = rule_snapshot(api, ruleset_id, last["pr"])
-    require(q["pilotQueue"]["id"] == pair["queue_id"], "actual native queue identity differs")
+    q, actual_policy = rule_snapshot(api, ruleset_id, last["pr"])
+    require(q["pilotQueue"]["id"] == pair["queue_id"] and same(actual_policy, pair["policy"]),
+            "actual full admin policy revision or native queue identity differs")
     start = timestamp(record.get("run_started_at"))
     require(start <= timestamp(jobs[ROUTE]["started_at"]), "group route started before the recorded run")
     prs = [member(api, pair, e, start) for e in pair["entries"]]
@@ -659,8 +671,14 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
             prev, prev_jobs, prev_record, _, prev_coverage, prev_art = read_binding(
                 api, prior_runs[entry["pr"]], entry["candidate"], True)
             require(same(prev["entries"], pair["entries"][:i + 1])
-                    and prev["base"] == pair["base"] and prev["queue_id"] == pair["queue_id"],
-                    "preceding group proof does not bind identical ordered member prefix")
+                    and prev["base"] == pair["base"] and prev["queue_id"] == pair["queue_id"]
+                    and same(prev["policy"], pair["policy"]),
+                    "preceding group proof does not bind identical ordered member prefix and policy")
+            prior_start = timestamp(prev_record.get("run_started_at"))
+            require(prior_start <= timestamp(prev_jobs[ROUTE]["started_at"]),
+                    "preceding group route started before the recorded run")
+            for previous_entry, previous_pr in zip(prev["entries"], prs[:i + 1], strict=True):
+                reviews(api, previous_entry, previous_pr, prior_start, prev["policy"])
             prior_records.append(prev_record)
             gates.append(prev_jobs[FOUNDATION])
             earlier.append({"run": prev["run"], "attempt": prev["attempt"],
@@ -697,19 +715,22 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
         outcome = {"status": "rejected", "pr": rejected_pr, "removal_event": removed["id"],
                    "enqueue_event": added["id"], "removed_at": removed["createdAt"],
                    "required_failure": jobs[FOUNDATION]["id"]}
-    fresh_q, fresh_rules, fresh_effective = rule_snapshot(api, ruleset_id, last["pr"])
-    require(same(q, fresh_q) and same(rules, fresh_rules) and same(effective, fresh_effective)
+    fresh_q, fresh_policy = rule_snapshot(api, ruleset_id, last["pr"])
+    require(same(q, fresh_q) and same(actual_policy, fresh_policy)
             and same(record, api.get(f"actions/runs/{run}"))
             and api.get(f"branches/{PILOT}")["commit"]["sha"] == tip["commit"]["sha"]
             and all(api.get(f"pulls/{e['pr']}") == p for e,p in zip(pair["entries"], prs, strict=True)),
             "provider group, rules or result changed during evidence collection")
     for entry, pr in zip(pair["entries"], prs, strict=True):
-        reviews(api, entry, pr, start)
+        reviews(api, entry, pr, start, pair["policy"])
     # Final recheck includes every preceding cohort used to justify a merge.
     for checked in [*prior_records, record]:
         require(same(checked, api.get(f"actions/runs/{checked['id']}")),
                 "group run changed after review collection")
         latest_group_run(api, checked)
+    final_q, final_policy = rule_snapshot(api, ruleset_id, last["pr"])
+    require(same(q, final_q) and same(actual_policy, final_policy),
+            "actual full admin rule revision changed after final review/run checks")
     return {"schema": RESULT_KIND, "scope": "WELL-571 isolated pilot, not main authority",
             "binding": pair, "ruleset": ruleset_id, "required_check": jobs[FOUNDATION]["id"],
             "artifacts": artifacts, "local": "NOT_RUN", "human": "NOT_CLAIMED",
@@ -718,15 +739,24 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
 
 def main(argv=None, provider=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("result", "rejected"))
-    parser.add_argument("--run", required=True, type=int)
-    parser.add_argument("--group", required=True)
+    parser.add_argument("mode", choices=("result", "rejected", "policy"))
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--group")
     parser.add_argument("--ruleset", required=True, type=int)
     parser.add_argument("--prior-run", action="append", default=[], metavar="PR=RUN")
-    parser.add_argument("--pr", type=int, help="required for rejected singleton only")
+    parser.add_argument("--pr", type=int, help="required for policy witness or rejected singleton")
+    parser.add_argument("--head", help="exact source head for policy witness only")
     args = parser.parse_args(argv)
     try:
-        require(integer(args.run) and oid(args.group) and integer(args.ruleset), "invalid exact evidence selector")
+        if args.mode == "policy":
+            require(integer(args.ruleset) and integer(args.pr) and oid(args.head)
+                    and args.run is None and args.group is None and not args.prior_run,
+                    "policy requires only exact ruleset, PR and source head")
+            print(json.dumps(policy_witness(provider or GitHub(), args.ruleset, args.pr, args.head),
+                             indent=2, sort_keys=True))
+            return 0
+        require(integer(args.run) and oid(args.group) and integer(args.ruleset) and args.head is None,
+                "invalid exact evidence selector")
         require((args.mode == "rejected" and integer(args.pr)) or (args.mode == "result" and args.pr is None),
                 "rejected requires one explicit PR; result must not override receipt members")
         prior = {}

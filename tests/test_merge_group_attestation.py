@@ -11,6 +11,7 @@ from io import BytesIO, StringIO
 import hashlib
 import json
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from tools import ci_attestation as native, exunit_ci as ci, merge_group_attestation as q
@@ -31,20 +32,35 @@ USER = {"login": accounts.AGENT_LOGIN, "id": accounts.AGENT_ID}
 REVIEWER = {"login": accounts.FOUNDER_LOGIN, "id": accounts.FOUNDER_ID}
 
 
-def member(**overrides):
-    return {"entry_id": "entry-a", "position": 1, "pr": PR, "source_head": H,
-            "source_ref": "pilot/a", "source_tree": S, "base": B, "candidate": G, "tree": T,
-            "author": USER["login"], "approval_review": 82, "scope_review": 81,
-            "plane_decision": "deadbeef-1234-1234-1234-123456789abc",
-            "path": PILOT_PATH, "blob": BLOB, **overrides}
+def sample_policy():
+    repo = {"id": q.REPO_ID, "full_name": q.REPO, "private": False,
+            "visibility": "public", "default_branch": "main",
+            "permissions": {"admin": True}}
+    main, main_effective = FakeProvider.rules(24191860, "main")
+    pilot, pilot_effective = FakeProvider.rules(RULESET, q.PILOT)
+    return q.policy.capture(repo, {"name": "main", "protected": True}, main, main_effective,
+                            {"name": q.PILOT, "protected": True}, pilot, pilot_effective,
+                            QUEUE_ID, admin=True, actor=REVIEWER)
+
+
+def member(policy_witness=None, **overrides):
+    value = {"entry_id": "entry-a", "position": 1, "pr": PR, "source_head": H,
+             "source_ref": "pilot/a", "source_tree": S, "base": B, "candidate": G, "tree": T,
+             "author": USER["login"], "approval_review": 82, "scope_review": 81,
+             "plane_decision": "deadbeef-1234-1234-1234-123456789abc",
+             "path": PILOT_PATH, "blob": BLOB, **overrides}
+    value.setdefault("scope_sha256", q.policy.digest(q.scope_expected(value, policy_witness or sample_policy())))
+    return value
 
 
 def pair(**overrides):
+    witness = sample_policy()
     return {"kind": q.PAIR_KIND, "event": "merge_group", "repository": q.REPO,
             "repository_id": q.REPO_ID, "head_repository_id": q.REPO_ID,
             "sha": G, "head": G, "tree": T, "base": B, "event_base": B,
             "base_ref": q.PILOT, "group_ref": q.PREFIX + "pr-800-a", "run": RUN,
-            "attempt": ATTEMPT, "queue_id": QUEUE_ID, "entries": [member()], **overrides}
+            "attempt": ATTEMPT, "queue_id": QUEUE_ID, "policy": witness,
+            "entries": [member(witness)], **overrides}
 
 
 def pack(values):
@@ -64,7 +80,8 @@ class FakeProvider:
         self.pair = pair()
         self.outcome = "failure" if rejected else "success"
         self.repo = {"id": q.REPO_ID, "full_name": q.REPO, "private": False,
-                     "visibility": "public", "default_branch": "main"}
+                     "visibility": "public", "default_branch": "main",
+                     "permissions": {"admin": True}}
         self.pr = {"number": PR, "state": "open" if rejected else "closed",
                    "merged": not rejected, "merge_commit_sha": None if rejected else L,
                    "merged_at": None if rejected else LANDED, "draft": False,
@@ -74,7 +91,7 @@ class FakeProvider:
                    "head": {"repo": self.repo, "ref": "pilot/a", "sha": H}}
         self.review_rows = [
             {"id": 81, "state": "COMMENTED", "commit_id": H, "user": REVIEWER,
-             "body": json.dumps(q.scope_expected(member())), "submitted_at": SCOPE_TIME,
+             "body": json.dumps(q.scope_expected(member(), self.pair["policy"])), "submitted_at": SCOPE_TIME,
              "html_url": f"https://github.com/{q.REPO}/pull/{PR}#pullrequestreview-81"},
             {"id": 82, "state": "APPROVED", "commit_id": H, "user": REVIEWER,
              "body": "pilot approved", "submitted_at": APPROVAL_TIME,
@@ -151,7 +168,9 @@ class FakeProvider:
                 {"type": "non_fast_forward"}, {"type": "deletion"}]
         if branch == q.PILOT:
             rows.append({"type": "merge_queue", "parameters": deepcopy(q.QUEUE)})
-        rule = {"id": ruleset_id, "source": q.REPO, "source_type": "Repository", "target": "branch",
+        rule = {"id": ruleset_id, "node_id": f"rule:{ruleset_id}", "name": f"Protect {branch}",
+                "source": q.REPO, "source_type": "Repository", "target": "branch",
+                "created_at": "2026-12-30T08:00:00Z", "updated_at": "2026-12-31T08:00:00Z",
                 "enforcement": "active", "bypass_actors": [], "current_user_can_bypass": "never",
                 "conditions": {"ref_name": {
                     "include": ["~DEFAULT_BRANCH" if branch == "main" else f"refs/heads/{branch}"], "exclude": []}},
@@ -264,6 +283,9 @@ class FakeProvider:
             raise AssertionError(path)
         return deepcopy(table[path])
 
+    def fresh(self, path):
+        return self.get(path.removesuffix("?includes_parents=false"))
+
     def pages(self, path):
         return deepcopy({f"pulls/{PR}/reviews?per_page=100": self.review_rows,
                          f"pulls/{PR}/files?per_page=100": self.pr_files}[path])
@@ -306,6 +328,100 @@ class QueueConsumerTest(unittest.TestCase):
         self.assertEqual(proof["removal_event"], "remove")
         self.assertNotIn("landed", proof)
         self.assertEqual(proof["pilot_tip"], B)
+
+    def policy_cli(self, provider, extra=()):
+        args = ["policy", "--ruleset", str(RULESET), "--pr", str(PR), "--head", H, *extra]
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            rc = q.main(args, provider)
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_policy_cli_emits_actual_admin_shape_only_from_fresh_exact_reads(self):
+        provider = FakeProvider(rejected=True)
+        rc, out, err = self.policy_cli(provider)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out), provider.pair["policy"])
+        self.assertNotIn("local", json.loads(out))
+        for mutate in (
+            lambda p: p.repo["permissions"].update(admin=False),
+            lambda p: p.main_rule.pop("bypass_actors"),
+            lambda p: p.rule.pop("current_user_can_bypass"),
+            lambda p: p.rule.update(bypass_actors=[{"actor_id": 17}]),
+            lambda p: p.rule.update(current_user_can_bypass="always"),
+            lambda p: p.rule.pop("updated_at"),
+            lambda p: p.pr.update(draft=True),
+            lambda p: p.queue_row["pullRequest"].update(isInMergeQueue=True, mergeQueueEntry={"id": "queued"}),
+        ):
+            provider = FakeProvider(rejected=True)
+            mutate(provider)
+            self.assertEqual(self.policy_cli(provider)[0], 1)
+        self.assertEqual(self.policy_cli(FakeProvider(), ("--run", "5"))[0], 1)
+        # Verify the live provider adapter uses the shared authenticated
+        # freshness path, not the ordinary get() or an anonymous cache.
+        with patch.object(q.policy, "fresh_json", return_value={"ok": True}) as read:
+            self.assertEqual(q.GitHub().fresh("rulesets/24191860?includes_parents=false"), {"ok": True})
+            read.assert_called_once_with(f"repos/{q.REPO}/rulesets/24191860?includes_parents=false")
+
+    def test_old_v1_missing_mixed_and_stale_policy_or_scope_never_qualify(self):
+        cases = []
+        old = pair(kind="merge-group-pair-v1")
+        old.pop("policy")
+        for e in old["entries"]:
+            e.pop("scope_sha256")
+        cases.append(old)
+        cases.append(pair(policy={**sample_policy(), "queue_id": "different-queue"}))
+        mixed = deepcopy(sample_policy())
+        mixed["pilot"]["id"] = mixed["main"]["id"]
+        mixed["pilot"]["admin_sha256"] = q.policy.digest({k: v for k, v in mixed["pilot"].items() if k != "admin_sha256"})
+        cases.append(pair(policy=mixed))
+        cases.append(pair(entries=[member(scope_sha256="1"*64)]))
+        for candidate in cases:
+            provider = FakeProvider()
+            provider.replace_archive(f"queue-binding-{RUN}-{ATTEMPT}", {"binding.json": candidate})
+            self.assertEqual(self.cli(provider)[0], 1)
+        for mutate in (
+            lambda p: p.rule.update(updated_at="2026-12-31T09:01:00Z"),
+            lambda p: p.main_rule.update(updated_at="2026-12-31T09:01:00Z"),
+            lambda p: p.rule.pop("bypass_actors"),
+            lambda p: p.main_rule.pop("current_user_can_bypass"),
+            lambda p: p.rule.update(bypass_actors=[{"actor_id": 1}]),
+            lambda p: p.main_rule.update(current_user_can_bypass="always"),
+            lambda p: p.review_rows[0].update(body=json.dumps({**q.scope_expected(member(), p.pair["policy"]),
+                                                              "schema": "newyou-merge-queue-pilot-scope/v1"})),
+            lambda p: p.review_rows[0].update(body=json.dumps({**q.scope_expected(member(), p.pair["policy"]),
+                                                              "policy": {**p.pair["policy"], "queue_id": "wrong"}})),
+        ):
+            provider = FakeProvider()
+            mutate(provider)
+            self.assertEqual(self.cli(provider)[0], 1)
+        # Even a well-formed, internally self-consistent policy with a
+        # future provider revision cannot be attested by an earlier review.
+        p = FakeProvider()
+        witness = deepcopy(p.pair["policy"])
+        witness["pilot"]["updated_at"] = q.policy.timestamp("2026-12-31T09:01:00Z")
+        witness["pilot"]["admin_sha256"] = q.policy.digest(
+            {k: v for k, v in witness["pilot"].items() if k != "admin_sha256"})
+        entry = member(witness)
+        p.review_rows[0]["body"] = json.dumps(q.scope_expected(entry, witness))
+        with self.assertRaisesRegex(q.GateError, "chronology"):
+            q.reviews(p, entry, p.pr, q.timestamp(START), witness)
+
+    def test_final_live_admin_revision_changes_revoke_landed_or_rejected_proof(self):
+        class ChangedAfterReviews(FakeProvider):
+            calls = 0
+
+            def fresh(self, path):
+                if path.startswith("rulesets/24191860"):
+                    self.calls += 1
+                    if self.calls == 3:
+                        self.main_rule["updated_at"] = "2026-12-31T10:12:00Z"
+                return super().fresh(path)
+
+        self.assertEqual(self.cli(ChangedAfterReviews())[0], 1)
+        self.assertEqual(self.cli(ChangedAfterReviews(rejected=True), rejected=True)[0], 1)
+        class StaleFresh(FakeProvider):
+            def fresh(self, path):
+                raise ValueError("stale provider policy response")
+        self.assertEqual(self.cli(StaleFresh())[0], 1)
 
     def test_binding_rejects_wrong_typed_and_scope_identities(self):
         for change in ({"event": "pull_request"}, {"head": H}, {"repository_id": True},
@@ -403,7 +519,7 @@ class QueueConsumerTest(unittest.TestCase):
         cases = [
             lambda p: p.artifacts[0].update(digest="sha256:" + "0"*64),
             lambda p: p.artifacts[2]["workflow_run"].update(head_sha=H),
-            lambda p: p.review_rows[0].update(body=json.dumps({**q.scope_expected(member()), "human": True})),
+            lambda p: p.review_rows[0].update(body=json.dumps({**q.scope_expected(member(), p.pair["policy"]), "human": True})),
             lambda p: p.review_rows[1].update(state="DISMISSED"),
             lambda p: p.pr.update(draft=True),
             lambda p: p.pr.update(labels=[{"name": "DNM"}]),
