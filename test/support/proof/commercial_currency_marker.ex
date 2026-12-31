@@ -73,10 +73,7 @@ defmodule NewYou.Proof.CommercialCurrencyMarker do
          {:ok, records} <-
            Enum.reduce_while(forms, {:ok, []}, fn
              [_opening, action, id, body, _closing], {:ok, acc} ->
-               case raw_form(action, id, body) do
-                 {:ok, record} -> {:cont, {:ok, [record | acc]}}
-                 :error -> {:halt, :error}
-               end
+               collect_form(raw_form(action, id, body), acc)
            end) do
       {:ok, meta, records}
     else
@@ -116,24 +113,24 @@ defmodule NewYou.Proof.CommercialCurrencyMarker do
 
   defp parsed_forms(document) do
     Enum.reduce_while(@forms, {:ok, []}, fn id, {:ok, acc} ->
-      selector = "form##{id}"
-      nodes = LazyHTML.query(document, "##{id}")
-
-      case {LazyHTML.tag(nodes), LazyHTML.attributes(nodes)} do
-        {[], []} ->
-          {:cont, {:ok, acc}}
-
-        {["form"], [attrs]} ->
-          case parsed_form(document, selector, id, attrs) do
-            {:ok, record} -> {:cont, {:ok, [record | acc]}}
-            :error -> {:halt, :error}
-          end
-
-        _ ->
-          {:halt, :error}
-      end
+      collect_form(parsed_form_node(document, id), acc)
     end)
   end
+
+  defp parsed_form_node(document, id) do
+    selector = "form##{id}"
+    nodes = LazyHTML.query(document, "##{id}")
+
+    case {LazyHTML.tag(nodes), LazyHTML.attributes(nodes)} do
+      {[], []} -> :absent
+      {["form"], [attrs]} -> parsed_form(document, selector, id, attrs)
+      _ -> :error
+    end
+  end
+
+  defp collect_form({:ok, record}, acc), do: {:cont, {:ok, [record | acc]}}
+  defp collect_form(:absent, acc), do: {:cont, {:ok, acc}}
+  defp collect_form(:error, _acc), do: {:halt, :error}
 
   defp parsed_form(document, selector, id, attrs) do
     with {:ok, action} <- exact_value(attrs, "action", [{"id", id}, {"method", "post"}]),
