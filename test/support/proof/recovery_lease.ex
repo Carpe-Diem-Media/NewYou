@@ -93,7 +93,7 @@ defmodule NewYou.Proof.RecoveryLease do
            "base_ref" => "well-571-merge-queue-pilot",
            "queue_id" => queue_id,
            "policy" => %{
-             "schema" => "newyou-pilot-broker-admin-policy/v1",
+             "schema" => "newyou-pilot-broker-admin-policy/v2",
              "repository_id" => 1_332_946_467,
              "queue_id" => queue_id,
              "authority_app_id" => app_id

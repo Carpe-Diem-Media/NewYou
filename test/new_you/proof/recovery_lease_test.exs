@@ -70,10 +70,33 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
       "base_ref" => "well-571-merge-queue-pilot",
       "queue_id" => "pilot-queue",
       "policy" => %{
-        "schema" => "newyou-pilot-broker-admin-policy/v1",
+        "schema" => "newyou-pilot-broker-admin-policy/v2",
         "repository_id" => 1_332_946_467,
         "queue_id" => "pilot-queue",
-        "authority_app_id" => 9999
+        "authority_app_id" => 9999,
+        "rest_configuration" => %{
+          "check_response_timeout_minutes" => 45,
+          "max_entries_to_build" => 2,
+          "max_entries_to_merge" => 1,
+          "min_entries_to_merge" => 1,
+          "min_entries_to_merge_wait_minutes" => 1,
+          "merge_method" => "MERGE",
+          "grouping_strategy" => "ALLGREEN"
+        },
+        "native_configuration" => %{
+          "queue_id" => "pilot-queue",
+          "configuration" => %{
+            "checkResponseTimeout" => 2700,
+            "maximumEntriesToBuild" => 2,
+            "maximumEntriesToMerge" => 1,
+            "minimumEntriesToMerge" => 1,
+            "minimumEntriesToMergeWaitTime" => 60,
+            "mergeMethod" => "MERGE",
+            "mergingStrategy" => "ALLGREEN"
+          },
+          "pilot_rule_revision" => "2026-01-01T00:00:00.000000+00:00",
+          "pilot_projection_sha256" => String.duplicate("d", 64)
+        }
       },
       "run" => 10,
       "attempt" => 2,
@@ -118,6 +141,32 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
            )
 
     refute RecoveryLease.valid_group_context?(env, event, Map.delete(binding, "policy"))
+
+    for schema <- [
+          "newyou-pilot-broker-admin-policy/v1",
+          "newyou-pilot-broker-public-policy/v2",
+          "newyou-pilot-admin-policy/v1",
+          "unknown",
+          nil
+        ] do
+      refute RecoveryLease.valid_group_context?(
+               env,
+               event,
+               put_in(binding, ["policy", "schema"], schema)
+             )
+    end
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             update_in(binding, ["policy"], &Map.delete(&1, "schema"))
+           )
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             put_in(binding, ["policy", "repository_id"], 1)
+           )
 
     refute RecoveryLease.valid_group_context?(
              env,
