@@ -178,6 +178,8 @@ class ExternalV3Test(unittest.TestCase):
         self.assertEqual(data["status"],"landed")
         self.assertEqual(data["landed"][0]["merge_sha"],L)
         self.assertEqual(data["authority"]["check_id"],600)
+        self.assertEqual(data["authority"]["current_base"],B)
+        self.assertEqual(data["authority"]["landed_prefix"],[])
         self.assertEqual(data["coverage"]["tests"],8)
         self.assertEqual(data["human"],"NOT_CLAIMED")
 
@@ -186,9 +188,62 @@ class ExternalV3Test(unittest.TestCase):
         rc,out,err=self.cli(api,"rejected")
         self.assertEqual(rc,0,err)
         self.assertEqual(json.loads(out)["authority"]["conclusion"],"failure")
+        self.assertEqual(json.loads(out)["negative_chronology"],"both_required_checks_non_green_before_removal")
         for value in ("success",None):
             api=V3Provider(rejected=True);api.app_rows[0]["conclusion"]=value
             self.assertEqual(self.cli(api,"rejected")[0],1)
+
+    def test_foundation_first_ejection_distinguishes_later_app_non_green(self):
+        api=V3Provider(rejected=True)
+        removal=api.queue_row["pullRequest"]["timelineItems"]["nodes"][-1]
+        # Actual Foundation failed at 10:10:00; the provider ejects at
+        # 10:10:05; the independently authenticated App failure is 10:10:20.
+        removal["createdAt"]="2026-12-31T10:10:05Z"
+        rc,out,err=self.cli(api,"rejected")
+        self.assertEqual(rc,0,err)
+        result=json.loads(out)
+        self.assertEqual(result["negative_chronology"],
+                         "foundation_failure_before_removal_app_failure_confirmed_after")
+        self.assertEqual(result["authority"]["conclusion"],"failure")
+        removal["createdAt"]="2026-12-31T10:09:59Z"
+        self.assertEqual(self.cli(api,"rejected")[0],1)
+
+    def test_cumulative_app_later_prefix_rejects_same_tree_alternate_prior_merge(self):
+        from tests.test_merge_group_broker_contract import candidate, pending
+        from tests.test_merge_group_ci import G1, B as ROOT
+        _,event,binding=candidate()
+        # Foundation's final observation can correctly have no landed
+        # prefix; the App independently observed G1 during later completion.
+        f=pending(binding,event,seq=11,at="2026-12-30T10:01:25Z")
+        a=pending(binding,event,seq=12,at="2026-12-30T10:01:50Z",prefix=[G1])
+        def proof(row):
+            return {"check_id":row["id"],"external_id":row["external_id"],
+                    "authority":json.loads(row["output"]["summary"])}
+        early,late=proof(f),proof(a)
+        contract.recheck_pending(early,late)  # valid monotone observed prefix
+        foundation=early["authority"]["observation"]
+        terminal=late["authority"]["observation"]
+        provider=FakeProvider()
+        first,second=binding["entries"]
+        l1,l2="8"*40,"9"*40
+        # Both actual merge commits have exact TEST trees/ordered parents;
+        # L1 is nonetheless not the G1 SHA actually observed by the App.
+        provider.commits[l1]=provider.commit_row(l1,first["tree"],[ROOT,first["source_head"]])
+        provider.commits[l2]=provider.commit_row(l2,second["tree"],[l1,second["source_head"]])
+        prs=[{"state":"closed","merged":True,"merge_commit_sha":sha,"merged_at":LANDED} for sha in (l1,l2)]
+        result=q.landed(provider,binding["entries"],prs,[{"completed_at":END}]*2,ROOT)
+        q.verify_observed_landed_prefix(result,ROOT,foundation)  # old Foundation-only blind spot
+        with self.assertRaisesRegex(q.GateError,"prefix differs"):
+            q.verify_observed_landed_prefix(result,ROOT,foundation,terminal)
+        # When the observed native G1 really is the preceding actual merge,
+        # both authenticated observations pass, even if the tail SHA differs.
+        provider.commits[G1]=provider.commit_row(G1,first["tree"],[ROOT,first["source_head"]])
+        provider.commits[l2]=provider.commit_row(l2,second["tree"],[G1,second["source_head"]])
+        prs[0]["merge_commit_sha"]=G1
+        result=q.landed(provider,binding["entries"],prs,[{"completed_at":END}]*2,ROOT)
+        q.verify_observed_landed_prefix(result,ROOT,foundation,terminal)
+        with self.assertRaisesRegex(q.GateError,"prefix differs"):
+            q.verify_observed_landed_prefix(result,ROOT,foundation,{**terminal,"current_base":ROOT})
 
     def test_v3_actual_app_scope_raw_receipt_and_chronology_fail_closed(self):
         for mutate in (

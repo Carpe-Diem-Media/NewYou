@@ -307,6 +307,7 @@ def current_authority(api,app,qual,clock=broker.now_utc,monotonic=time.monotonic
     require(same(api.get(f"check-runs/{qual['foundation']['id']}"),qual["foundation"])
             and api.checks(pair["sha"]) == [],
             "ordinary actual required source-H check or preview authority context changed")
+    external.ordinary_foundation_context(api,qual["foundation"],pair["head"],pair["sha"])
     broker.snapshot_age(started,mono,clock,monotonic)
     admission={"binding":qual["binding"],"member":member,"policy":cert,"queue_id":native["id"],"prior":prior,
                "scope_review":scope,"approval_review":approval["id"],"scope_sha256":scope_sha,
@@ -403,6 +404,7 @@ def qualify(api,app,pr,head,run,journal,clock=broker.now_utc):
         proof,doc=journal.known(row)
         require(same(proof,initial) and row["status"]=="in_progress",
                 "ordinary actual pending check changed before green")
+        external.ordinary_foundation_context(api,qual["foundation"],head,qual["binding"]["sha"])
         freshness(verified,clock)
         stamp2=broker.iso(clock())
         final={"schema":FINAL,"begin":initial,"verified_at":verified,"completed_at":stamp2}

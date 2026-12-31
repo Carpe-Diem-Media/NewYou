@@ -12,7 +12,7 @@ from unittest.mock import patch
 from tools import merge_group_prequeue as p, merge_group_broker as b
 from tools import merge_group_policy as policy, merge_group_broker_contract as contract
 from tests.test_merge_group_attestation import FakeProvider
-from tests.test_merge_group_external_v3 import V3Provider, APP, H, G, PR, RUN, CLOCK, APP_ARGS, RULESET, APP_QUERY
+from tests.test_merge_group_external_v3 import V3Provider, APP, H, G, PR, RUN, CLOCK, APP_ARGS, RULESET, APP_QUERY, FOUNDATION_QUERY
 from tests.test_merge_group_broker import Clock
 
 
@@ -125,6 +125,20 @@ class OrdinaryPrequeueTest(unittest.TestCase):
         self.assertEqual(json.loads(out)["status"],"exact_ordinary_ready_for_separate_native_enqueue")
         self.assertEqual(json.loads(out)["authority_check"],700)
         self.assertEqual(len(api.writes),2)
+        original=api.get
+        reads=0
+        def late_foundation(path):
+            nonlocal reads
+            if path==f"commits/{G}/check-runs?{FOUNDATION_QUERY}":
+                reads+=1
+                if reads==3:
+                    api.foundation_preview_rows.append(deepcopy(api.check))
+            return original(path)
+        with patch.object(api,"get",side_effect=late_foundation):
+            self.assertEqual(ready()[0],1)
+        self.assertEqual(reads,3)
+        self.assertEqual(len(api.writes),2)
+        api.foundation_preview_rows=[]
         api.preview_authority=[deepcopy(api.check_rows[0])]
         self.assertEqual(ready()[0],1)
         api.preview_authority=[]
@@ -164,7 +178,7 @@ class OrdinaryPrequeueTest(unittest.TestCase):
                 with self.assertRaises((ValueError,KeyError)):
                     self.qualify(api)
                 self.assertEqual(api.writes,[])
- 
+
     def test_actual_allowed_single_native_predecessor_binding(self):
         from tests.test_merge_group_broker import Fake
         from tests.test_merge_group_ci import B
@@ -187,6 +201,21 @@ class OrdinaryPrequeueTest(unittest.TestCase):
             return row
         with patch.object(api,"create_prequeue_check",side_effect=create):
             with self.assertRaises(ValueError):
+                self.qualify(api)
+        self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+        self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
+
+    def test_late_competing_foundation_context_blocks_terminal_ordinary_green(self):
+        api=Provider()
+        original=api.create_prequeue_check
+        def create(payload):
+            row=original(payload)
+            # Initial source-H Foundation was unique. A late competing P
+            # context must fail final checks, not permit a stale H green.
+            api.foundation_preview_rows.append(deepcopy(api.check))
+            return row
+        with patch.object(api,"create_prequeue_check",side_effect=create):
+            with self.assertRaisesRegex(ValueError,"required-check commit ambiguous"):
                 self.qualify(api)
         self.assertEqual(api.check_rows[0]["conclusion"],"failure")
         self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))

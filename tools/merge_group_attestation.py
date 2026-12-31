@@ -752,6 +752,25 @@ def ordinary_source(api, pr, head):
     return p, pair, {"pr": pr, "source_head": head, "path": path, "blob": blob}
 
 
+def ordinary_foundation_context(api, foundation, head, preview):
+    """Fresh unique actual source-H Foundation producer, no competing P context."""
+    require(oid(head) and oid(preview) and head != preview
+            and foundation.get("head_sha") == head and foundation.get("name") == FOUNDATION
+            and foundation.get("app", {}).get("id") == GITHUB_ACTIONS_APP
+            and foundation.get("status") == "completed" and foundation.get("conclusion") == "success"
+            and integer(foundation.get("id")), "wrong actual ordinary Foundation source context")
+    for candidate in (head, preview):
+        response = api.get(f"commits/{candidate}/check-runs?"
+                           + urlencode({"check_name": FOUNDATION, "filter": "all", "per_page": 100}))
+        rows = response.get("check_runs")
+        require(isinstance(rows, list) and type(response.get("total_count")) is int
+                and response["total_count"] == len(rows)
+                and (len(rows) == 1 and same(rows[0], foundation) if candidate == head else not rows),
+                "actual ordinary provider required-check commit ambiguous or changed")
+    require(same(foundation, api.get(f"check-runs/{foundation['id']}")),
+            "actual ordinary Foundation check changed during unique context readback")
+
+
 def ordinary_evidence(api, pr, head, run):
     """Actual source-H check and P checkout/coverage on current pilot base."""
     p, pair, member = ordinary_source(api, pr, head)
@@ -776,20 +795,14 @@ def ordinary_evidence(api, pr, head, run):
             "ordinary required Foundation is not the authentic source-H check")
     # Qualification has one tested source-H semantics; if P has competing
     # required-check state, never guess which source the provider enforces.
-    for candidate in (head, pair["sha"]):
-        response = api.get(f"commits/{candidate}/check-runs?"
-                           + urlencode({"check_name": FOUNDATION, "filter": "all", "per_page": 100}))
-        rows = response.get("check_runs")
-        require(isinstance(rows, list) and type(response.get("total_count")) is int
-                and response["total_count"] == len(rows)
-                and (len(rows) == 1 and same(rows[0], foundation) if candidate == head else not rows),
-                "actual ordinary provider required-check commit ambiguous or changed")
+    ordinary_foundation_context(api, foundation, head, pair["sha"])
     current, live_pair, live_member = ordinary_source(api, pr, head)
     require(same(current, p) and same(live_pair, {k: v for k, v in pair.items() if k not in ("run", "attempt")})
             and same(live_member, member) and same(record, api.get(f"actions/runs/{run}"))
             and same(foundation, api.get(f"check-runs/{foundation['id']}")),
             "ordinary exact source, preview, run or required check drifted")
     latest_pr_run(api, pr, head, record)
+    ordinary_foundation_context(api, foundation, head, pair["sha"])
     return {"binding": pair, "member": member, "pr": p, "record": record,
             "foundation": foundation, "coverage": coverage, "artifacts": proof}
 
@@ -880,6 +893,7 @@ def prequeue_ready(api, ruleset_id, pr, head, run, app):
     latest_pr_run(api,pr,head,evidence["record"])
     reviews(api,entry,p2,timestamp(check["started_at"]),fresh,app,
             not_before=timestamp(evidence["foundation"]["completed_at"]))
+    ordinary_foundation_context(api,evidence["foundation"],head,pair["sha"])
     return {"schema":"newyou-queue-ordinary-ready/v1","binding":pair,"authority_check":check["id"],
             "foundation_check":evidence["foundation"]["id"],"admission_sha256":policy.digest(admission),
             "scope_review":entry["scope_review"],"approval_review":entry["approval_review"],
@@ -938,7 +952,8 @@ def read_binding_v3(api, run, group, success, app):
             and abs((timestamp(row["completed_at"]) - timestamp(document["completed_at"])).total_seconds()) <= 2,
             "terminal App authority is not bound to exact v3 group or chronology")
     require(timestamp(artifacts[f"queue-event-{suffix}"]["created_at"]) <= timestamp(witness["admitted_at"])
-            <= timestamp(artifacts[f"queue-binding-{suffix}"]["created_at"]),
+            <= timestamp(artifacts[f"queue-binding-{suffix}"]["created_at"])
+            and timestamp(row["started_at"]) <= timestamp(artifacts[f"queue-binding-{suffix}"]["created_at"]) + timedelta(seconds=2),
             "App admission does not follow genuine route event and precede binding artifact")
     foundation = api.get(f"check-runs/{jobs[FOUNDATION]['id']}")
     require(foundation.get("id") == jobs[FOUNDATION]["id"]
@@ -990,8 +1005,10 @@ def read_binding_v3(api, run, group, success, app):
             and same(row, authority_check(api, group, app)[0])
             and same(configured, actual_app_config(api, app)),
             "v3 native evidence, App authority or configuration changed")
+    observed = witness["observation"]
     app_terminal = {"check_id": app_proof["check_id"], "completed_at": row["completed_at"],
-                    "conclusion": row["conclusion"], "document_sha256": policy.digest(document)}
+                    "conclusion": row["conclusion"], "document_sha256": policy.digest(document),
+                    "current_base": observed["current_base"], "landed_prefix": observed["landed_prefix"]}
     return pair, jobs, record, result, coverage, proof, app_terminal
 
 
@@ -1042,6 +1059,37 @@ def landed(api, entries, prs, gates, root):
     return result
 
 
+def verify_observed_landed_prefix(results, root, *witnesses):
+    """Every authenticated earlier and later observed merge SHA must be actual.
+
+    Same-tree alternate merge SHA is permitted only when no authentic
+    observation claimed the generated candidate already landed.
+    """
+    actual = [row["merge_sha"] for row in results]
+    for witness in witnesses:
+        require(isinstance(witness, dict) and isinstance(witness.get("landed_prefix"), list),
+                "missing authenticated landed-prefix observation")
+        prefix = witness["landed_prefix"]
+        require(len(prefix) < len(actual) and same(prefix, actual[:len(prefix)])
+                and witness.get("current_base") == (prefix[-1] if prefix else root),
+                "witness landed prefix differs from actual provider merge")
+
+
+def v3_rejection_chronology(foundation, terminal, removed_at):
+    """Actual required Foundation failure can eject before App cleanup.
+
+    Never claim the App caused the ejection or was already terminal when
+    the provider removed the entry if it actually completed afterward.
+    """
+    removal = timestamp(removed_at)
+    require(timestamp(foundation["completed_at"]) <= removal
+            and terminal["conclusion"] == "failure",
+            "v3 negative requires actual Foundation failure before removal and exact terminal App failure")
+    if timestamp(terminal["completed_at"]) <= removal:
+        return "both_required_checks_non_green_before_removal"
+    return "foundation_failure_before_removal_app_failure_confirmed_after"
+
+
 def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None, app=None):
     accounts.pr_account(api.fresh_user())
     success = rejected_pr is None
@@ -1078,13 +1126,14 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None, app=
                 "explicit authentic preceding group run required for each earlier member")
         gates = []
         earlier = []
+        earlier_observed = []
         for i, entry in enumerate(pair["entries"][:-1]):
             if app is None:
-                prev, prev_jobs, prev_record, _, prev_coverage, prev_art = read_binding(
+                prev, prev_jobs, prev_record, prev_witness, prev_coverage, prev_art = read_binding(
                     api, prior_runs[entry["pr"]], entry["candidate"], True)
                 prev_terminal = None
             else:
-                prev, prev_jobs, prev_record, _, prev_coverage, prev_art, prev_terminal = read_binding_v3(
+                prev, prev_jobs, prev_record, prev_witness, prev_coverage, prev_art, prev_terminal = read_binding_v3(
                     api, prior_runs[entry["pr"]], entry["candidate"], True, app)
             require(same(prev["entries"], pair["entries"][:i + 1])
                     and prev["base"] == pair["base"] and prev["queue_id"] == pair["queue_id"]
@@ -1102,16 +1151,23 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None, app=
                      "coverage": prev_coverage, "artifacts": prev_art}
             if prev_terminal is not None:
                 prior["authority"] = prev_terminal
+            earlier_observed.append((i + 1, prev_witness, prev_terminal))
             earlier.append(prior)
         final_gate = jobs[FOUNDATION] if terminal is None else max(
             (jobs[FOUNDATION], terminal), key=lambda row: timestamp(row["completed_at"]))
         results = landed(api, pair["entries"], prs, gates + [final_gate], pair["base"])
         require(tip["commit"]["sha"] == results[-1]["merge_sha"],
                 "pilot tip differs from exact landed member sequence")
-        # A recheck that observed a prefix landed before green must bind the
-        # actual preceding merge SHA, not merely a same-tree unmerged object.
-        for i, sha in enumerate(witness["landed_prefix"]):
-            require(results[i]["merge_sha"] == sha, "witness landed prefix differs from actual provider merge")
+        # Legacy only observes Foundation. V3 independently observes a
+        # later native prefix, which may legitimately have advanced; BOTH
+        # exact observed SHA sequences and current-base values must match.
+        if app is None:
+            for i, sha in enumerate(witness["landed_prefix"]):
+                require(results[i]["merge_sha"] == sha, "witness landed prefix differs from actual provider merge")
+        else:
+            verify_observed_landed_prefix(results, pair["base"], witness, terminal)
+            for length, earlier_witness, earlier_terminal in earlier_observed:
+                verify_observed_landed_prefix(results[:length],pair["base"],earlier_witness,earlier_terminal)
         outcome = {"status": "landed", "landed": results, "coverage": coverage, "prior_groups": earlier}
     else:
         require(not prior_runs and rejected_pr == last["pr"] and len(pair["entries"]) == 1,
@@ -1137,6 +1193,8 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None, app=
         outcome = {"status": "rejected", "pr": rejected_pr, "removal_event": removed["id"],
                    "enqueue_event": added["id"], "removed_at": removed["createdAt"],
                    "required_failure": jobs[FOUNDATION]["id"]}
+        if app is not None:
+            outcome["negative_chronology"] = v3_rejection_chronology(jobs[FOUNDATION],terminal,removed["createdAt"])
     fresh_q, fresh_policy = rule_snapshot(api, ruleset_id, last["pr"], app)
     require(same(q, fresh_q) and same(actual_policy, fresh_policy)
             and same(record, api.get(f"actions/runs/{run}"))
@@ -1163,11 +1221,14 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None, app=
         # Final exact current terminal check reads for every used member group.
         for ancestor in [*outcome.get("prior_groups", []), {"authority": terminal, "run": run}]:
             bound_group = next(r["head_sha"] for r in [*prior_records, record] if r["id"] == ancestor["run"])
-            actual, _, doc = authority_check(api, bound_group, app)
+            actual, current_proof, doc = authority_check(api, bound_group, app)
             expected = ancestor["authority"]
+            observation = current_proof["authority"]["observation"]
             require(actual["id"] == expected["check_id"] and actual["conclusion"] == expected["conclusion"]
                     and actual["completed_at"] == expected["completed_at"]
-                    and policy.digest(doc) == expected["document_sha256"],
+                    and policy.digest(doc) == expected["document_sha256"]
+                    and same(observation["landed_prefix"],expected["landed_prefix"])
+                    and observation["current_base"] == expected["current_base"],
                     "terminal exact App authority changed after native result checks")
     return result
 
