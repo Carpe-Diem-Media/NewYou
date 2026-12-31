@@ -53,18 +53,34 @@ try {
   assert.equal(await page.$eval("article p", node => parseFloat(getComputedStyle(node).fontSize)), initial * 2)
   assert.ok(await page.$eval("article", node => node.scrollWidth <= node.clientWidth + 1))
 
-  const [ink, background] = await page.evaluate(() => {
+  const colors = await page.evaluate(() => {
     const canvas = document.createElement("canvas")
     const context = canvas.getContext("2d")
-    const rgb = color => {
+    const rgba = color => {
       context.clearRect(0, 0, 1, 1)
       context.fillStyle = color
       context.fillRect(0, 0, 1, 1)
-      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      return [...context.getImageData(0, 0, 1, 1).data]
     }
-    return [rgb(getComputedStyle(document.querySelector("article p")).color), rgb("white")]
+    const paragraph = document.querySelector("article p")
+    let alpha = 0
+    const background = [0, 0, 0]
+    for (let node = paragraph; node && alpha < 1; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.backgroundImage !== "none" || Number(style.opacity) !== 1) return null
+      const [red, green, blue, opacity] = rgba(style.backgroundColor)
+      const contribution = (opacity / 255) * (1 - alpha)
+      for (const [index, channel] of [red, green, blue].entries()) background[index] += channel * contribution
+      alpha += contribution
+    }
+    if (alpha < 1) return null
+    const [red, green, blue, opacity] = rgba(getComputedStyle(paragraph).color)
+    const ink = [red, green, blue].map((channel, index) => channel * (opacity / 255) + background[index] * (1 - opacity / 255))
+    return {ink, background}
   })
-  assert.ok(contrastRatio(ink, background) >= 4.5)
+  assert.ok(colors, "an opaque background must be established from rendered ancestors")
+  const contrast = contrastRatio(colors.ink, colors.background)
+  assert.ok(contrast >= 4.5)
 
   const before = await page.evaluate(() => ({width: innerWidth, dpr: devicePixelRatio}))
   await page.keyboard.down("Control")
@@ -106,7 +122,7 @@ try {
     await settings.close()
     await zoomPage.close()
   }
-  console.log(JSON.stringify({status: "PASS", browser: await browser.version(), widths: [320, 1440], keyboard: true, textEnlargement: "200% computed text sizes", contrast: contrastRatio(ink, background), withdrawn: true, zoomShortcut: {before, after}, nativeZoom200: zoomEvidence}))
+  console.log(JSON.stringify({status: "PASS", browser: await browser.version(), widths: [320, 1440], keyboard: true, textEnlargement: "200% computed text sizes", contrast: {ratio: contrast, ...colors}, staticWithheldPage: true, zoomShortcut: {before, after}, nativeZoom200: zoomEvidence}))
 } finally {
   await browser.close()
 }
