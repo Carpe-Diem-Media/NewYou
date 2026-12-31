@@ -1120,6 +1120,197 @@ class DualLeaseTests(TestCase):
                 self.assertEqual(gate.launch_dual_local(state_path,BINDING,"dot",4),0)
                 self.assertTrue(dual.read_json(state_path)["dual_outer"]["scope_absent"])
 
+    def test_failed_outer_scope_releases_exact_terminal_engine_or_focused_failure_only(self):
+        from contextlib import nullcontext
+        from tests.test_agent_handoff import gate
+        cases={
+            "engine":("release-only",True,True),
+            "focused":("release-only",True,True),
+            "already-clean":("no-release-needed",False,True),
+            "no-row":("no-current-owned-reservation",False,False),
+            "wrong-uuid":("no-current-owned-reservation",False,False),
+            "wrong-source":("unverified",False,False),
+            "unknown-drain":("unverified",False,False),
+            "unknown-launch":("unverified",False,False),
+            "no-operation":("unverified",False,False),
+            "different-boot":("unverified",False,False),
+            "live-owner":("unverified",False,False),
+            "live-launch":("unverified",False,False),
+            "populated-scope":("unverified",True,False),
+            "missing-generation":("unverified",True,False),
+            "ambiguous-generation":("unverified",True,False),
+            "physical-absence-failed":("unverified",True,False),
+            "wrong-installed-pin":("unverified",True,False),
+            "contradictory-pending":("unverified",False,False),
+            "failed-diagnostic-write":(None,False,False),
+            "release-diagnostic-write":(None,True,True),
+            "signaled":(None,False,False),
+            "unknown-exit":(None,False,False),
+        }
+        for case,(disposition,recovery_attempt,clean) in cases.items():
+            with self.subTest(case=case),TemporaryDirectory() as temporary:
+                root=Path(temporary);(root/dual.COMMON).touch(mode=0o600)
+                (root/dual.SUBDIR).mkdir(mode=0o700)
+                current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+                registry=root/"registry";registry.mkdir(mode=0o700)
+                directory=root/"handoff";state_path=directory/"state.json"
+                lease="1"*32;outer=[BOOT,os.getpid(),"123"]
+                inner=[BOOT,987654,"321"]
+                other=row("shared");dual.write_row(root,current,other)
+                other_bytes=dual.read_bytes(dual.row_path(root,"shared"))
+                mode_bytes=dual.read_bytes(root/dual.JOURNAL)
+                observed={}
+                def launched(lane,workers,args,checkout,requested_lease):
+                    self.assertEqual((lane,workers,requested_lease),("dot",4,lease))
+                    self.assertFalse(state_path.exists())
+                    if case=="unknown-exit":
+                        raise OSError("indeterminate scope launch")
+                    if case=="no-row":
+                        return 7
+                    dot=row("dot",owner=inner,status="quarantined",drained=True)
+                    record=engine_record(dot)
+                    record.update(state="failed",allocations=[])
+                    if case=="focused":
+                        dot["operation"]=dict(id="8"*32,kind="focused",phase="launched",
+                                              launch=record["owner"],generation=None)
+                    else:
+                        if case!="missing-generation":
+                            run=registry/("run-"+record["generation"]);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",record)
+                            observed["record"]=(run/"state.json",dual.read_bytes(run/"state.json"))
+                        if case=="ambiguous-generation":
+                            duplicate=dict(record,generation="9"*32)
+                            run=registry/("run-"+duplicate["generation"]);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",duplicate)
+                    if case=="already-clean":
+                        dot["status"]="clean";dot["operation"]["phase"]="clean"
+                    elif case=="wrong-uuid":
+                        dot["lease"]="4"*32
+                        dot["scope"]["relative"]=str(Path(dot["scope"]["relative"]).parent/
+                                                       dual.scope_name("dot",dot["lease"]))
+                    elif case=="wrong-source":
+                        dot["binding"]=dict(BINDING,head="a"*40)
+                    elif case=="unknown-drain":
+                        dot["drained"]=False
+                    elif case=="unknown-launch":
+                        dot["operation"].update(phase="intent",launch=None)
+                    elif case=="no-operation":
+                        dot["operation"]=None
+                    elif case=="different-boot":
+                        dot["owner"]=["12345678-1234-1234-1234-123456789abc",inner[1],inner[2]]
+                    elif case=="contradictory-pending":
+                        dual.write_json(directory/f"dual-pending-{lease}.json",{"synthetic":True})
+                    dual.write_row(root,current,dot)
+                    observed["row"]=dual.read_bytes(dual.row_path(root,"dot"))
+                    return -15 if case=="signaled" else 7
+                def identity(pid):
+                    if pid==os.getpid():return outer
+                    if case=="live-owner" and pid==inner[1]:return inner
+                    if case=="live-launch" and pid==321:return [BOOT,321,"888"]
+                    return None
+                original_write=dual.write_json
+                def write(path,value):
+                    if ((case=="failed-diagnostic-write" and path.name.startswith("dual-failed-"))
+                            or (case=="release-diagnostic-write" and path.name.startswith("dual-release-"))):
+                        raise OSError("unavailable private diagnostic")
+                    return original_write(path,value)
+                with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                      patch.object(dual,"engine_registry_root",return_value=registry),
+                      patch.object(legacy,"identity",side_effect=identity),
+                      patch.object(legacy,"boot_identity",return_value=BOOT),
+                      patch.object(dual,"scope_absent",side_effect=ValueError("scope still populated") if
+                                   case=="populated-scope" else None),
+                      patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                      patch.object(dual,"executable",return_value="/synthetic/engine",
+                                   side_effect=ValueError("wrong installed pin") if case=="wrong-installed-pin" else None),
+                      patch.object(legacy,"docker_absent",return_value=case!="physical-absence-failed") as absent,
+                      patch.object(dual.socket,"socket",side_effect=AssertionError("no actual host probes")),
+                      patch.object(dual,"recover_lane",wraps=dual.recover_lane) as recovery,
+                      patch.object(dual,"write_json",side_effect=write),
+                      patch.object(dual,"launch_scope",side_effect=launched) as scope,
+                      patch.object(gate,"uuid4",return_value=Mock(hex=lease)),
+                      patch.object(gate,"ROOT",Path("/synthetic/dot")),
+                      patch.object(gate,"require_dual_local") as success):
+                    if case=="unknown-exit":
+                        with self.assertRaisesRegex(OSError,"indeterminate scope launch"):
+                            gate.launch_dual_local(state_path,BINDING,"dot",4)
+                    else:
+                        with self.assertRaisesRegex(ValueError,"dual scope deferred or failed; no canonical receipt"):
+                            gate.launch_dual_local(state_path,BINDING,"dot",4)
+                    scope.assert_called_once();success.assert_not_called()
+                    self.assertEqual(recovery.call_count,int(recovery_attempt))
+                    if recovery_attempt:
+                        self.assertEqual(recovery.call_args.args,("dot",lease))
+                        self.assertEqual(recovery.call_args.kwargs["expected_row"]["lease"],lease)
+                    if case in ("engine","physical-absence-failed","release-diagnostic-write"):
+                        absent.assert_called_once_with("label=io.devcore.verify.generation="+"7"*32)
+                    else:
+                        absent.assert_not_called()
+                fail=directory/f"dual-failed-{lease}.json"
+                result=directory/f"dual-release-{lease}.json"
+                if case in ("failed-diagnostic-write","signaled","unknown-exit"):
+                    self.assertFalse(fail.exists())
+                else:
+                    self.assertEqual(dual.read_json(fail)["scope_exit_code"],7)
+                if disposition is None:
+                    self.assertFalse(result.exists())
+                else:
+                    proof=dual.read_json(result)
+                    self.assertEqual(proof["disposition"],disposition)
+                    self.assertEqual(proof["failure_sha256"],hashlib.sha256(dual.read_bytes(fail)).hexdigest())
+                    self.assertNotIn("local",proof)
+                    if disposition=="release-only":
+                        self.assertEqual(proof["operation"]["kind"],case)
+                        self.assertEqual(proof["operation"]["generation"],"7"*32 if case=="engine" else None)
+                if "row" in observed:
+                    kept=dual.read_row(root,current,"dot")
+                    if clean:
+                        self.assertEqual(kept["status"],"clean")
+                        self.assertTrue(kept["drained"])
+                        self.assertEqual(kept["operation"]["phase"],"clean")
+                    else:
+                        self.assertEqual(dual.read_bytes(dual.row_path(root,"dot")),observed["row"])
+                if "record" in observed:
+                    path,content=observed["record"];self.assertEqual(dual.read_bytes(path),content)
+                self.assertEqual(dual.read_bytes(dual.row_path(root,"shared")),other_bytes)
+                self.assertEqual(dual.read_bytes(root/dual.JOURNAL),mode_bytes)
+                self.assertFalse(state_path.exists())
+                pending=directory/f"dual-pending-{lease}.json"
+                self.assertEqual(pending.exists(),case=="contradictory-pending")
+
+    def test_failed_outer_scope_recovery_rejects_same_lease_snapshot_rebound(self):
+        from contextlib import nullcontext
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600)
+            (root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            dot=row("dot",status="quarantined",drained=True,
+                    operation=dict(id="8"*32,kind="focused",phase="launched",
+                                   launch=[BOOT,321,"8"],generation=None))
+            rebound=dict(dot,seed=18)
+            dual.write_row(root,current,rebound)
+            before=dual.read_bytes(dual.row_path(root,"dot"))
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
+                  patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                  patch.object(dual,"executable") as executable,
+                  patch.object(dual,"scope_absent") as scope):
+                with self.assertRaisesRegex(ValueError,"recovery authority changed or is uncertain"):
+                    dual.recover_lane("dot",dot["lease"],expected_row=dot)
+                executable.assert_not_called();scope.assert_not_called()
+            self.assertEqual(dual.read_bytes(dual.row_path(root,"dot")),before)
+            # Even a same-lease change after the initial exact lock-bound
+            # check cannot be silently released by the final journal write.
+            dual.write_row(root,current,dot)
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
+                  patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                  patch.object(dual,"executable",return_value="/synthetic/engine"),
+                  patch.object(dual,"scope_absent",side_effect=lambda _:dual.write_row(root,current,rebound))):
+                with self.assertRaisesRegex(ValueError,"recovery changed before release"):
+                    dual.recover_lane("dot",dot["lease"],expected_row=dot)
+            self.assertEqual(dual.read_bytes(dual.row_path(root,"dot")),before)
+
     def test_existing_t3_four_or_two_maps_to_shared_only_after_real_mode(self):
         from tests.test_agent_handoff import gate
         from types import SimpleNamespace

@@ -1302,10 +1302,14 @@ def prove_engine_clean(row,run, *, release_only=False):
     return generation
 
 
-def recover_lane(lane,lease_id):
+def recover_lane(lane,lease_id, *, expected_row=None):
     """Release only one exact abandoned lane after authoritative process
     drain and exact engine cleanup. No success receipt, no peer cleanup,
     no raw operator assertion or unknown generation substitution.
+
+    A failed outer-scope caller may supply its exact observed journal row.
+    That narrower route requires a current-boot, drained, known failed
+    operation and compares the entire row again under the real lane lock.
     """
     require(lane in LANES and legacy.identifier(lease_id),"invalid exact dual recovery target")
     root=directory(state_root())
@@ -1317,6 +1321,14 @@ def recover_lane(lane,lease_id):
             require(row is not None and row["lease"]==lease_id and row["status"] in ("active","quarantined")
                     and legacy.identity(row["owner"][1])!=row["owner"],
                     "dual recovery is not the exact abandoned reservation")
+            if expected_row is not None:
+                op=row["operation"]
+                require(row==expected_row and row["status"]=="quarantined" and row["drained"]
+                        and row["owner"][0]==legacy.boot_identity()
+                        and op is not None and op["phase"]=="launched"
+                        and legacy.valid_identity(op["launch"]) and op["launch"][0]==row["owner"][0],
+                        "exact failed outer scope recovery authority changed or is uncertain")
+                executable(mode["pin"])
             require(row["drained"] or row["owner"][0]!=legacy.boot_identity(),
                     "same-boot unknown whole-operation drain remains quarantined")
             scope_absent(row)
@@ -1347,8 +1359,13 @@ def recover_lane(lane,lease_id):
                 require(original is not None and original["lease"]==lease_id
                         and original["owner"]==row["owner"] and original["status"] in ("active","quarantined"),
                         "dual recovery target changed")
+                if expected_row is not None:
+                    require(original==expected_row and mode_record(root)==mode,
+                            "exact failed outer scope recovery changed before release")
                 scope_absent(row)
                 write_row(root,mode,row)
+                require(read_row(root,mode,lane)==row,"dual recovery release readback differs")
+                return row
 
 
 def gated_exec(arguments):
