@@ -594,6 +594,10 @@ class Lease:
             self.record_launch(child.pid)
             require(os.write(write_fd,b"1")==1,"could not release exact dual launch gate")
             os.close(write_fd);write_fd=None
+            # Preserve protected #556's managed-wait behavior: reap exited
+            # adopted descendants during long-running direct child work,
+            # never use an unreaped zombie as false active process custody.
+            legacy.wait_managed(child)
             return child.wait()
         finally:
             if read_fd is not None:os.close(read_fd)

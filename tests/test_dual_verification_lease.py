@@ -435,3 +435,19 @@ class DualLeaseTests(TestCase):
         with self.assertRaises(ValueError):gate.dual_selection(args,False)
         args.verification="serial"
         with self.assertRaises(ValueError):gate.dual_selection(args,True)
+
+    def test_dual_gated_wait_preserves_landed_managed_adoption_reaping(self):
+        dot=row("dot")
+        op=dict(id="8"*32,kind="engine",phase="intent",launch=None,generation=None)
+        dot["operation"]=op
+        value=dual.Lease(Path("/synthetic"),{},dot,(3,4))
+        child=Mock(pid=789);child.wait.return_value=0
+        with (patch.object(value,"load",return_value=dot),patch.object(value,"record_launch") as record,
+              patch.object(dual,"recheck_capacity"),patch.object(dual,"child_environment",return_value={}),
+              patch.object(dual.subprocess,"Popen",return_value=child),
+              patch.object(dual.os,"pipe",return_value=(1000,1001)),patch.object(dual.os,"close"),
+              patch.object(dual.os,"write",return_value=1),patch.object(legacy,"wait_managed") as managed):
+            self.assertEqual(value.launch(["/synthetic/worker"],cwd=Path("/synthetic"),stdout=None),0)
+            record.assert_called_once_with(789)
+            managed.assert_called_once_with(child)
+            child.wait.assert_called_once()
