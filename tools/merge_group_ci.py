@@ -272,7 +272,8 @@ def run_context(identity, provider):
     return provider_time(record.get("run_started_at"))
 
 
-def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
+def scope_review_with_policy(pr, reviews, node, path, blob, approval, start, public_policy,
+                             expected_scope, verifier):
     counterpart = newyou_attest.counterpart(pr["user"])
     require(counterpart == newyou_attest.FOUNDER_LOGIN,
             "pilot scope must be the independent authenticated founder administrator")
@@ -299,10 +300,10 @@ def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
     record = strict_json(review["body"])
     require(isinstance(record, dict) and valid_uuid(record.get("plane_decision")),
             "missing owner-authorized pilot Plane decision")
-    certified = policy.verify_policy(record.get("policy"), public_policy)
+    certified = verifier(record.get("policy"), public_policy)
     require(all(provider_time(certified[k]["updated_at"]) <= scope_time for k in ("main", "pilot")),
             "admin scope predates the current provider policy revision")
-    expected = {"schema": SCOPE, "ticket": "WELL-571", "plane_decision": record["plane_decision"],
+    expected = {"schema": expected_scope, "ticket": "WELL-571", "plane_decision": record["plane_decision"],
                 "decision": "eligible", "local_required": False, "manual_required": False,
                 "rights_required": False, "hold": False, "pr": pr["number"],
                 "head": node["source_head"], "base_ref": PILOT, "path": path, "blob": blob,
@@ -311,7 +312,13 @@ def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
     return review["id"], record["plane_decision"], policy.digest(record), certified
 
 
-def member_evidence(node, row, provider, start, public_policy, change=pilot_change, commit_tree=checkout_commit):
+def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
+    return scope_review_with_policy(pr, reviews, node, path, blob, approval, start, public_policy,
+                                    SCOPE, policy.verify_policy)
+
+
+def member_evidence_with_policy(node, row, provider, start, public_policy, expected_scope, verifier,
+                                change=pilot_change, commit_tree=checkout_commit):
     queued = member_row(row, node)
     pr = provider.pr(queued["number"])
     source, base = pr["head"], pr["base"]
@@ -339,16 +346,22 @@ def member_evidence(node, row, provider, start, public_policy, change=pilot_chan
     approval = ci_attestation.verify_native_review(pr, reviews)
     path, blob = change(node)
     source_files(pr, provider, path, blob)
-    scope, plane, scope_sha, certified = scope_review(pr, reviews, node, path, blob, approval, start, public_policy)
+    scope, plane, scope_sha, certified = scope_review_with_policy(
+        pr, reviews, node, path, blob, approval, start, public_policy, expected_scope, verifier)
     return {**node, "entry_id": row["id"], "position": row["position"], "pr": pr["number"],
             "source_ref": source["ref"], "source_tree": source_tree, "author": author,
             "approval_review": approval["id"], "scope_review": scope, "plane_decision": plane,
             "path": path, "blob": blob, "scope_sha256": scope_sha}, certified
 
 
-def validate_binding(binding):
+def member_evidence(node, row, provider, start, public_policy, change=pilot_change, commit_tree=checkout_commit):
+    return member_evidence_with_policy(node, row, provider, start, public_policy, SCOPE,
+                                       policy.verify_policy, change, commit_tree)
+
+
+def validate_binding_with_policy(binding, expected_kind, validator):
     require(isinstance(binding, dict) and set(binding) == BINDING_FIELDS
-            and binding["kind"] == KIND and binding["event"] == "merge_group"
+            and binding["kind"] == expected_kind and binding["event"] == "merge_group"
             and binding["repository"] == REPO
             and type(binding["repository_id"]) is int and binding["repository_id"] == REPO_ID
             and type(binding["head_repository_id"]) is int and binding["head_repository_id"] == REPO_ID
@@ -357,7 +370,7 @@ def validate_binding(binding):
             and binding["sha"] == binding["head"] and positive(binding["run"])
             and positive(binding["attempt"]) and text(binding["queue_id"]),
             "invalid merge-group binding")
-    policy.validate_policy(binding["policy"])
+    validator(binding["policy"])
     require(binding["policy"]["queue_id"] == binding["queue_id"], "policy witness queue differs")
     rows = binding["entries"]
     require(isinstance(rows, list) and 1 <= len(rows) <= MAX_PREFIX
@@ -385,6 +398,10 @@ def validate_binding(binding):
                     for k in ("pr", "entry_id", "candidate", "source_head", "source_ref", "path")),
             "merge-group member order or identity is ambiguous")
     return binding
+
+
+def validate_binding(binding):
+    return validate_binding_with_policy(binding, KIND, policy.validate_policy)
 
 
 def bind(payload, env, checked, provider, read_commit=checkout_commit, change=pilot_change):
@@ -418,7 +435,7 @@ def pinned(payload, env, checked, value):
     return binding
 
 
-def verify_landed(row, provider, start, public_policy, certified):
+def verify_landed_with_policy(row, provider, start, public_policy, certified, expected_scope, verifier):
     pr = provider.pr(row["pr"])
     require(pr.get("number") == row["pr"] and pr.get("state") == "closed"
             and pr.get("merged") is True and pr.get("merge_commit_sha") == row["candidate"]
@@ -435,11 +452,15 @@ def verify_landed(row, provider, start, public_policy, certified):
     source_files(pr, provider, row["path"], row["blob"])
     reviews = provider.reviews(row["pr"])
     approval = ci_attestation.verify_native_review(pr, reviews)
-    scope, plane, scope_sha, witness = scope_review(
-        pr, reviews, row, row["path"], row["blob"], approval, start, public_policy)
+    scope, plane, scope_sha, witness = scope_review_with_policy(
+        pr, reviews, row, row["path"], row["blob"], approval, start, public_policy, expected_scope, verifier)
     require(approval["id"] == row["approval_review"] and scope == row["scope_review"]
             and plane == row["plane_decision"] and scope_sha == row["scope_sha256"]
             and same_json(witness, certified), "landed prefix review/scope/policy differs")
+
+
+def verify_landed(row, provider, start, public_policy, certified):
+    return verify_landed_with_policy(row, provider, start, public_policy, certified, SCOPE, policy.verify_policy)
 
 
 def recheck(binding, provider, read_commit=checkout_commit, change=pilot_change):

@@ -23,6 +23,9 @@ MAIN_ID = 24191860
 ADMIN = {"login": accounts.FOUNDER_LOGIN, "id": accounts.FOUNDER_ID}
 PUBLIC_KIND = "newyou-pilot-public-policy/v1"
 ADMIN_KIND = "newyou-pilot-admin-policy/v1"
+BROKER_PUBLIC_KIND = "newyou-pilot-broker-public-policy/v1"
+BROKER_ADMIN_KIND = "newyou-pilot-broker-admin-policy/v1"
+BROKER_CHECK = "NewYou Queue Authority"
 MAIN_TYPES = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
 PILOT_TYPES = MAIN_TYPES | {"merge_queue"}
 REST_CONFIG = {
@@ -193,8 +196,8 @@ def observation_row(projection, effective, admin):
     return row
 
 
-def capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
-            pilot_effective, queue_id, *, admin=False, actor=None):
+def _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
+             pilot_effective, queue_id, *, admin=False, actor=None, broker_id=None):
     """Validate live authentic API data; caller supplies actual provider reads."""
     require(type(admin) is bool and text(queue_id), "invalid pilot policy observation context")
     require(isinstance(repo, dict) and type(repo.get("id")) is int and repo["id"] == REPO_ID
@@ -225,18 +228,41 @@ def capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_ru
             "pilot must retain exact existing main review and branch protections")
     require(same(pr["merge_queue"].get("parameters"), REST_CONFIG),
             "pilot REST native queue configuration differs")
+    checks = [{"context": "Foundation Integrity", "integration_id": 15368}]
+    if broker_id is not None:
+        require(positive(broker_id) and broker_id != 15368, "invalid distinct queue authority App ID")
+        checks.append({"context": BROKER_CHECK, "integration_id": broker_id})
     require(same(pr["required_status_checks"].get("parameters"), {
         "do_not_enforce_on_create": False, "strict_required_status_checks_policy": False,
-        "required_status_checks": [{"context": "Foundation Integrity", "integration_id": 15368}],
-    }), "pilot required native check is not the exact Foundation producer")
-    value = {"schema": ADMIN_KIND if admin else PUBLIC_KIND,
+        "required_status_checks": checks,
+    }), "pilot required native check producer set differs")
+    kind = ((BROKER_ADMIN_KIND if admin else BROKER_PUBLIC_KIND) if broker_id is not None
+            else (ADMIN_KIND if admin else PUBLIC_KIND))
+    value = {"schema": kind,
              "repository_id": REPO_ID, "queue_id": queue_id,
              "main": observation_row(main, main_effective, admin),
              "pilot": observation_row(pilot, pilot_effective, admin)}
+    if broker_id is not None:
+        value["authority_app_id"] = broker_id
     if admin:
         value["admin"] = dict(ADMIN)
-        validate_policy(value)
+        check_top(value, True, broker_id)
     return value
+
+
+def capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
+            pilot_effective, queue_id, *, admin=False, actor=None):
+    """Legacy isolated v2 study requires the exact original single-check pilot."""
+    return _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
+                    pilot_effective, queue_id, admin=admin, actor=actor)
+
+
+def capture_broker(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
+                   pilot_effective, queue_id, *, authority_app_id, admin=False, actor=None):
+    """V3 broker pilot requires both exact producer-pinned checks, no optional fallback."""
+    require(positive(authority_app_id) and authority_app_id != 15368, "missing distinct authority App ID")
+    return _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
+                    pilot_effective, queue_id, admin=admin, actor=actor, broker_id=authority_app_id)
 
 
 def valid_row(row, admin):
@@ -252,11 +278,19 @@ def valid_row(row, admin):
                 "admin scope does not positively prove exact no-bypass policy")
 
 
-def check_top(value, admin):
-    require(isinstance(value, dict) and set(value) == (CERT_FIELDS if admin else OBS_FIELDS)
-            and value["schema"] == (ADMIN_KIND if admin else PUBLIC_KIND)
+def check_top(value, admin, broker_id=None):
+    fields = CERT_FIELDS if admin else OBS_FIELDS
+    kind = ADMIN_KIND if admin else PUBLIC_KIND
+    if broker_id is not None:
+        require(positive(broker_id) and broker_id != 15368, "missing distinct authority App ID")
+        fields = fields | {"authority_app_id"}
+        kind = BROKER_ADMIN_KIND if admin else BROKER_PUBLIC_KIND
+    require(isinstance(value, dict) and set(value) == fields and value["schema"] == kind
             and type(value["repository_id"]) is int and value["repository_id"] == REPO_ID
             and text(value["queue_id"]), "invalid exact policy witness shape")
+    if broker_id is not None:
+        require(type(value["authority_app_id"]) is int and value["authority_app_id"] == broker_id,
+                "policy witness has wrong authority App ID")
     if admin:
         require(same(value["admin"], ADMIN), "policy witness has wrong admin identity")
     for key in ("main", "pilot"):
@@ -280,4 +314,20 @@ def verify_policy(witness, observed):
             and all(same({f: witness[k][f] for f in ROW_FIELDS}, observed[k])
                     for k in ("main", "pilot")),
             "admin policy scope is stale or public/effective protection differs")
+    return witness
+
+
+def validate_broker_policy(witness, authority_app_id):
+    """Shape and exact dual-check App certificate only; live evidence is separate."""
+    check_top(witness, True, authority_app_id)
+    return witness
+
+
+def verify_broker_policy(witness, observed, authority_app_id):
+    validate_broker_policy(witness, authority_app_id)
+    check_top(observed, False, authority_app_id)
+    require(witness["queue_id"] == observed["queue_id"]
+            and all(same({f: witness[k][f] for f in ROW_FIELDS}, observed[k])
+                    for k in ("main", "pilot")),
+            "broker admin policy scope is stale or public/effective protection differs")
     return witness
