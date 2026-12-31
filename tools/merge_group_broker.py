@@ -598,6 +598,14 @@ class Provider:
         return self.get("actions/workflows/foundation-integrity.yml/runs?"
                         f"event=merge_group&head_sha={group}&per_page=100")
 
+    def active_jobs(self, run, attempt):
+        require(bounded_id(run) and bounded_id(attempt), "invalid active native attempt selector")
+        return self.fresh(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
+
+    def active_job_check(self, ident):
+        require(bounded_id(ident), "invalid native active job check selector")
+        return self.fresh(f"check-runs/{ident}")
+
     def commit(self, sha):
         require(q.valid_sha(sha), "invalid provider commit selector")
         value = self.get(f"commits/{sha}")
@@ -745,10 +753,14 @@ def run_record(api, run, group, completed):
     record = api.run(run)
     require(q.exact_group_run(record, group) and record["id"] == run,
             "not an actual exact merge_group workflow")
-    require((record["status"], record["conclusion"]) ==
-            (("completed", "success") if completed else ("in_progress", None)),
-            "actual native workflow is not at the requested authority phase")
-    external.latest_group_run(api, record)
+    if completed:
+        require((record["status"], record["conclusion"]) == ("completed", "success"),
+                "actual native workflow is not at the requested authority phase")
+        external.latest_group_run(api, record)
+    else:
+        require(record["status"] in q.ACTIVE_RUN_STATES and record["conclusion"] is None,
+                "actual native workflow is not at the requested authority phase")
+        external.latest_group_run(api, record, active=True)
     branch = record["head_branch"]
     require(q.pilot_group_ref("refs/heads/" + branch)
             and api.ref("heads/" + branch) == group, "native generated group ref moved or differs")
@@ -819,8 +831,9 @@ def authenticate_event(api, record, clock=now_utc):
     contract.validate_event(event)
     require(same(event, event_from_run(api, record)),
             "real event/checkout artifact differs from actual provider run/ref/parents")
-    if record["status"] == "in_progress":
-        contract.verify_event(event, record, commit_tuple(api, group))
+    if record["status"] in q.ACTIVE_RUN_STATES:
+        active = q.active_job_observation(record, api)
+        contract.verify_event(event, record, commit_tuple(api, group), active)
     return event, {"id": art["id"], "sha256": art["digest"][7:]}
 
 
@@ -1561,12 +1574,13 @@ def watch(api, identity, run, group, clock=now_utc, sleep=time.sleep, monotonic=
             record = api.run(run)
             require(q.exact_group_run(record, group) and record["run_attempt"] == event["attempt"],
                     "actual native run/attempt superseded")
-            external.latest_group_run(api, record)
             if record["status"] == "completed":
+                external.latest_group_run(api, record)
                 require(record["conclusion"] == "success", "actual Foundation did not succeed")
                 return finish(api, identity, event, pinned, clock, custody=custody)
-            require(record["status"] == "in_progress" and record["conclusion"] is None,
+            require(record["status"] in q.ACTIVE_RUN_STATES and record["conclusion"] is None,
                     "actual native run is no longer eligible")
+            external.latest_group_run(api, record, active=True)
             refreshed = heartbeat(api, identity, event, pinned, clock=clock, custody=custody)
             observed = when(refreshed["authority"]["observation"]["observed_at"])
             # Avoid sleeping beyond the bounded heartbeat window after long

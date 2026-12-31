@@ -21,7 +21,7 @@ from urllib.parse import quote, urlencode
 import zipfile
 
 from tools import ci_attestation as native, ci_pair, exunit_ci as ci, newyou_attest as accounts
-from tools import merge_group_policy as policy, merge_group_broker_contract as contract
+from tools import merge_group_policy as policy, merge_group_broker_contract as contract, merge_group_ci as q
 from tools.hosted_verification import decode, unique_rows, step_passed
 
 REPO, REPO_ID = accounts.REPOSITORY, accounts.REPOSITORY_ID
@@ -363,7 +363,7 @@ def exact_group_run(record, group):
             and record.get("head_repository", {}).get("id") == REPO_ID)
 
 
-def latest_group_run(api, record):
+def latest_group_run(api, record, active=False):
     """A newer exact group run, even pending, supersedes the supplied proof."""
     group = record["head_sha"]
     response = api.get("actions/workflows/foundation-integrity.yml/runs?"
@@ -376,10 +376,14 @@ def latest_group_run(api, record):
             and all(integer(row.get("run_attempt")) for row in rows),
             "incomplete or mixed latest exact group run inventory")
     fields = ("id", "run_attempt", "head_sha", "head_branch", "event", "path",
-              "workflow_id", "check_suite_id", "status", "conclusion", "run_started_at", "created_at")
+              "workflow_id", "check_suite_id", "run_started_at", "created_at")
+    if not active:
+        fields = (*fields, "status", "conclusion")
     require(all(same(rows[0].get(key), record.get(key)) for key in fields)
             and all(timestamp(row.get("created_at")) <= timestamp(rows[0].get("created_at")) for row in rows),
             "selected group run or attempt is superseded or unavailable")
+    if active:
+        q.compatible_active_runs(record, rows[0], api)
     return rows[0]
 
 

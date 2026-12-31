@@ -113,6 +113,15 @@ class BrokerContractTest(unittest.TestCase):
     def test_genuine_event_artifact_shape_and_provider_identity(self):
         provider, event, binding = candidate()
         self.assertEqual(b.verify_event(event, provider.run_record, provider.checked), event)
+        provider.run_record["status"] = "queued"
+        with self.assertRaisesRegex(ValueError, "authenticated assigned job"):
+            b.verify_event(event, provider.run_record, provider.checked)
+        active = q.active_job_observation(provider.run_record, provider, q.ROUTE_JOB)
+        self.assertEqual(b.verify_event(event, provider.run_record, provider.checked, active, q.ROUTE_JOB), event)
+        wrong = copy.deepcopy(active); wrong["check"]["app"]["id"] = 333
+        with self.assertRaises(ValueError):
+            b.verify_event(event, provider.run_record, provider.checked, wrong, q.ROUTE_JOB)
+        provider.run_record["status"] = "in_progress"
         self.assertEqual(b.match_event(binding, event, APP), binding)
         for altered in ({**event, "kind": "merge-group-pair-v3"}, {**event, "action": "opened"},
                         {**event, "parents": [B, G2]}, {**event, "run": 100},

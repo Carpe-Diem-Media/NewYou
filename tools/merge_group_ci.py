@@ -281,7 +281,8 @@ def source_files(pr, provider, path, blob):
 
 
 def exact_group_run(record, sha):
-    return (isinstance(record, dict) and positive(record.get("id")) and positive(record.get("run_attempt"))
+    return (isinstance(record, dict) and valid_sha(sha)
+            and positive(record.get("id")) and positive(record.get("run_attempt"))
             and record.get("event") == "merge_group" and record.get("head_sha") == sha
             and text(record.get("path")) and record["path"].split("@")[0] == ".github/workflows/foundation-integrity.yml"
             and positive(record.get("workflow_id")) and positive(record.get("check_suite_id"))
@@ -296,26 +297,114 @@ def provider_time(raw):
     return value
 
 
-def run_context(identity, provider):
+ACTIVE_RUN_STATES = frozenset(("queued", "in_progress"))
+ROUTE_JOB = "Route CI lanes"
+FOUNDATION_JOB = "Foundation Integrity"
+
+
+def verify_active_phase(record, observation=None, required_job=None):
+    """Queued aggregate state never proves execution: require an actual active job.
+
+    This is native merge_group lifecycle evidence only, not application coverage
+    or queue authority. A terminal/cancelled/wrong run can never borrow it.
+    """
+    require(isinstance(record, dict) and exact_group_run(record, record.get("head_sha"))
+            and text(record.get("head_branch"))
+            and pilot_group_ref("refs/heads/" + record["head_branch"])
+            and positive(record.get("run_attempt"))
+            and record.get("status") in ACTIVE_RUN_STATES
+            and "conclusion" in record and record["conclusion"] is None,
+            "actual native run is not in an eligible active phase")
+    if record["status"] == "in_progress" and required_job is None and observation is None:
+        return
+    require(isinstance(observation, dict) and set(observation) == {"job", "check"},
+            "active native run requires an authenticated assigned job")
+    job, check = observation["job"], observation["check"]
+    require(isinstance(job, dict) and isinstance(check, dict)
+            and positive(job.get("id")) and text(job.get("name"))
+            and (required_job is None or job["name"] == required_job)
+            and type(job.get("run_id")) is int and type(job.get("run_attempt")) is int
+            and job["run_id"] == record["id"] and job["run_attempt"] == record["run_attempt"]
+            and job.get("head_sha") == record["head_sha"]
+            and job.get("status") == "in_progress" and "conclusion" in job and job["conclusion"] is None
+            and job.get("completed_at") is None and job.get("runner_group_name") == "GitHub Actions"
+            and text(job.get("runner_name")) and job.get("labels") == ["ubuntu-latest"]
+            and type(check.get("id")) is int and check["id"] == job["id"] and check.get("name") == job["name"]
+            and check.get("head_sha") == record["head_sha"] and check.get("status") == "in_progress"
+            and "conclusion" in check and check["conclusion"] is None and check.get("completed_at") is None
+            and isinstance(check.get("app"), dict) and check["app"].get("id") == 15368
+            and isinstance(check.get("check_suite"), dict) and check["check_suite"].get("id") == record["check_suite_id"]
+            and provider_time(job.get("started_at")) == provider_time(check.get("started_at"))
+            and provider_time(record.get("run_started_at")) <= provider_time(job.get("started_at")),
+            "native active job or authentic Actions check differs from exact run/attempt")
+
+
+def active_job_observation(record, provider, required_job=None):
+    """Read complete exact attempt jobs and corroborate the named active job."""
+    require(isinstance(record, dict) and exact_group_run(record, record.get("head_sha"))
+            and text(record.get("head_branch"))
+            and pilot_group_ref("refs/heads/" + record["head_branch"])
+            and positive(record.get("run_attempt"))
+            and record.get("status") in ACTIVE_RUN_STATES
+            and "conclusion" in record and record["conclusion"] is None,
+            "actual native run is not in an eligible active phase")
+    if record["status"] == "in_progress" and required_job is None:
+        return None
+    response = provider.active_jobs(record["id"], record["run_attempt"])
+    rows = response.get("jobs") if isinstance(response, dict) else None
+    require(isinstance(rows, list) and type(response.get("total_count")) is int
+            and 0 < response["total_count"] == len(rows) <= 100
+            and all(isinstance(row, dict) and positive(row.get("id")) and text(row.get("name"))
+                    and type(row.get("run_id")) is int and type(row.get("run_attempt")) is int
+                    and row["run_id"] == record["id"]
+                    and row["run_attempt"] == record["run_attempt"]
+                    and row.get("head_sha") == record["head_sha"] for row in rows)
+            and len({row["id"] for row in rows}) == len(rows)
+            and len({row["name"] for row in rows}) == len(rows),
+            "native exact attempt job inventory is incomplete or mixed")
+    active = [row for row in rows if row.get("status") == "in_progress"
+              and (required_job is None or row["name"] == required_job)]
+    require(active and (required_job is None or len(active) == 1),
+            "native aggregate active status lacks the required assigned job")
+    # A malformed active candidate is a hard hold, not a fallback to another
+    # unchecked job. All active rows have exact run/attempt/head above.
+    job = sorted(active, key=lambda row: row["id"])[0]
+    observed = {"job": job, "check": provider.active_job_check(job["id"])}
+    verify_active_phase(record, observed, required_job)
+    return observed
+
+
+def compatible_active_runs(record, latest, provider, required_job=None):
+    """Only queued/in_progress may differ, and only with active job evidence."""
+    fields = ("id", "run_attempt", "head_sha", "head_branch", "event", "path", "workflow_id",
+              "check_suite_id", "run_started_at", "created_at")
+    require(all(same_json(record.get(k), latest.get(k)) for k in fields),
+            "native run immutable identity changed")
+    probe = latest if latest.get("status") == "queued" else record
+    observed = active_job_observation(probe, provider, required_job)
+    verify_active_phase(record, observed, required_job)
+    verify_active_phase(latest, observed, required_job)
+    return observed
+
+
+def run_context(identity, provider, required_job=None):
     """Observe actual current provider attempt; later review cannot predate it."""
     record = provider.run(identity["run"])
     require(exact_group_run(record, identity["sha"])
             and record["id"] == identity["run"] and record["run_attempt"] == identity["attempt"]
             and record.get("head_branch") == identity["group_ref"].removeprefix("refs/heads/")
-            and record.get("status") == "in_progress" and record.get("conclusion") is None,
+            and record.get("status") in ACTIVE_RUN_STATES and record.get("conclusion") is None,
             "current actual native group run/attempt differs")
     listing = provider.runs(identity["sha"])
     rows = listing.get("workflow_runs")
-    fields = ("id", "run_attempt", "head_sha", "head_branch", "event", "path", "workflow_id",
-              "check_suite_id", "status", "conclusion", "run_started_at", "created_at")
     require(isinstance(rows, list) and rows and type(listing.get("total_count")) is int
             and listing["total_count"] == len(rows) <= 100
             and all(exact_group_run(row, identity["sha"]) for row in rows)
             and len({row["id"] for row in rows}) == len(rows)
-            and all(same_json(rows[0].get(k), record.get(k)) for k in fields)
             and all(provider_time(row.get("created_at")) <= provider_time(rows[0].get("created_at"))
                     for row in rows),
             "native group run is superseded or latest-run evidence incomplete")
+    compatible_active_runs(record, rows[0], provider, required_job)
     return provider_time(record.get("run_started_at"))
 
 
@@ -666,6 +755,14 @@ class GitHub:
         require(valid_sha(group), "invalid group workflow lookup")
         return self.api(f"repos/{REPO}/actions/workflows/foundation-integrity.yml/runs"
                         f"?event=merge_group&head_sha={group}&per_page=100")
+
+    def active_jobs(self, run, attempt):
+        require(positive(run) and positive(attempt), "invalid active native attempt selector")
+        return self.fresh(f"repos/{REPO}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
+
+    def active_job_check(self, ident):
+        require(positive(ident), "invalid native active job check selector")
+        return self.fresh(f"repos/{REPO}/check-runs/{ident}")
 
     def commit(self, sha):
         return self.api(f"repos/{REPO}/commits/{sha}")

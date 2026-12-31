@@ -204,8 +204,14 @@ class Fake:
             ident = int(path.split("/")[1]); job = next(row for row in self.jobs.values() if row["id"] == ident)
             return {"id": ident, "name": job["name"], "head_sha": G2, "app": {"id": 15368},
                     "check_suite": {"id": 44}, "status": job["status"], "conclusion": job["conclusion"],
-                    "completed_at": job["completed_at"]}
+                    "started_at": job["started_at"], "completed_at": job["completed_at"]}
         raise AssertionError(path)
+
+    def active_jobs(self, run, attempt):
+        return self.get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
+
+    def active_job_check(self, ident):
+        return self.get(f"check-runs/{ident}")
 
     def logs(self, ident):
         return f"2026-12-30T10:01:00.000Z [command]/usr/bin/git log -1 --format=%H\n2026-12-30T10:01:00.001Z {G2}\n"
@@ -272,6 +278,22 @@ class BrokerTest(unittest.TestCase):
         final = b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
         api.finalize_foundation(final)
         return final
+
+    def test_broker_queued_aggregate_with_actual_assigned_route_and_missing_job_hold(self):
+        api = Fake()
+        api.core.run_record["status"] = "queued"
+        # The other run endpoint can report in_progress for the same attempt;
+        # the provider job/check proof, not an optimistic status, is decisive.
+        api, pinned, event = self.start(api)
+        api.core.run_listing["workflow_runs"][0]["status"] = "queued"
+        api.clock.advance(1)
+        refreshed = b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        self.assertEqual(refreshed["check_id"], pinned["check_id"])
+        api.jobs[e.ROUTE]["status"] = "queued"
+        with self.assertRaises(ValueError):
+            b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+        self.assertNotEqual(api.check_rows[0].get("conclusion"), "success")
 
     def test_typed_actual_membership_only_query_never_fabricates_configuration(self):
         api=Fake()

@@ -37,7 +37,8 @@ def context(count=2):
     env = {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_ACTIONS": "true",
            "RUNNER_ENVIRONMENT": "github-hosted",
            "GITHUB_REPOSITORY": q.REPO, "GITHUB_REPOSITORY_ID": str(q.REPO_ID),
-           "GITHUB_SHA": head, "GITHUB_REF": ref, "GITHUB_RUN_ID": "99", "GITHUB_RUN_ATTEMPT": "1"}
+           "GITHUB_SHA": head, "GITHUB_REF": ref, "GITHUB_RUN_ID": "99", "GITHUB_RUN_ATTEMPT": "1",
+           "GITHUB_JOB": "route"}
     return event, env, (head, tree, parents)
 
 
@@ -61,6 +62,15 @@ class Provider:
                            "repository": dict(REPOSITORY), "head_repository": dict(REPOSITORY),
                            "run_started_at": "2026-12-30T10:01:00Z"}
         self.run_listing = {"total_count": 1, "workflow_runs": [dict(self.run_record)]}
+        self.active_job_rows = {"total_count": 1, "jobs": [{
+            "id": 300, "name": q.ROUTE_JOB, "run_id": 99, "run_attempt": 1, "head_sha": self.checked[0],
+            "status": "in_progress", "conclusion": None, "started_at": "2026-12-30T10:01:01Z",
+            "completed_at": None, "runner_group_name": "GitHub Actions", "runner_name": "assigned hosted runner",
+            "labels": ["ubuntu-latest"]}]}
+        self.active_check = {"id": 300, "name": q.ROUTE_JOB, "head_sha": self.checked[0],
+                             "status": "in_progress", "conclusion": None,
+                             "started_at": "2026-12-30T10:01:01Z", "completed_at": None,
+                             "app": {"id": 15368}, "check_suite": {"id": 44}}
         for i, (candidate, tree, (base, head)) in enumerate(NODES[:count]):
             number, path, blob = i + 1, PATHS[i], (L1, L2)[i]
             source_ref, source_tree = f"pilot-source-{number}", SOURCES[i][1]
@@ -127,6 +137,12 @@ class Provider:
     def runs(self, group):
         return self.run_listing
 
+    def active_jobs(self, run, attempt):
+        return self.active_job_rows
+
+    def active_job_check(self, ident):
+        return self.active_check
+
     def read_commit(self, sha):
         return self.git_commits[sha]
 
@@ -148,6 +164,56 @@ class Provider:
 
 
 class MergeGroupContractTest(unittest.TestCase):
+    def test_queued_aggregate_requires_authentic_exact_active_attempt_job(self):
+        provider = Provider()
+        identity = q.event_identity(provider.event, provider.env, provider.checked)
+        provider.run_record["status"] = "queued"
+        # Independent run/list status can straddle a real executing job.
+        self.assertEqual(q.run_context(identity, provider, required_job=q.ROUTE_JOB),
+                         q.provider_time(provider.run_record["run_started_at"]))
+        provider.run_listing["workflow_runs"][0]["status"] = "queued"
+        self.assertEqual(q.run_context(identity, provider),
+                         q.provider_time(provider.run_record["run_started_at"]))
+        self.assertEqual(provider.bind()["sha"], provider.checked[0])
+        cases = (
+            lambda v: v.active_job_rows.update(total_count=0, jobs=[]),
+            lambda v: v.active_job_rows.update(total_count=2),
+            lambda v: v.active_job_rows["jobs"][0].update(name="other job"),
+            lambda v: v.active_job_rows["jobs"][0].update(run_id=98),
+            lambda v: v.active_job_rows["jobs"][0].update(run_attempt=2),
+            lambda v: v.active_job_rows["jobs"][0].update(run_attempt=True),
+            lambda v: v.active_job_rows["jobs"][0].update(head_sha=H1),
+            lambda v: v.active_job_rows["jobs"][0].update(status="queued"),
+            lambda v: v.active_job_rows["jobs"][0].update(status="completed", conclusion="success"),
+            lambda v: v.active_job_rows["jobs"][0].update(runner_name=""),
+            lambda v: v.active_job_rows["jobs"][0].update(labels=["self-hosted"]),
+            lambda v: v.active_check.update(id=301),
+            lambda v: v.active_check.update(head_sha=H2),
+            lambda v: v.active_check.update(status="completed", conclusion="success"),
+            lambda v: v.active_check.update(app={"id": 9999}),
+            lambda v: v.active_check.update(app=None),
+            lambda v: v.run_record.update(head_branch="main"),
+            lambda v: v.run_record.update(event="pull_request"),
+            lambda v: v.active_check.update(check_suite={"id": 45}),
+            lambda v: v.active_check.update(started_at="2026-12-30T10:00:00Z"),
+            lambda v: v.run_record.update(status="completed", conclusion="success"),
+            lambda v: v.run_listing["workflow_runs"][0].update(status="completed", conclusion="success"),
+            lambda v: v.run_listing["workflow_runs"][0].update(run_attempt=2),
+        )
+        for mutate in cases:
+            v = Provider()
+            v.run_record["status"] = "queued"
+            mutate(v)
+            with self.subTest(mutate=mutate), self.assertRaises(ValueError):
+                q.run_context(identity, v, required_job=q.ROUTE_JOB)
+        v = Provider(); v.run_record["status"] = "queued"
+        with patch.object(v, "active_jobs", side_effect=ValueError("provider unavailable")):
+            with self.assertRaisesRegex(ValueError, "provider unavailable"):
+                q.run_context(identity, v, required_job=q.ROUTE_JOB)
+        # The pure contract never treats queued alone as active.
+        with self.assertRaisesRegex(ValueError, "authenticated assigned job"):
+            q.verify_active_phase(v.run_record)
+
     def test_real_event_identity_and_cumulative_provider_order(self):
         for count in (1, 2):
             provider = Provider(count)

@@ -97,13 +97,17 @@ def genuine_event(payload, env, checked, provider, read_commit=q.checkout_commit
     """Authenticate early identity only, never label it queue authorization."""
     configured_app(env)
     identity = q.event_identity(payload, env, checked)
-    start = q.run_context(identity, provider)
+    current_job = {"route": q.ROUTE_JOB, "foundation-integrity": q.FOUNDATION_JOB}.get(env.get("GITHUB_JOB"))
+    require(current_job is not None, "genuine event capture/recheck is not the expected hosted job")
+    start = q.run_context(identity, provider, required_job=current_job)
     event = contract.event_from_actual(payload, env, checked, start.isoformat())
     require(provider.ref(identity["group_ref"].removeprefix("refs/")) == identity["sha"],
             "genuine native group ref absent or stale")
     root = provider.ref("heads/" + q.PILOT)
     q.merge_spine(root, checked, read_commit)
-    contract.verify_event(event, provider.run(event["run"]), provider_commit(provider, event["sha"]))
+    actual_run = provider.run(event["run"])
+    active = q.active_job_observation(actual_run, provider, required_job=current_job)
+    contract.verify_event(event, actual_run, provider_commit(provider, event["sha"]), active, current_job)
     return event
 
 
@@ -130,7 +134,7 @@ def wait_for_authority(provider, app, event, *, clock=now_utc, monotonic=time.mo
     """
     begun = monotonic()
     while True:
-        require(q.run_context(event, provider) == contract.when(event["run_started_at"])
+        require(q.run_context(event, provider, required_job=q.ROUTE_JOB) == contract.when(event["run_started_at"])
                 and provider.ref(event["group_ref"].removeprefix("refs/")) == event["sha"],
                 "actual group changed while waiting for authority")
         listing = provider.checks(event["sha"])

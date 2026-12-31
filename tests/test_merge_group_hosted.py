@@ -46,6 +46,18 @@ class HostedBrokerTest(unittest.TestCase):
         provider.checks.assert_not_called()
         provider.queue.assert_not_called()
         self.assertNotIn("entries", event)
+        provider.run_record["status"] = "queued"
+        provider.run_listing["workflow_runs"][0]["status"] = "queued"
+        self.assertEqual(h.genuine_event(provider.event, provider.env, provider.checked, provider,
+                                         provider.read_commit), event)
+        with self.assertRaises(ValueError):
+            h.genuine_event(provider.event, {**provider.env, "GITHUB_JOB":"wrong"}, provider.checked,
+                            provider, provider.read_commit)
+        with self.assertRaises(ValueError):
+            h.genuine_event(provider.event, {**provider.env, "GITHUB_JOB":"foundation-integrity"},
+                            provider.checked, provider, provider.read_commit)
+        provider.run_record["status"] = "in_progress"
+        provider.run_listing["workflow_runs"][0]["status"] = "in_progress"
         for bad in ("", "{}", json.dumps({**APP, "id": 15368}), json.dumps({**APP, "repository_id": 3})):
             with self.assertRaises((ValueError, KeyError)):
                 h.genuine_event(provider.event, {**provider.env, h.APP_ENV: bad}, provider.checked,

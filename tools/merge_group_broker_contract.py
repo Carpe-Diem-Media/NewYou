@@ -75,15 +75,15 @@ def validate_event(value):
     return value
 
 
-def verify_event(value, actual_run, actual_commit):
+def verify_event(value, actual_run, actual_commit, active_job=None, required_job=None):
     """Compare the authenticated route artifact with actual provider run/commit."""
     validate_event(value)
     require(q.exact_group_run(actual_run, value["sha"])
             and actual_run["id"] == value["run"] and actual_run["run_attempt"] == value["attempt"]
             and actual_run.get("head_branch") == value["group_ref"].removeprefix("refs/heads/")
-            and p.timestamp(actual_run.get("run_started_at")) == value["run_started_at"]
-            and actual_run.get("status") == "in_progress",
+            and p.timestamp(actual_run.get("run_started_at")) == value["run_started_at"],
             "genuine route event differs from actual native run")
+    q.verify_active_phase(actual_run, active_job, required_job)
     require(actual_commit == (value["sha"], value["tree"], value["parents"]),
             "genuine route event differs from actual native commit")
     return value
