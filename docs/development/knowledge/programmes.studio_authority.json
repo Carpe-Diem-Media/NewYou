@@ -7,7 +7,7 @@
     "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "3357727d0d3ec8fb6508ed4c4385c30c74b6a155",
+    "git_sha": "fb08b3a7d67b637f3c469e386f3926b4167a5700",
     "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -665,13 +665,13 @@
       "id": "live",
       "path": "lib/new_you_web/live/studio_live.ex",
       "symbol": "Programmes.list_assigned",
-      "sha256": "88de5a1173ca1119c2bf25f5fa66c0ee26e84413ecf1f21ff7c133ef8e065d7a"
+      "sha256": "2c373a6a45ccc7a1f3a70e618bc76558949b5552172dfb30c5dda07d78245770"
     },
     {
       "id": "transport",
       "path": "lib/new_you_web/studio_transport.ex",
       "symbol": "Programmes.rename",
-      "sha256": "8960eddaf35b2ab9f9350b704451e79e5a71ffbcbfcfe221148c835a1d4adb33"
+      "sha256": "7bfaa64a8b3b37499cec4ef2d920c80e5d17682e27425d41531eed04844a3fd1"
     },
     {
       "id": "copy",
