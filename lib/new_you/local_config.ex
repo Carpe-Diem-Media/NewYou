@@ -8,12 +8,47 @@ defmodule NewYou.LocalConfig do
   @dual_lane "NEWYOU_EXECUTION_LANE"
   @dual_lease "NEWYOU_DUAL_LANE_LEASE"
   @dual_generation "NEWYOU_DUAL_GENERATION"
+  @dual_markers [@dual_lane, @dual_lease, @dual_generation]
+  @dual_conflicting_keys ~w(PHX_SERVER PHX_HOST NEW_YOU_PORT DATABASE_URL SECRET_KEY_BASE
+                           NEWYOU_IDENTITY_TOKEN_SIGNING_SECRET SSLKEYLOGFILE
+                           PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGPASSFILE
+                           PGSERVICE PGSERVICEFILE PGOPTIONS PGSSLMODE PGSSLCERT PGSSLKEY
+                           PGSSLROOTCERT PGCONNECT_TIMEOUT)
+  @dual_conflicting_prefixes ~w(DEV_DATABASE_ NEWYOU_DOT_DB_ NEWYOU_CAMPAIGN_ NEW_YOU_CAMPAIGN_
+                               DEVCORE_CAMPAIGN_ NEWYOU_PAYSTACK_ NEW_YOU_PAYSTACK_ PAYSTACK_
+                               NEW_YOU_TEST_RECON_ NEWYOU_SENTRY_ SENTRY_ COMMUNICATIONS_
+                               NEWYOU_COMMUNICATIONS_ NEWYOU_IDENTITY_MFA_)
   @dual_dot 55800..55803
   @dual_shared 55810..55813
   @dual_reserved Enum.to_list(@dual_dot) ++ Enum.to_list(@dual_shared) ++ [55820, 55821]
 
+  @doc """
+  Refuses any partial or conflicting dual-runner context before runtime routing.
+
+  When no dual marker is present, the ordinary DEV, TEST and release paths
+  retain their existing behavior. A complete marker is only an input to the
+  subsequent actual lease, worker and database identity verification.
+  """
+  def verify_runtime_context!(env, variables \\ System.get_env()) when is_map(variables) do
+    if Enum.any?(@dual_markers, &Map.has_key?(variables, &1)) do
+      unless env == :test and not conflicting_dual_environment?(variables) do
+        reject_disposable_test!()
+      end
+
+      test_port(&Map.get(variables, &1))
+    end
+
+    :ok
+  end
+
+  defp conflicting_dual_environment?(variables) do
+    Enum.any?(Map.keys(variables), fn name ->
+      name in @dual_conflicting_keys or String.starts_with?(name, @dual_conflicting_prefixes)
+    end)
+  end
+
   def repo(env, get_env \\ &System.get_env/1) when env in [:dev, :test] do
-    if env == :dev and Enum.any?([@dual_lane, @dual_lease, @dual_generation], &get_env.(&1)) do
+    if env == :dev and Enum.any?(@dual_markers, &get_env.(&1)) do
       reject_disposable_test!()
     end
 
@@ -54,6 +89,8 @@ defmodule NewYou.LocalConfig do
 
   @doc false
   def verify_disposable_test!(configuration) do
+    verify_runtime_context!(:test)
+
     if id = System.get_env(@disposable_test_id) do
       verify_dual_context!(id, configuration)
 

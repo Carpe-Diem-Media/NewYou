@@ -1,19 +1,8 @@
 import Config
 
-if System.get_env("NEWYOU_EXECUTION_LANE") &&
-     (config_env() != :test || System.get_env("PHX_SERVER") ||
-        System.get_env("NEW_YOU_PORT") || System.get_env("NEWYOU_DOT_DB_RECORD") ||
-        System.get_env("NEWYOU_DOT_DB_RECORD_SHA256") ||
-        Enum.any?(System.get_env(), fn {name, _} ->
-          String.starts_with?(name, [
-            "NEWYOU_CAMPAIGN_",
-            "DEVCORE_CAMPAIGN_",
-            "NEWYOU_PAYSTACK_",
-            "PAYSTACK_"
-          ])
-        end)) do
-  raise ArgumentError, "Dual verification cannot use DEV, production, campaign or persistent endpoints"
-end
+# An effective dual marker must be validated before campaign binding, provider
+# configuration or either shared/persistent repository path can be selected.
+NewYou.LocalConfig.verify_runtime_context!(config_env())
 
 campaign = NewYou.CampaignBinding.load!(config_env())
 
