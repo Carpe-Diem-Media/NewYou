@@ -149,10 +149,17 @@ class RoutinePushTransportTests(RoutinePushTestCase):
         with self.patch.dict('os.environ', {'GIT_CONFIG_COUNT': '0'}):
             attest._transport_environment()
         for name in ('GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG', 'GIT_SSH',
-                     'GIT_SSH_VARIANT', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSL_NO_VERIFY'):
+                     'GIT_SSH_VARIANT', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSL_NO_VERIFY', 'GIT_DIR', 'GIT_WORK_TREE',
+                     'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_REPLACE_REF_BASE', 'GIT_NO_REPLACE_OBJECTS',
+                     'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE'):
             with self.subTest(name=name), self.patch.dict('os.environ', {name: 'synthetic'}):
                 with self.assertRaisesRegex(attest.AttestationError, 'ambiguous transport'):
                     attest._transport_environment()
+        for name in ('GIT_TRACE', 'GIT_TRACE_CURL', 'GIT_TRACE2_EVENT', 'GIT_CURL_VERBOSE', 'GH_DEBUG'):
+            with self.patch.dict('os.environ', {name:'synthetic-canary'}):
+                with self.assertRaisesRegex(attest.AttestationError, 'trace/debug') as failure:
+                    attest._transport_environment()
+                self.assertNotIn('synthetic-canary', str(failure.exception))
 
     def test_ssh_probes_exact_fixed_transport_greeting_and_exit_status(self):
         from pathlib import Path
@@ -247,6 +254,17 @@ class RoutinePushEvidenceTests(RoutinePushTestCase):
                         attest._routine_context(550,self.REF,self.OLD)
             with self.patch.object(attest,'_metadata',side_effect=[auth,dict(repo,id=3)]):
                 with self.assertRaises(attest.AttestationError):attest._routine_context(None,self.REF,self.OLD)
+        auth={'login':attest.AGENT_LOGIN,'id':attest.AGENT_ID}
+        repo={'id':attest.REPOSITORY_ID,'full_name':attest.REPOSITORY,'default_branch':'main'}
+        for open_prs in ([], [{'number':550}]):
+            with self.patch.object(attest,'_metadata',side_effect=[auth,repo]), \
+                 self.patch.object(attest,'_metadata_list',return_value=open_prs) as list_prs:
+                if open_prs:
+                    with self.assertRaisesRegex(attest.AttestationError,'requires explicit --pr'):
+                        attest._routine_context(None,self.REF,self.OLD)
+                else:
+                    self.assertEqual(attest._routine_context(None,self.REF,self.OLD),attest.AGENT_LOGIN)
+                self.assertIn('head=Carpe-Diem-Media%3Awell%2Fsource',list_prs.call_args.args[0])
         with self.patch.dict('os.environ', {'GH_TOKEN':'synthetic-canary'}):
             with self.assertRaises(attest.AttestationError) as failure:
                 attest._routine_context(None,self.REF,self.OLD)
@@ -267,8 +285,9 @@ class RoutinePushEvidenceTests(RoutinePushTestCase):
         for before, pr in ((attest.ZERO_SHA,None),(self.OLD,550)):
             for transport in ('https','ssh'):
                 for actor in attest.PR_ACCOUNTS:
-                    responses = [self.result(),self.result(self.HEAD)]
+                    responses = [self.result(),self.result(),self.result(self.HEAD),self.result()]
                     if before != attest.ZERO_SHA: responses.append(self.result())
+                    responses.extend([self.result(self.HEAD),self.result()])
                     with self.subTest(before=before,transport=transport,actor=actor), \
                          self.patch.object(attest,'_git',side_effect=responses) as git, \
                          self.patch.object(attest,'_routine_context',return_value=actor) as context, \
@@ -281,29 +300,50 @@ class RoutinePushEvidenceTests(RoutinePushTestCase):
                         self.assertEqual(report['status'],'TRANSPORT_PREFLIGHT')
                         self.assertEqual(report['actor_id'],attest.PR_ACCOUNTS[actor])
                         self.assertEqual(report['checked_at'],'2026-12-31T08:30:30Z')
-                        self.assertEqual(git.call_args_list[-1].args,
-                                         ('merge-base','--is-ancestor',before,self.HEAD) if pr else ('rev-parse','HEAD'))
+                        calls=[call.args for call in git.call_args_list]
+                        self.assertEqual(calls.count(('rev-parse','HEAD')),2)
+                        self.assertEqual(calls.count(('--no-optional-locks','status','--porcelain')),2)
+                        self.assertEqual(('--no-replace-objects','merge-base','--is-ancestor',before,self.HEAD) in calls, bool(pr))
                         self.assertEqual(context.call_count,2)
                         (ssh if transport=='ssh' else https).assert_called_once()
                         (https if transport=='ssh' else ssh).assert_not_called()
+        with self.patch.object(attest,'_git',side_effect=[self.result(),self.result('refs/replace/x')]):
+            with self.assertRaisesRegex(attest.AttestationError,'replacement refs'):
+                attest.routine_push_preflight(None,'https',self.REF,attest.ZERO_SHA,self.HEAD)
         for first, last in ((self.HEAD,self.HEAD),(self.OLD,self.HEAD)):
-            with self.patch.object(attest,'_git',side_effect=[self.result(),self.result(self.HEAD),self.result()]), \
+            with self.patch.object(attest,'_git',side_effect=[self.result(),self.result(),self.result(self.HEAD),self.result(),self.result()]), \
                  self.patch.object(attest,'_routine_context',return_value=attest.AGENT_LOGIN), \
                  self.patch.object(attest,'_named_ref',side_effect=[first,last]), \
                  self.patch.object(attest,'_https_transport'):
-                with self.assertRaisesRegex(attest.AttestationError,'ref changed|ref or account changed'):
+                with self.assertRaisesRegex(attest.AttestationError,'ref changed|ref, account or local source changed'):
                     attest.routine_push_preflight(550,'https',self.REF,self.OLD,self.HEAD)
-        with self.patch.object(attest,'_git',side_effect=[self.result(),self.result('c'*40)]):
+        with self.patch.object(attest,'_git',side_effect=[self.result(),self.result(),self.result('c'*40)]):
             with self.assertRaisesRegex(attest.AttestationError,'HEAD differs'):
                 attest.routine_push_preflight(None,'https',self.REF,attest.ZERO_SHA,self.HEAD)
+        with self.patch.object(attest,'_git',side_effect=[self.result(),self.result(),self.result(self.HEAD),self.result(' M test')]):
+            with self.assertRaisesRegex(attest.AttestationError,'not clean'):
+                attest.routine_push_preflight(None,'https',self.REF,attest.ZERO_SHA,self.HEAD)
+        with self.patch.object(attest,'_git',side_effect=[self.result(),self.result(),self.result(self.HEAD),self.result(),self.result('c'*40)]), \
+             self.patch.object(attest,'_routine_context',return_value=attest.AGENT_LOGIN), \
+             self.patch.object(attest,'_named_ref',return_value=attest.ZERO_SHA), \
+             self.patch.object(attest,'_https_transport'):
+            with self.assertRaisesRegex(attest.AttestationError,'local source changed'):
+                attest.routine_push_preflight(None,'https',self.REF,attest.ZERO_SHA,self.HEAD)
 
-    def proof(self, rows, *, actor='JC-Agents', before=OLD, started=START, refs=None, context=None):
+    def capture(self, actor='JC-Agents', before=OLD, started=START, **changes):
+        witness={'schema':attest.TRANSPORT_PREFLIGHT_SCHEMA,'status':'TRANSPORT_PREFLIGHT',
+                 'repository_id':attest.REPOSITORY_ID,'pr':None,'actor':actor,
+                 'actor_id':attest.PR_ACCOUNTS[actor],'transport':'https','ref':self.REF,
+                 'before':before,'after':self.HEAD,'checked_at':started}
+        return dict(witness, **changes)
+
+    def proof(self, rows, *, actor='JC-Agents', before=OLD, started=START, refs=None, context=None, capture=None):
         with self.patch.object(attest,'_git',return_value=self.result()), \
              self.patch.object(attest,'_utc_now',return_value=self.now()), \
              self.patch.object(attest,'_routine_context',side_effect=context or [actor,actor]), \
              self.patch.object(attest,'_named_ref',side_effect=refs or [self.HEAD,self.HEAD]), \
              self.patch.object(attest,'_metadata_list',return_value=rows) as activity:
-            result=attest.routine_push_proof(None,self.REF,before,self.HEAD,started)
+            result=attest.routine_push_proof(self.capture(actor,before,started) if capture is None else capture)
             self.assertIn('activity?ref=refs%2Fheads%2Fwell%2Fsource',activity.call_args.args[0])
             return result
 
@@ -314,6 +354,23 @@ class RoutinePushEvidenceTests(RoutinePushTestCase):
                 self.assertEqual(report['status'],'PUSH_ACTOR_VERIFIED')
                 self.assertEqual(report['actor_id'],attest.PR_ACCOUNTS[actor])
                 self.assertEqual(report['activity_type'],'branch_creation' if before==attest.ZERO_SHA else 'push')
+
+    def test_post_push_requires_captured_expected_actor_and_intent_not_current_actor_inference(self):
+        # A valid current account and matching actual Activity cannot rescue
+        # a transport preflight captured under the other authorized account.
+        with self.assertRaisesRegex(attest.AttestationError,'captured transport preflight actor'):
+            self.proof([self.row('JCSchoeman96')],actor='JCSchoeman96',capture=self.capture('JC-Agents'))
+        for change in ({'actor_id':1},{'actor_id':float(attest.AGENT_ID)}, {'transport':'unknown'},
+                       {'schema':'old'}, {'status':'unverified'}, {'pr':True},
+                       {'repository_id':0}, {'ref':'refs/heads/main'}, {'after':'invalid'},
+                       {'unknown':'synthetic-canary'}):
+            with self.assertRaises(attest.AttestationError) as failure:
+                self.proof([self.row()],capture=self.capture(**change))
+            self.assertNotIn('synthetic-canary',str(failure.exception))
+        with self.assertRaisesRegex(attest.AttestationError,'duplicate fields'):
+            attest._decode_preflight_capture('{"actor":"JC-Agents","actor":"JCSchoeman96"}')
+        with self.assertRaises(attest.AttestationError):
+            attest._decode_preflight_capture('x'*4097)
 
     def test_post_push_rejects_mismatched_or_ambiguous_provider_activity(self):
         good=self.row()

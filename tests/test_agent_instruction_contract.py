@@ -87,8 +87,9 @@ class AgentInstructionContractTests(unittest.TestCase):
                 self.assertIn(term, document)
         gate = (ROOT / 'docs/development/foundation-integrity-merge-gate.md').read_text()
         for term in ('credential.helper=!gh auth git-credential', 'GIT_SSH_COMMAND',
-                     'StrictHostKeyChecking=yes', 'UpdateHostKeys=no',
+                     'StrictHostKeyChecking=yes', 'UpdateHostKeys=no', 'set -euo pipefail', '"$AFTER:$REF"',
                      'actor login and numeric ID', 'bounded **read-only** metadata rechecks',
+                     '--preflight-json', 'expected actor and numeric ID', 'GIT_TRACE', 'original-object ancestry',
                      'does not add a candidate CI sender-equals-author gate'):
             self.assertIn(term, gate)
         for term in ('Foundation Smoke', 'Foundation Integrity', 'ocr review --from origin/main --to HEAD',

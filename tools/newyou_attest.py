@@ -28,6 +28,7 @@ HTTPS_OPTIONS = ('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth g
 ZERO_SHA = '0' * 40
 ACTIVITY_LIMIT = 100
 PUSH_PROOF_AGE = timedelta(minutes=10)
+TRANSPORT_PREFLIGHT_SCHEMA = 'newyou.routine-push-preflight/v1'
 CLOCK_SKEW = timedelta(seconds=5)
 
 
@@ -115,6 +116,11 @@ def _metadata_list(path: str, *, paginate=False) -> list:
     return data
 
 
+def _routine_actor(user: dict) -> str:
+    require(isinstance(user, dict) and type(user.get('id')) is int, 'routine actor ID malformed')
+    return pr_account(user)
+
+
 def _routine_context(pr_number: int | None, ref: str, head: str) -> str:
     """Require one of the authorized actors and, if present, the actual source PR."""
     require(os.environ.get('GH_HOST', 'github.com') in ('', 'github.com'),
@@ -122,7 +128,7 @@ def _routine_context(pr_number: int | None, ref: str, head: str) -> str:
     require(not any(os.environ.get(key) for key in
                     ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN')),
             'routine push requires an explicit authenticated account context, not ambient token override')
-    actor = pr_account(_metadata('user'))
+    actor = _routine_actor(_metadata('user'))
     repository = _metadata(f'repos/{REPOSITORY}')
     require(repository.get('id') == REPOSITORY_ID and repository.get('full_name') == REPOSITORY
             and repository.get('default_branch') == 'main', 'routine push repository identity is unverifiable')
@@ -136,11 +142,19 @@ def _routine_context(pr_number: int | None, ref: str, head: str) -> str:
                 and isinstance(source.get('repo'), dict) and isinstance(base.get('repo'), dict),
                 'existing routine PR metadata is malformed')
         require(pr.get('number') == pr_number and pr.get('state') == 'open'
-                and pr_account(pr.get('user')) == actor
+                and _routine_actor(pr.get('user')) == actor
                 and source['repo'].get('id') == REPOSITORY_ID
                 and source.get('ref') == ref.removeprefix('refs/heads/') and source.get('sha') == head
                 and base['repo'].get('id') == REPOSITORY_ID and base.get('ref') == 'main',
                 'existing routine PR actor/source/ref differs')
+    else:
+        # Omitting --pr must not turn an existing PR branch into a new-branch
+        # identity path. Provider query is scoped to the exact source ref.
+        query = urlencode({'state': 'open',
+                           'head': f"Carpe-Diem-Media:{ref.removeprefix('refs/heads/')}",
+                           'per_page': ACTIVITY_LIMIT})
+        existing = _metadata_list(f'repos/{REPOSITORY}/pulls?{query}')
+        require(not existing, 'existing routine PR source requires explicit --pr')
     return actor
 
 
@@ -178,8 +192,14 @@ def _transport_environment() -> None:
     require(os.environ.get('GIT_CONFIG_COUNT', '0') in ('', '0')
             and not any(os.environ.get(key) for key in
                         ('GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_SSH', 'GIT_SSH_VARIANT',
-                         'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSL_NO_VERIFY')),
+                         'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSL_NO_VERIFY', 'GIT_DIR', 'GIT_WORK_TREE',
+                         'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_REPLACE_REF_BASE', 'GIT_REPLACE_REF',
+                         'GIT_NO_REPLACE_OBJECTS', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+                         'GIT_NAMESPACE')),
             'routine push environment contains ambiguous transport override')
+    require(not any(value for key, value in os.environ.items()
+                    if key.startswith('GIT_TRACE') or key in ('GIT_CURL_VERBOSE', 'GH_DEBUG')),
+            'routine push trace/debug environment must be disabled')
 
 
 def _canonical_url(url: str, options=()) -> None:
@@ -284,9 +304,13 @@ def routine_push_preflight(pr_number: int | None, transport: str, ref: str, befo
     """Read-only exact intent and actual per-command transport witness before publication."""
     _transport_environment()
     _intent(ref, before, after)
+    require(not _git('for-each-ref', '--format=%(refname)', 'refs/replace/').stdout.strip(),
+            'routine push checkout has replacement refs')
     require(_git('rev-parse', 'HEAD').stdout.strip() == after, 'local HEAD differs from routine push intent')
+    require(not _git('--no-optional-locks', 'status', '--porcelain').stdout.strip(),
+            'routine push checkout is not clean')
     if before != ZERO_SHA:
-        _git('merge-base', '--is-ancestor', before, after)
+        _git('--no-replace-objects', 'merge-base', '--is-ancestor', before, after)
     actor = _routine_context(pr_number, ref, before)
     require(_named_ref(ref) == before, 'routine source ref changed before push')
     if transport == 'https':
@@ -296,21 +320,54 @@ def routine_push_preflight(pr_number: int | None, transport: str, ref: str, befo
         _ssh_transport(actor, ssh_public_key)
     else:
         raise AttestationError('explicit approved routine push transport required')
-    require(_named_ref(ref) == before and _routine_context(pr_number, ref, before) == actor,
-            'routine ref or account changed during transport preflight')
-    return {'status': 'TRANSPORT_PREFLIGHT', 'actor': actor, 'actor_id': PR_ACCOUNTS[actor],
+    require(_named_ref(ref) == before and _routine_context(pr_number, ref, before) == actor
+            and _git('rev-parse', 'HEAD').stdout.strip() == after
+            and not _git('--no-optional-locks', 'status', '--porcelain').stdout.strip(),
+            'routine ref, account or local source changed during transport preflight')
+    return {'schema': TRANSPORT_PREFLIGHT_SCHEMA, 'status': 'TRANSPORT_PREFLIGHT',
+            'repository_id': REPOSITORY_ID, 'pr': pr_number, 'actor': actor, 'actor_id': PR_ACCOUNTS[actor],
             'transport': transport, 'ref': ref, 'before': before, 'after': after,
             'checked_at': _utc_now().isoformat().replace('+00:00', 'Z')}
 
 
-def routine_push_proof(pr_number: int | None, ref: str, before: str, after: str, started_at: str) -> dict:
-    """Read-only actual latest provider Activity actor; no assumed commit/pusher equality."""
-    _intent(ref, before, after)
-    started = _timestamp(started_at)
+def _decode_preflight_capture(raw: str) -> dict:
+    require(isinstance(raw, str) and 0 < len(raw) <= 4096, 'captured preflight JSON has invalid size')
+
+    def unique(pairs):
+        value = dict(pairs)
+        require(len(value) == len(pairs), 'captured preflight JSON has duplicate fields')
+        return value
+
+    try:
+        return json.loads(raw, object_pairs_hook=unique)
+    except json.JSONDecodeError as exc:
+        raise AttestationError('captured preflight JSON malformed') from exc
+
+
+def _preflight_witness(witness: dict) -> tuple:
+    fields = {'schema', 'status', 'repository_id', 'pr', 'actor', 'actor_id',
+              'transport', 'ref', 'before', 'after', 'checked_at'}
+    require(isinstance(witness, dict) and set(witness) == fields
+            and witness['schema'] == TRANSPORT_PREFLIGHT_SCHEMA and witness['status'] == 'TRANSPORT_PREFLIGHT'
+            and type(witness['repository_id']) is int and witness['repository_id'] == REPOSITORY_ID
+            and witness['transport'] in ('https', 'ssh')
+            and (witness['pr'] is None or type(witness['pr']) is int and witness['pr'] > 0),
+            'captured transport preflight witness malformed')
+    actor = _routine_actor({'login': witness['actor'], 'id': witness['actor_id']})
+    _intent(witness['ref'], witness['before'], witness['after'])
+    return (actor, witness['pr'], witness['ref'], witness['before'], witness['after'],
+            _timestamp(witness['checked_at']))
+
+
+def routine_push_proof(witness: dict) -> dict:
+    """Read-only actual latest provider Activity actor, bound to the captured preflight intent."""
+    _transport_environment()
+    expected, pr_number, ref, before, after, started = _preflight_witness(witness)
     now = _utc_now()
     require(timedelta(0) <= now - started <= PUSH_PROOF_AGE,
             'routine push preflight time is stale or future')
     actor = _routine_context(pr_number, ref, after)
+    require(actor == expected, 'authenticated account differs from captured transport preflight actor')
     require(_named_ref(ref) == after, 'routine source ref changed after push')
     query = urlencode({'ref': ref, 'per_page': ACTIVITY_LIMIT})
     rows = _metadata_list(f'repos/{REPOSITORY}/activity?{query}')
@@ -332,13 +389,14 @@ def routine_push_proof(pr_number: int | None, ref: str, before: str, after: str,
             and latest['activity_type'] == expected_type
             and started - CLOCK_SKEW <= times[0] <= now + CLOCK_SKEW,
             'routine push Activity does not attest exact fresh expected ref transition')
-    require(pr_account(latest.get('actor')) == actor,
+    require(_routine_actor(latest.get('actor')) == expected,
             'actual routine push Activity actor differs from authenticated API account')
     require(_named_ref(ref) == after and _routine_context(pr_number, ref, after) == actor,
             'routine source ref or account changed during push proof')
-    return {'status': 'PUSH_ACTOR_VERIFIED', 'actor': actor, 'actor_id': PR_ACCOUNTS[actor],
+    return {'status': 'PUSH_ACTOR_VERIFIED', 'actor': expected, 'actor_id': PR_ACCOUNTS[expected],
+            'repository_id': REPOSITORY_ID, 'pr': pr_number, 'transport': witness['transport'],
             'ref': ref, 'before': before, 'after': after, 'activity_type': expected_type,
-            'activity_timestamp': latest['timestamp']}
+            'activity_timestamp': latest['timestamp'], 'preflight_checked_at': witness['checked_at']}
 
 def main() -> int:
     """Run read-only routine push identity checks or reject retired custody commands."""
@@ -352,24 +410,25 @@ def main() -> int:
         parser.add_argument('--ref')
         parser.add_argument('--before')
         parser.add_argument('--after')
-        parser.add_argument('--started-at')
+        parser.add_argument('--preflight-json')
         parser.add_argument('--ssh-public-key')
         args = parser.parse_args()
         try:
             if args.phase == 'pr-preflight' and not any((args.transport, args.ref, args.before,
-                                                         args.after, args.started_at, args.ssh_public_key)):
+                                                         args.after, args.preflight_json, args.ssh_public_key)):
                 actor = pr_preflight(args.pr)
                 print(f'PR API identity preflight passed (metadata only): {actor}')
                 return 0
-            require(all((args.ref, args.before, args.after)), 'exact routine push ref, before and after required')
             if args.phase == 'pr-preflight':
-                require(args.transport and args.started_at is None, 'explicit routine push transport required')
+                require(all((args.transport, args.ref, args.before, args.after)) and args.preflight_json is None,
+                        'exact explicit routine push transport, ref, before and after required')
                 proof = routine_push_preflight(args.pr, args.transport, args.ref, args.before,
                                                args.after, args.ssh_public_key)
             else:
-                require(args.started_at and not args.transport and not args.ssh_public_key,
-                        'post-push proof requires preflight checked_at, not transport parameters')
-                proof = routine_push_proof(args.pr, args.ref, args.before, args.after, args.started_at)
+                require(args.preflight_json and not any((args.pr is not None, args.transport, args.ref,
+                                                        args.before, args.after, args.ssh_public_key)),
+                        'post-push proof requires only the captured typed transport preflight JSON')
+                proof = routine_push_proof(_decode_preflight_capture(args.preflight_json))
         except AttestationError as error:
             print(f'PR identity check failed: {error}', file=sys.stderr)
             return 1
