@@ -408,6 +408,75 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "absolute"):
             admission.check_execution_start(rows[0], last, current, guarded_four=True)
 
+    def memory_spread_window(self, spread=2*1024**3, floor=15*1024**3):
+        rows = self.samples()
+        for row in rows:
+            row["available_bytes"] = floor
+            row["host_available_bytes"] = 23*1024**3
+            row["cgroup_available_bytes"] = floor
+        rows[12].update(available_bytes=floor+spread, cgroup_available_bytes=floor+spread)
+        return rows
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_memory_spread_only_complete_high_effective_zero_swap_window(self, _host):
+        for spread in (admission.MAX_MEMORY_SPREAD+1, int(1.984*1024**3), 2*1024**3):
+            rows = self.memory_spread_window(spread)
+            with self.assertRaisesRegex(admission.AdmissionError, "available memory changed"):
+                admission.check_window(rows)
+            self.assertTrue(admission.expanded_memory_window(rows))
+            admission.check_window(rows, coexistence=True)
+        rows = self.memory_spread_window(admission.MAX_MEMORY_SPREAD)
+        self.assertFalse(admission.expanded_memory_window(rows))
+        admission.check_window(rows)
+        for rows in (self.memory_spread_window(2*1024**3+1),
+                     self.memory_spread_window(floor=15*1024**3-1)):
+            self.assertFalse(admission.expanded_memory_window(rows))
+            with self.assertRaisesRegex(admission.AdmissionError, "available memory changed"):
+                admission.check_window(rows, coexistence=True)
+        for change in (
+            lambda r: r[-1].update(swap_out_bytes=4096),
+            lambda r: r[12]["pressure"].update(memory=(0.11, r[12]["pressure"]["memory"][1])),
+            lambda r: r[12]["pressure"].update(io=(3.01, r[12]["pressure"]["io"][1])),
+            lambda r: r[12].update(at=r[11]["at"]),
+        ):
+            rows = self.memory_spread_window()
+            change(rows)
+            self.assertFalse(admission.expanded_memory_window(rows))
+            with self.assertRaises(admission.AdmissionError):
+                admission.check_window(rows, coexistence=True)
+        rows = self.memory_spread_window()
+        rows[12]["pss"]["BEAM"] = admission.MAX_WORKLOAD_SPREAD+1
+        with self.assertRaisesRegex(admission.AdmissionError, "BEAM memory changed"):
+            admission.check_window(rows, coexistence=True)
+        rejected = self.transient_window()
+        rejected[12]["available_bytes"] += 2*1024**3
+        self.assertFalse(admission.settle_eligible(rejected))
+        with patch.object(admission, "gethostname", return_value="acer-server"):
+            self.assertFalse(admission.expanded_memory_window(self.memory_spread_window()))
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_expanded_memory_window_requires_headroom_at_both_points_and_old_edge_limit(self, _host):
+        rows = self.memory_spread_window()
+        last = rows[-1]
+        now = dict(last, at=121)
+        with patch.object(admission, "sample", return_value=now):
+            self.assertEqual(admission.recheck(rows, coexistence=True), now)
+        admission.check_execution_start(rows[0], last, now, guarded_four=True, expanded_memory=True)
+        lost = dict(now, available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1)
+        # The ordinary 1 GiB edge still accepts this small drop; expanded
+        # admission must retain its actual high-headroom witness.
+        admission.check_execution_start(rows[0], last, lost, guarded_four=True)
+        with patch.object(admission, "sample", return_value=lost):
+            with self.assertRaisesRegex(admission.AdmissionError, "lost high-headroom"):
+                admission.recheck(rows, coexistence=True)
+        with self.assertRaisesRegex(admission.AdmissionError, "lost high-headroom"):
+            admission.check_execution_start(rows[0], last, lost, guarded_four=True, expanded_memory=True)
+        for rejected in (dict(now, available_bytes=last["available_bytes"]+1024**3+1),
+                         dict(now, swap_out_bytes=4096),
+                         dict(now, pressure=dict(now["pressure"], io=(3.01, now["pressure"]["io"][1])))):
+            with self.assertRaises(admission.AdmissionError):
+                admission.check_execution_start(rows[0], last, rejected, guarded_four=True, expanded_memory=True)
+
     def transient_window(self):
         # Real-pressure #513 second attempt shape: large actual swap-out.
         rows = self.samples()
@@ -443,6 +512,11 @@ class ParallelAdmissionTests(unittest.TestCase):
         self.assertEqual(seen, quiet)
         fresh = self.quiet_after(quiet[-1], admission.WINDOW_SECONDS)
         admission.check_recovered_window(quiet, fresh)
+        quiet[3]["available_bytes"] += 2*1024**3
+        with patch.object(admission, "collect_observation", side_effect=lambda r, _: r.extend(quiet)):
+            with self.assertRaisesRegex(admission.AdmissionError, "available memory changed"):
+                admission.observe_settle(prior[-1], [])
+        quiet[3]["available_bytes"] -= 2*1024**3
         # The independent new window still has exactly the ordinary swap cap.
         fresh[-1]["swap_out_bytes"] += admission.MAX_SWAP_OUT + 1
         with self.assertRaises(admission.SwapBudgetExceeded):
@@ -583,6 +657,27 @@ class ParallelAdmissionTests(unittest.TestCase):
                     admission.authorize_execution_start(request)
                 position.return_value = dict(current, swap_out_bytes=current["swap_out_bytes"]+4096)
                 with self.assertRaisesRegex(admission.AdmissionError, "swapped out"):
+                    admission.authorize_execution_start(request)
+                expanded = self.memory_spread_window()
+                start, immediate = expanded[0], expanded[-1]
+                with self.assertRaisesRegex(admission.AdmissionError, "invalid expanded"):
+                    admission.bind_launch(fd, request["source"], 17, False, start, immediate,
+                                          expanded_memory=True)
+                for invalid in (1, "true"):
+                    with self.assertRaisesRegex(admission.AdmissionError, "invalid expanded"):
+                        admission.bind_launch(fd, request["source"], 17, False, start, immediate,
+                                              four_or_two=True, expanded_memory=invalid)
+                with patch.object(admission, "gethostname", return_value="acer-server"):
+                    with self.assertRaisesRegex(admission.AdmissionError, "invalid expanded"):
+                        admission.bind_launch(fd, request["source"], 17, False, start, immediate,
+                                              four_or_two=True, expanded_memory=True)
+                admission.bind_launch(fd, request["source"], 17, False, start, immediate,
+                                      four_or_two=True, expanded_memory=True)
+                position.return_value = dict(immediate, at=121)
+                admission.authorize_execution_start(request)
+                position.return_value = dict(immediate, at=121,
+                    available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1)
+                with self.assertRaisesRegex(admission.AdmissionError, "lost high-headroom"):
                     admission.authorize_execution_start(request)
 
     def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):

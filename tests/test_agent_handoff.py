@@ -1091,6 +1091,8 @@ class HandoffTests(unittest.TestCase):
                     first[-1]["swap_out_bytes"] = gate.parallel_admission.SETTLE_BURST_CEILING
                 quiet = helper.quiet_after(first[-1], gate.parallel_admission.SETTLE_SECONDS)
                 fresh = helper.quiet_after(quiet[-1], gate.parallel_admission.WINDOW_SECONDS)
+                if outcome == "success":
+                    fresh[12]["available_bytes"] += 2*1024**3
                 if outcome == "fresh":
                     fresh[-1]["swap_out_bytes"] += gate.parallel_admission.MAX_SWAP_OUT + 4096
                 focused = "python3 -m unittest tests.test_devcore_verification"
@@ -1157,6 +1159,7 @@ class HandoffTests(unittest.TestCase):
                         self.assertEqual(events, ["first", "settle", "fresh", "focus", "engine"])
                         self.assertEqual(bind.call_args.args[4], fresh[0])
                         self.assertTrue(bind.call_args.kwargs["cooling_io"])
+                        self.assertEqual(bind.call_args.kwargs.get("expanded_memory", False), outcome == "success")
                         self.assertEqual(evidence["settlement"]["status"], "fresh_window_qualified")
                 self.assertEqual(state.exists(), outcome == "success")
                 if outcome not in ("success", "engine"):

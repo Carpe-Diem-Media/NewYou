@@ -25,9 +25,10 @@ MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
-# Guarded Kubuntu four-or-two only. These caps authorize cooling IO,
-# never increased IO or a launch during real swap/reclaim pressure.
+# Guarded Kubuntu four-or-two only. These caps authorize cooling IO and
+# bounded zero-swap memory variation, never launch during real reclaim pressure.
 COEXISTENCE_MIN_AVAILABLE = 15 * 1024 ** 3
+COEXISTENCE_MEMORY_SPREAD = 2 * 1024 ** 3
 COEXISTENCE_IO_CAP = 3.0
 COEXISTENCE_MEMORY_CAP = 0.10
 SETTLE_SECONDS = 30
@@ -212,9 +213,20 @@ def cooling_window(samples):
             and all(low_pressure(row) for row in samples))
 
 
-def check_spreads(samples):
+def expanded_memory_window(samples):
+    """Only a complete, low-pressure, zero-swap window may use the 2 GiB bound."""
+    if not cooling_window(samples):
+        return False
     available = [row["available_bytes"] for row in samples]
-    if max(available) - min(available) > MAX_MEMORY_SPREAD:
+    spread = max(available) - min(available)
+    return (MAX_MEMORY_SPREAD < spread <= COEXISTENCE_MEMORY_SPREAD
+            and all(row["swap_out_bytes"] == samples[0]["swap_out_bytes"] for row in samples))
+
+
+def check_spreads(samples, *, coexistence=False):
+    available = [row["available_bytes"] for row in samples]
+    if (max(available) - min(available) > MAX_MEMORY_SPREAD
+            and not (coexistence and expanded_memory_window(samples))):
         raise AdmissionError("parallel verification deferred: available memory changed during preflight")
     for group in samples[0]["pss"]:
         values = [row["pss"][group] for row in samples]
@@ -256,7 +268,7 @@ def check_window(samples, *, coexistence=False):
         if len(increments) == 3 and all(increments):
             raise AdmissionError("parallel verification deferred: sustained host swap-out")
         previous = current
-    check_spreads(samples)
+    check_spreads(samples, coexistence=coexistence)
     if coexistence and any(not bounded_absolute_pressure(row) for row in samples):
         raise AdmissionError("guarded four-or-two absolute memory or IO PSI exceeds the prelaunch cap")
     check_pressure(samples, coexistence=coexistence)
@@ -328,12 +340,15 @@ def check_recovered_window(settling, samples):
     check_window(samples, coexistence=True)
 
 
-def check_change(first, last, current, *, coexistence=False, guarded_four=False):
+def check_change(first, last, current, *, coexistence=False, guarded_four=False, expanded_memory=False):
     check_resources(first, current)
     if current["swap_out_bytes"] != last["swap_out_bytes"]:
         raise AdmissionError("parallel verification deferred: host swapped out after preflight")
     if abs(current["available_bytes"] - last["available_bytes"]) > MIB * 1024:
         raise AdmissionError("parallel verification deferred: available memory changed after preflight")
+    if expanded_memory and (not guarded_four or not is_kubuntu_host()
+                            or not low_pressure(last) or not low_pressure(current)):
+        raise AdmissionError("guarded expanded memory window lost high-headroom low-pressure launch conditions")
     for group, before in last["pss"].items():
         if abs(current["pss"][group] - before) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed after preflight")
@@ -366,7 +381,7 @@ def recheck(samples, *, original_first=None, coexistence=False):
     current = sample()
     try:
         check_change(samples[0], samples[-1], current, coexistence=coexistence and cooling_window(samples),
-                     guarded_four=coexistence)
+                     guarded_four=coexistence, expanded_memory=coexistence and expanded_memory_window(samples))
         if original_first is not None:
             check_resources(original_first, current)
     except AdmissionError as exc:
@@ -377,10 +392,11 @@ def recheck(samples, *, original_first=None, coexistence=False):
     return current
 
 
-def check_execution_start(first, immediate, current, *, coexistence=False, guarded_four=False):
+def check_execution_start(first, immediate, current, *, coexistence=False, guarded_four=False, expanded_memory=False):
     if not 0 <= current["at"] - immediate["at"] <= SAMPLE_SECONDS:
         raise AdmissionError("parallel preflight expired before preparation")
-    check_change(first, immediate, current, coexistence=coexistence, guarded_four=guarded_four)
+    check_change(first, immediate, current, coexistence=coexistence, guarded_four=guarded_four,
+                 expanded_memory=expanded_memory)
 
 
 def process_stat(pid):
@@ -392,11 +408,16 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False, cooling_io=False):
+def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False, cooling_io=False, expanded_memory=False):
     if type(cooling_io) is not bool or (cooling_io and not (four_or_two and is_kubuntu_host())):
         raise AdmissionError("invalid cooling IO admission binding")
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
                   deep=deep, first=first, immediate=immediate, four_or_two=four_or_two, cooling_io=cooling_io)
+    if type(expanded_memory) is not bool or (expanded_memory and not (four_or_two and is_kubuntu_host()
+                                                                     and low_pressure(immediate))):
+        raise AdmissionError("invalid expanded memory admission binding")
+    if expanded_memory:
+        record["expanded_memory"] = True
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
@@ -438,5 +459,8 @@ def authorize_execution_start(request):
     cooling_io = approval.get("cooling_io", False)
     if type(cooling_io) is not bool or (cooling_io and not (approval["four_or_two"] and is_kubuntu_host())):
         raise AdmissionError("invalid cooling IO launch evidence")
+    expanded_memory = approval.get("expanded_memory", False)
+    if type(expanded_memory) is not bool or (expanded_memory and not (approval["four_or_two"] and is_kubuntu_host())):
+        raise AdmissionError("invalid expanded memory launch evidence")
     check_execution_start(approval["first"], approval["immediate"], sample(), coexistence=cooling_io,
-                          guarded_four=approval["four_or_two"])
+                          guarded_four=approval["four_or_two"], expanded_memory=expanded_memory)

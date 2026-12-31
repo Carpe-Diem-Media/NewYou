@@ -700,6 +700,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 source = {key: binding[key] for key in ('head', 'tree')}
                 cooling = workers == 4 and parallel_admission.cooling_window(samples)
                 launch_options = {'cooling_io': True} if cooling else {}
+                if workers == 4 and parallel_admission.expanded_memory_window(samples):
+                    launch_options['expanded_memory'] = True
                 parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4, **launch_options)
             except (ValueError, OSError) as exc:
