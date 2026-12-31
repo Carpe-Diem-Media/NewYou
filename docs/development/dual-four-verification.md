@@ -60,9 +60,13 @@ independent scope absence and source readback, then seals the terminal
 local receipt. No current-port probe can invalidate a completed historical
 receipt merely because a subsequent legitimate lane reuses a port.
 A failed/deferred run cannot issue a canonical receipt or auto-retry.
-Recovery targets one exact abandoned lane/lease, requiring recorded
-launch identity, original durable process-drain proof or distinct boot,
-and exact terminal engine resources absent. It never clears peer records,
+The live owner may record proven non-submission only before attempting
+the child process launch; the lane still requires complete scope and
+descendant drain. Recovery targets one exact abandoned lane/lease,
+requiring original durable process-drain proof or distinct boot and
+actual scope absence. Unless the live owner durably proved
+non-submission, it additionally requires recorded launch identity and
+exact terminal engine resources absent. It never clears peer records,
 claims a test passed, or guesses a missing generation. Unknown start or
 kernel ownership requires separately governed exact recovery.
 
