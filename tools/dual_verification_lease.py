@@ -1,11 +1,11 @@
 """Private dual-four whole-operation custody (WELL-579).
 
-The approved released engine pin is for separately owner-authorized dual
-qualification only. Pinning it is not activation or daily qualification.
-Never activate using a candidate digest, caller assertion, raw Docker endpoint,
-copied legacy executable or an alternate state root. Same-UID cooperating
-workflows, not isolation from a malicious same-UID process, are the supported
-threat boundary.
+The versioned whole-operation paging witness requires a compatible reviewed
+release and separate owner-authorized qualification. No compatible released
+pin has been approved for this source-only candidate. Never activate using a
+candidate digest, caller assertion, raw Docker endpoint, copied legacy
+executable or an alternate state root. Same-UID cooperating workflows, not
+isolation from a malicious same-UID process, are the supported threat boundary.
 """
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
@@ -32,6 +32,7 @@ GIB = 1024**3
 MIB = 1024**2
 MODE_SCHEMA = 2  # deliberately unsupported by every legacy full-lease caller.
 MODE_KIND = "newyou-dual-four-v1"
+LANE_SCHEMA = 2  # Mandatory whole-operation paging witness; old active readers fail closed.
 LANES = {"dot": (55800, 55801, 55802, 55803), "shared": (55810, 55811, 55812, 55813)}
 APP_MEMORY = {2: 4*GIB, 4: 11*GIB//2}
 APP_CPU = {2: 4000, 4: 8000}
@@ -40,17 +41,19 @@ PG_CPU = 400
 HOST_MEMORY = 8*GIB  # Includes future capped persistent DB service allowances.
 HOST_CPU = 4000
 DISK_FLOOR = 15*GIB
+DUAL_PAGING_HIGH = 15*GIB
+DUAL_PAGING_PRELAUNCH_MAX = 48*MIB
+DUAL_PAGING_DIVISOR = 500
+DUAL_PAGING_INTERVAL_MIN = 4.5
+DUAL_PAGING_INTERVAL_MAX = 6.0
+DUAL_PAGING_HARD_MAX = 64*MIB
 CGROUP = Path("/sys/fs/cgroup")
 ENGINE_SOURCE = "4270aa1ff2081c586841b98f161a40b7e749c995"
 ENGINE_SOURCE_SHA256 = "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"
-# Verified signed v1.5.0 tag's peeled released commit and authenticated asset
-# bytes, not the earlier private source identity. Explicit cutover and actual
-# dual qualification remain separately governed.
-APPROVED_RELEASE = {
-    "version": "1.5.0",
-    "release": "38e58d9a2f029deafd9687c1fa834e72c0e2a970",
-    "sha256": "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6",
-}
+# Prior v1.5.0 source identities above are historical provenance. Only an
+# independently verified released v1.5.1 (compatible paging witness) may
+# populate this pin. The old active row/engine must not be reused.
+APPROVED_RELEASE = None
 COMMON = "parallel.lock"
 JOURNAL = "full-lease.json"
 SUBDIR = "dual-four-v1"
@@ -242,7 +245,7 @@ def held_descriptor(path, pid, fd, *, shared):
 
 def valid_pin(pin):
     return (isinstance(pin,dict) and set(pin)=={"version","release","sha256"}
-            and pin["version"]=="1.5.0" and isinstance(pin["release"],str)
+            and pin["version"]=="1.5.1" and isinstance(pin["release"],str)
             and SHA.fullmatch(pin["release"]) and isinstance(pin["sha256"],str) and HASH.fullmatch(pin["sha256"]))
 
 
@@ -355,8 +358,8 @@ def observe_scope(row, *, proc=Path("/proc"), mount=CGROUP):
 
 def validate_row(row,mode,lane):
     require(isinstance(row,dict) and set(row)=={"schema","mode","lane","lease","owner","checkout","binding",
-            "requested","scope","seed","deep","focus","operation","status","drained","fds"}
-            and row["schema"]==1 and type(row["schema"]) is int and row["mode"]==mode["mode"]
+            "requested","scope","seed","deep","focus","operation","status","drained","fds","swap_witness"}
+            and row["schema"]==LANE_SCHEMA and type(row["schema"]) is int and row["mode"]==mode["mode"]
             and row["lane"]==lane and lane in LANES and legacy.identifier(row["lease"])
             and legacy.valid_identity(row["owner"]) and row["status"] in ("active","quarantined","clean")
             and isinstance(row["checkout"],str) and Path(row["checkout"]).is_absolute()
@@ -371,6 +374,8 @@ def validate_row(row,mode,lane):
             and all(isinstance(v,str) and SHA.fullmatch(v) for v in binding.values()),
             "invalid dual source binding")
     validate_scope(row["scope"],lane,row["lease"],row["requested"])
+    validate_dual_paging(row["swap_witness"],aligned=True)
+    require_dual_prelaunch_budget(row["swap_witness"])
     focus=row["focus"]
     require(isinstance(focus,list) and 0<len(focus)<=100 and all(isinstance(argv,list)
             and 0<len(argv)<=100 and all(isinstance(arg,str) and 0<len(arg)<=4096 and "\x00" not in arg for arg in argv)
@@ -454,6 +459,148 @@ def parent_limits(scope):
     return (min(memory) if memory else None,min(cpu) if cpu else None)
 
 
+def paging_bracket(frame):
+    """Actual bounded raw host endpoints; bytes use the kernel's page size."""
+    require(isinstance(frame,dict),"missing dual paging bracket")
+    before,after=frame.get("swap_before"),frame.get("swap_out")
+    start,before_end,after_start,end=(frame.get(k) for k in
+        ("paging_before_at","paging_before_end_at","paging_after_at","observed_at"))
+    available,pressure=frame.get("available"),frame.get("paging_pressure")
+    size=os.sysconf("SC_PAGE_SIZE")
+    require(type(size) is int and size>0
+            and type(before) is int and type(after) is int and 0<=before<=after
+            and before%size==after%size==0
+            and type(available) is int and available>=0
+            and all(type(value) in (int,float) for value in (start,before_end,after_start,end))
+            and 0<=start<=before_end<=after_start<=end<float("inf")
+            and end-start<=DUAL_PAGING_INTERVAL_MAX
+            and isinstance(pressure,list) and len(pressure)==2
+            and all(isinstance(pair,list) and len(pair)==2
+                    and all(type(value) in (int,float) and 0<=value<float("inf") for value in pair)
+                    for pair in pressure),"invalid dual paging bracket")
+    high=available>=DUAL_PAGING_HIGH and all(mem<=1 and io<=5 for mem,io in pressure)
+    return before,after,start,before_end,after_start,end,available,high
+
+
+def same_consumer_witness(left,right):
+    """Compare the exact frozen, typed consumer-origin witness, not aliases."""
+    validate_dual_paging(left,aligned=True)
+    validate_dual_paging(right,aligned=True)
+    require_dual_prelaunch_budget(left)
+    require_dual_prelaunch_budget(right)
+    return all(type(left[k]) is type(right[k]) and left[k]==right[k] for k in left)
+
+
+def worker_paging_bracket(witness,frame):
+    """The actual engine owns continuity after its recorded launch.
+
+    Check this measured bracket and the same original hard budget, not an
+    inferred interval starting at the frozen pre-engine witness. The adapter
+    cannot advance or reset the live owner record.
+    """
+    validate_dual_paging(witness,aligned=True)
+    require_dual_prelaunch_budget(witness)
+    before,after,start,_,_,_,_,high=paging_bracket(frame)
+    require(start>=witness["last_at_end"] and before>=witness["last"]
+            and 0<=after-witness["origin"]<DUAL_PAGING_HARD_MAX,
+            "dual worker paging counter, clock or original budget differs")
+    require(after==before or high,"dual worker paging outside healthy high headroom")
+
+
+def validate_dual_paging(witness, *, aligned=False):
+    keys={"schema","origin","last","last_at","last_at_end","interval_at","interval_at_end",
+          "interval_swap","streak","minimum_available","all_high","last_high","page_size_bytes"}
+    require(isinstance(witness,dict) and set(witness)==keys and type(witness["schema"]) is int
+            and witness["schema"]==1
+            and all(type(witness[k]) is int for k in ("origin","last","interval_swap","streak","minimum_available","page_size_bytes"))
+            and 0 <= witness["origin"] <= witness["interval_swap"] <= witness["last"]
+            and witness["last"]-witness["origin"] < DUAL_PAGING_HARD_MAX
+            and 0 <= witness["streak"] < 3 and witness["minimum_available"] >= 0
+            and witness["page_size_bytes"]==os.sysconf("SC_PAGE_SIZE") and witness["page_size_bytes"]>0
+            and type(witness["all_high"]) is bool and type(witness["last_high"]) is bool
+            and (not witness["all_high"] or witness["last_high"]
+                 and witness["minimum_available"]>=DUAL_PAGING_HIGH)
+            and (witness["streak"]==0 or witness["interval_swap"]>witness["origin"])
+            and all(type(witness[k]) in (int,float) for k in ("last_at","last_at_end","interval_at","interval_at_end"))
+            and 0 <= witness["interval_at"] <= witness["interval_at_end"] <= witness["last_at_end"] < float("inf")
+            and witness["interval_at"] <= witness["last_at"] <= witness["last_at_end"]
+            and (witness["interval_at_end"]<=witness["last_at"]
+                 or (witness["interval_at"]==witness["last_at"]
+                     and witness["interval_at_end"]==witness["last_at_end"]
+                     and witness["interval_swap"]==witness["last"]))
+            and witness["last_at"]-witness["interval_at_end"] < DUAL_PAGING_INTERVAL_MIN,
+            "invalid bound dual paging witness")
+    if aligned:
+        require(all(witness[k]%witness["page_size_bytes"]==0 for k in ("origin","last","interval_swap")),
+                "dual consumer paging counter is not an actual page byte multiple")
+    return witness
+
+
+def require_dual_prelaunch_budget(witness):
+    cumulative = witness["last"]-witness["origin"]
+    if cumulative:
+        budget = min(DUAL_PAGING_PRELAUNCH_MAX,witness["minimum_available"]//DUAL_PAGING_DIVISOR)
+        require(witness["all_high"] and witness["minimum_available"]>=DUAL_PAGING_HIGH,
+                "dual admission paging outside healthy high headroom")
+        require(cumulative <= budget, "dual admission relative cumulative swap-out limit exceeded")
+
+
+def dual_paging_step(prior, frame, *, prelaunch):
+    """Bound dual-only paging using observed monotonic brackets, not a guessed cause.
+
+    Prelaunch retains one minimum uncredited effective headroom, one relative
+    budget and one counter origin. Controlled setup may spend only the existing
+    runtime hard budget; a later quiet low-headroom frame cannot invalidate a
+    previously qualified burst, but cannot authorize additional paging.
+    """
+    before,after,start,before_end,after_start,end,available,high=paging_bracket(frame)
+    initial = prior is None
+    if initial:
+        require(prelaunch, "dual paging requires original preflight origin")
+        prior = {"schema": 1, "origin": before, "last": before, "last_at": start, "last_at_end": start,
+                 "interval_at": start, "interval_at_end": start, "interval_swap": before, "streak": 0,
+                 "minimum_available": available, "all_high": high, "last_high": high,
+                 "page_size_bytes": os.sysconf("SC_PAGE_SIZE")}
+    validate_dual_paging(prior,aligned=True)
+    witness = dict(prior)
+    witness["minimum_available"] = min(prior["minimum_available"], available)
+    witness["all_high"] = prior["all_high"] and high
+    previous_high = prior["last_high"]
+    for index,(lo,hi,counter) in enumerate(((start,before_end,before),(after_start,end,after))):
+        require(lo >= witness["last_at_end"] and counter >= witness["last"],
+                "dual paging counter or clock moved backwards")
+        if counter > witness["last"]:
+            # The actual read can lie anywhere inside its measured bounds.
+            # Use the earliest prior and latest current time, never a shorter
+            # whole-frame gap that hides a delayed read.
+            require(hi-witness["last_at"] <= DUAL_PAGING_INTERVAL_MAX,
+                    "dual paging increased across unknown observation gap")
+            if not prelaunch:
+                require(previous_high and high, "dual setup paging outside healthy high headroom")
+        elapsed_min = lo-witness["interval_at_end"]
+        elapsed_max = hi-witness["interval_at"]
+        positive = counter>witness["interval_swap"]
+        if initial and index==0:
+            witness["interval_at_end"] = hi
+        elif elapsed_min >= DUAL_PAGING_INTERVAL_MIN:
+            require(not positive or elapsed_max <= DUAL_PAGING_INTERVAL_MAX,
+                    "dual paging interval was not completely observed")
+            witness["streak"] = witness["streak"]+1 if positive else 0
+            require(witness["streak"]<3, "dual admission observed sustained host paging")
+            witness["interval_at"],witness["interval_at_end"],witness["interval_swap"] = lo,hi,counter
+        else:
+            require(not positive or witness["streak"]<2, "dual admission observed sustained host paging")
+        witness["last"],witness["last_at"],witness["last_at_end"] = counter,lo,hi
+        previous_high = high
+    witness["last_high"] = high
+    cumulative = after-witness["origin"]
+    require(0 <= cumulative < DUAL_PAGING_HARD_MAX, "dual whole-operation cumulative swap-out limit exceeded")
+    if prelaunch:
+        require_dual_prelaunch_budget(witness)
+    return validate_dual_paging(witness,aligned=True)
+
+
+
 def host_frame(root,row,peers):
     rows=[row,*peers]
     first=[observe_scope(item) for item in rows]
@@ -463,25 +610,34 @@ def host_frame(root,row,peers):
             and all(value==affinity[0] for value in affinity), "dual scopes or effective affinity overlap/differ")
     def host():
         mem=re.search(r"(?m)^MemAvailable:\s+(\d+) kB$",Path("/proc/meminfo").read_text())
-        swap=re.search(r"(?m)^pswpout (\d+)$",Path("/proc/vmstat").read_text())
+        swap_lo=time.monotonic()
+        swap_raw=Path("/proc/vmstat").read_text()
+        swap_hi=time.monotonic()
+        swap=re.search(r"(?m)^pswpout (\d+)$",swap_raw)
         require(mem is not None and swap is not None,"host capacity unavailable")
         pressure={}
         for name in ("memory","io"):
             line=re.search(r"(?m)^full avg10=([0-9.]+) ",Path(f"/proc/pressure/{name}").read_text())
             require(line is not None,"host pressure unavailable")
             pressure[name]=float(line[1])
-        return int(mem[1])*1024,int(swap[1]),pressure
+        size=os.sysconf("SC_PAGE_SIZE")
+        require(type(size) is int and size>0,"actual host page size unavailable")
+        return int(mem[1])*1024,int(swap[1])*size,pressure,swap_lo,swap_hi
     before=host(); parent1=parent_limits(first[0]["scope"])
     after=host(); parent2=parent_limits(first[0]["scope"])
     second=[observe_scope(item) for item in rows]
-    require(before[1]==after[1] and all(x["scope"]==y["scope"] for x,y in zip(first,second))
+    require(all(x["scope"]==y["scope"] for x,y in zip(first,second))
             and affinity==[sorted(os.sched_getaffinity(item["owner"][1])) for item in rows]
             and parent1[1]==parent2[1],"dual capacity changed during reservation observation")
     available=min(before[0],after[0],*[v for v in (parent1[0],parent2[0]) if v is not None])
     cpus=min([1000*len(affinity[0]),*[v for v in (parent1[1],parent2[1]) if v is not None]])
     return dict(available=available,cpu_milli=cpus,anon_credit=sum(min(a["anon"],b["anon"]) for a,b in zip(first,second)),
                 disk=shutil.disk_usage(root).free,
-                pressure={name:max(before[2][name],after[2][name]) for name in before[2]})
+                pressure={name:max(before[2][name],after[2][name]) for name in before[2]},
+                paging_before_at=before[3],paging_before_end_at=before[4],
+                paging_after_at=after[3],observed_at=after[4],
+                swap_before=before[1],swap_out=after[1],
+                paging_pressure=[[value[2]["memory"],value[2]["io"]] for value in (before,after)])
 
 
 def required_capacity(rows):
@@ -521,7 +677,7 @@ def peers_for(root,mode,lane, *, own=None):
     return peers
 
 
-def recheck_capacity(root,mode,row):
+def recheck_capacity(root,mode,row, *, owner_update=False, engine_witness=None):
     """Atomic whole-operation accounting at every heavy transition.
     Both complete consumer reservations are charged, even a peer which has
     not launched its engine or allocated any PostgreSQL containers yet.
@@ -533,7 +689,24 @@ def recheck_capacity(root,mode,row):
         peers=peers_for(root,mode,row["lane"],own=row)
         require(all(peer["checkout"]!=row["checkout"] and peer["lease"]!=row["lease"] for peer in peers),
                 "dual concurrent reservation overlaps")
-        return capacity(root,row,peers)
+        require(type(owner_update) is bool,"invalid dual paging custody route")
+        op=row["operation"]
+        if owner_update:
+            require(engine_witness is None and row["owner"]==legacy.identity(os.getpid())
+                    and op is not None and op["phase"]=="intent" and op["launch"] is None,
+                    "only the actual lane owner may advance pre-engine paging witness")
+        else:
+            require(op is not None and op["kind"]=="engine" and op["phase"]=="launched"
+                    and legacy.ancestor(row["owner"],os.getpid()) and legacy.ancestor(op["launch"],os.getpid())
+                    and same_consumer_witness(engine_witness,row["swap_witness"]),
+                    "worker paging witness is not the actual launched engine authority")
+        frame=capacity(root,row,peers)
+        if owner_update:
+            updated=dict(row,swap_witness=dual_paging_step(row["swap_witness"],frame,prelaunch=True))
+            write_row(root,mode,updated)
+        else:
+            worker_paging_bracket(row["swap_witness"],frame)
+        return frame
 
 
 def child_environment(source,operation):
@@ -591,7 +764,7 @@ class Lease:
         # Popen attempt any exception instead leaves durable uncertainty.
         try:
             require(isinstance(argv,list) and argv and all(isinstance(arg,str) for arg in argv),"invalid scoped command")
-            recheck_capacity(self.root,self.mode,row)
+            recheck_capacity(self.root,self.mode,row,owner_update=True)
             env=child_environment(os.environ if env is None else env,op["id"])
             read_fd,write_fd=os.pipe()
         except Exception:
@@ -680,11 +853,10 @@ def acquire(lane,lease,requested,binding,checkout,seed,deep,focus):
         stack.enter_context(legacy.supervise_children())
         owner=legacy.identity(os.getpid())
         require(legacy.valid_identity(owner),"dual supervisor identity unavailable")
-        row=dict(schema=1,mode=mode["mode"],lane=lane,lease=lease,owner=owner,
+        row=dict(schema=LANE_SCHEMA,mode=mode["mode"],lane=lane,lease=lease,owner=owner,
                  checkout=str(Path(checkout).resolve()),binding=binding,requested=requested,scope=None,
                  seed=seed,deep=deep,focus=focus,operation=None,status="active",drained=False,fds=[common,own])
         row["scope"]=observe_scope(row)["scope"]
-        validate_row(row,mode,lane)
         held_descriptor(root/COMMON,os.getpid(),common,shared=True)
         held_descriptor(root/SUBDIR/(lane+".lock"),os.getpid(),own,shared=False)
         with file_lock(root/SUBDIR/"admission.lock",wait=1):
@@ -692,7 +864,9 @@ def acquire(lane,lease,requested,binding,checkout,seed,deep,focus):
             peers=peers_for(root,mode,lane)
             require(all(peer["checkout"]!=row["checkout"] and peer["lease"]!=lease for peer in peers),
                     "dual lane worktree or lease overlaps")
-            capacity(root,row,peers)
+            frame=capacity(root,row,peers)
+            row["swap_witness"]=dual_paging_step(None,frame,prelaunch=True)
+            validate_row(row,mode,lane)
             # Atomic reservation before candidate preparation; the whole
             # requested cap remains charged until authoritative terminal drain.
             write_row(root,mode,row)
@@ -956,6 +1130,7 @@ def validate_engine_record(state,row, *, generation=None, terminal=False, releas
             and state.get("source")=={k:row["binding"][k] for k in ("head","tree")}
             and state.get("profile")=="dual-four-"+row["lane"] and state.get("lane")==row["lane"]
             and state.get("consumer_mode")==row["mode"] and state.get("engine_pin")==approved_pin()
+            and same_consumer_witness(state.get("consumer_swap_witness"),row["swap_witness"])
             and state.get("lane_lease")==row["lease"] and state.get("scope")==row["scope"]
             and type(state.get("requested_workers")) is int and state["requested_workers"]==row["requested"]
             and type(state.get("schedulers")) is int and state["schedulers"]==2

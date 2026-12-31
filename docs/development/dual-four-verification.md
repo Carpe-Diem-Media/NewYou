@@ -1,22 +1,24 @@
 # WELL-579 coordinated dual-four verification
 
-Status: **released qualification pin only, not enabled or qualified for daily use**.
-The independently verified opt-in DevCore [v1.5.0 prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.0)
-is release `505261397`, with signed annotated tag
-`8419f2e35f00ca1cd2bb40a1cbb99f13b677f2b5` peeling to the reviewed merged
-commit `38e58d9a2f029deafd9687c1fa834e72c0e2a970`. The downloaded
-`devcore-project` asset `977600178` (259097 bytes) SHA-256 is
-`759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6`;
-checksum companion `977600175` (82 bytes) SHA-256 is
-`ed771ab51007c2d5bdce0923a3e8ecd7d2779ffba19fca135a02f1a553710999`.
-Both authenticated downloads and the checksum manifest agree. GitHub reports
-this prerelease as mutable, so the consumer pins the exact signed peeled
-commit and verified executable bytes, never the tag name alone. The earlier
-`ENGINE_SOURCE` identity remains candidate provenance, not the release
-commit. Stable latest and the legacy v1.3.1 consumer pin remain unchanged.
-Do not bypass the old journal, replace the common lock inode, install or
-run this profile before the reviewed pin lands and the separate current
-owner-authorized cutover prerequisites are met.
+Status: **source-only paging-witness successor (WELL-586), not enabled or qualified**.
+The prior independently verified opt-in DevCore [v1.5.0 prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.0)
+release `505261397`, signed annotated tag
+`8419f2e35f00ca1cd2bb40a1cbb99f13b677f2b5`, reviewed merged commit
+`38e58d9a2f029deafd9687c1fa834e72c0e2a970`, executable asset `977600178`
+SHA-256 `759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6`
+and checksum asset `977600175` SHA-256
+`ed771ab51007c2d5bdce0923a3e8ecd7d2779ffba19fca135a02f1a553710999`
+are historical qualification provenance, not a compatible active pin for
+this successor. Two actual v1.5.0 Dot2 admissions deferred before test or
+DB allocation on observed global page-out; their causes were not proven.
+Stock v1.3.1 and the exact legacy journal were restored through the supported
+rollback. The new active lane record requires schema 2 and the coordinated
+v1.5.1 witness contract. `APPROVED_RELEASE` remains unset until the actual
+compatible release has been independently reviewed, published, downloaded,
+verified and pinned by a separate accepted change. No version-only, old-record,
+private-binary or tag-name reuse. Do not bypass the journal, change the common
+lock inode or activate from this source-only change. Stable default and legacy
+stock verification are not changed.
 
 The supported future local invocation is the existing canonical handoff,
 with explicit opt-in parallel approval and `--four-or-two --dual-lane dot`
@@ -41,6 +43,30 @@ application budget and anticipated database budget before assets, scoped
 focus or any heavy work. A fallback selected by DevCore never reduces the
 already charged app envelope. An active/quarantined pre-engine lane is not
 free capacity.
+
+The coordinated paging witness is owned by each exact active lane. Under the
+original admission and lane custody, the consumer records the first real
+host swap-out counter in page-aligned bytes and the measured monotonic bounds
+around each actual counter read. The same immutable origin, monotone latest
+counter/time, actual interval anchor/streak, minimum uncredited effective
+availability and both endpoint pressure observations survive every owner
+pre-engine launch. A positive increment may continue only with complete
+healthy high headroom (at least 15 GiB, memory full avg10 at most 1, I/O full
+at most 5), actual measured intervals, and the existing relative prelaunch
+budget `min(48 MiB, minimum available bytes / 500)` and strict whole-operation
+limit below 64 MiB. Unknown positive gaps, backward counters, three consecutive
+positive measured intervals, missing evidence, low headroom and cap/scope
+violations fail closed. Counter-unchanged intervals do not invent a new origin.
+The actual engine validates and copies the frozen witness through the exact
+owner, source, lane, generation and held descriptors, then performs its own
+complete 120-second preflight and actual setup/runtime checks. Worker adapter
+capacity rechecks validate the same original hard budget and their actual
+short bracket; they do not mutate the lane record or assume unobserved engine
+history. Both full requested reservations, raw reserve, effective affinity,
+actual kernel app/DB zero-swap/oom custody and ports remain mandatory. The
+canonical receipt binds the exact consumer-origin witness, complete preflight,
+actual admission and setup phase records, and measured runtime resource logs.
+Neither an old active schema nor a prior engine can adopt this new witness.
 
 Dot disposable ports: 55800–55803. T3/shared disposable: 55810–55813.
 Persistent Dot DEV/TEST 55820/55821 are separately governed WELL-581; never
@@ -80,10 +106,11 @@ exact terminal engine resources absent. It never clears peer records,
 claims a test passed, or guesses a missing generation. Unknown start or
 kernel ownership requires separately governed exact recovery.
 
-Remaining before rollout: independent review and exact current local/hosted
-verification of this release-pin change under the unchanged legacy mode;
-protected merge; separate owner-authorized old-mode drain, actual artifact
-recheck at installation, activation and rollback proof; real scope/FD and
+Remaining before rollout: independent review and exact current source/local/
+hosted verification of this paging successor, actual verified compatible
+release and exact pin successor; protected merges; separately owner-authorized
+old-mode drain, actual artifact recheck at installation, activation and
+rollback proof; real scope/FD and
 effective app proof; actual two independent overlapping 2+2, 4+2, and 4+4
 candidates with separately bound canonical receipts, full cleanup and
 resource telemetry under representative T3 Code activity. The pin itself

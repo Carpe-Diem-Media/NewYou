@@ -10,7 +10,27 @@ from unittest.mock import Mock, patch
 from tools import dual_verification_lease as dual, full_verification_lease as legacy
 from tools import local_verification
 
-PIN={"version":"1.5.0","release":"a"*40,"sha256":"b"*64}
+# Synthetic pin for the future compatible witness protocol, never a released artifact.
+PIN={"version":"1.5.1","release":"a"*40,"sha256":"b"*64}
+OLD_PIN={"version":"1.5.0","release":"38e58d9a2f029deafd9687c1fa834e72c0e2a970",
+         "sha256":"759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"}
+PAGE=os.sysconf("SC_PAGE_SIZE")
+ORIGIN=1000*PAGE
+
+
+def paging_frame(scope, at, *, before=ORIGIN, after=None, available=23*dual.GIB, pressure=None, phase=None):
+    frame=dict(swap_before=before,swap_out=before if after is None else after,
+               paging_before_at=float(at),paging_before_end_at=float(at)+0.002,
+               paging_after_at=float(at)+0.008,observed_at=float(at)+0.01,available=available,
+               paging_pressure=[[0,0],[0,0]] if pressure is None else pressure,
+               scope_observation=dict(scope=deepcopy(scope),anon=0,current=0,swap=0,oom=0,oom_kill=0),
+               cpus=24,affinity=list(range(24)),cpu_limits=[["max","100000"]],disk_free=40*dual.GIB)
+    if phase is not None:frame["phase"]=phase
+    return frame
+
+
+def initial_witness(scope):
+    return dual.dual_paging_step(None,paging_frame(scope,1),prelaunch=True)
 BOOT="01234567-89ab-cdef-0123-456789abcdef"
 BINDING={"head":"c"*40,"tree":"d"*40,"base":"e"*40,"merge_base":"e"*40}
 
@@ -21,10 +41,10 @@ def row(lane="dot",requested=4,**extra):
            "device":1,"inode":2 if lane=="dot" else 3,"memory_max":dual.APP_MEMORY[requested],
            "memory_high":dual.APP_MEMORY[requested]-dual.MIB*512,
            "cpu_milli":dual.APP_CPU[requested],"swap_max":0}
-    value=dict(schema=1,mode="3"*32,lane=lane,lease=identifier,owner=[BOOT,123 if lane=="dot" else 124,"999"],
+    value=dict(schema=dual.LANE_SCHEMA,mode="3"*32,lane=lane,lease=identifier,owner=[BOOT,123 if lane=="dot" else 124,"999"],
               checkout="/synthetic/"+lane,binding=BINDING.copy(),requested=requested,scope=scope,seed=17,
               deep=False,focus=[["python3","-m","unittest","tests.test_x"]],operation=None,
-              status="active",drained=False,fds=[3,4])
+              status="active",drained=False,fds=[3,4],swap_witness=initial_witness(scope))
     return dict(value,**extra)
 
 
@@ -49,14 +69,53 @@ def engine_record(lease,workers=2,generation="7"*32):
                 source={k:lease["binding"][k] for k in ("head","tree")},
                 profile="dual-four-"+lease["lane"],lane=lease["lane"],consumer_mode=lease["mode"],
                 engine_pin=PIN,lane_lease=lease["lease"],scope=lease["scope"],
+                consumer_swap_witness=deepcopy(lease["swap_witness"]),
                 requested_workers=lease["requested"],schedulers=2,seed=lease["seed"],deep=lease["deep"],
                 allocations=allocations,state="completed",cleanup="clean",requested_focus_indices=[],
                 focus_indices=[],focus_allocations=[],cache="hit")
 
 
+def synthetic_paging_evidence(run,evidence,lease,record):
+    scope=lease["scope"]
+    witness=deepcopy(lease["swap_witness"])
+    samples=[paging_frame(scope,5+5*i) for i in range(25)]
+    for frame in samples:witness=dual.dual_paging_step(witness,frame,prelaunch=True)
+    dual.write_json(run/"exact-profile-preflight.json",dict(profile=record["profile"],requested=lease["requested"],
+                    samples=samples,paging=witness))
+    admitted=paging_frame(scope,125.5)
+    prior=witness
+    witness=dual.dual_paging_step(witness,admitted,prelaunch=True)
+    dual.write_json(run/"exact-profile-admission-points.json",dict(profile=record["profile"],generation=record["generation"],
+                    points=[dict(current=admitted,paging_before=prior,paging_after=witness,accepted=True)]))
+    record["admission"]=dict(admitted,paging=witness)
+    baseline=paging_frame(scope,126)
+    prior=witness
+    witness=dual.dual_paging_step(witness,baseline,prelaunch=True)
+    dual.write_json(evidence/"exact-profile-execution-baseline.json",dict(profile=record["profile"],generation=record["generation"],
+                    phase="execution-baseline",accepted=True,current=baseline,paging_before=prior,paging=witness))
+    prelaunch=witness
+    frames=[]
+    stages=[("before-execution","admitted"),("post-describe","preparing"),
+            *[(f"before-focus-{i}","preparing") for i in dual.expected_focus_indices(lease)],
+            ("before-databases","preparing")]
+    at=127
+    for name,phase in stages:
+        frame=paging_frame(scope,at)
+        witness=dual.dual_paging_step(witness,frame,prelaunch=False)
+        dual.write_json(evidence/f"exact-profile-{name}.json",dict(profile=record["profile"],
+                        generation=record["generation"],phase=name,accepted=True,current=frame,paging=witness))
+        frame=paging_frame(scope,at+0.2,phase=phase)
+        frames.append(frame);witness=dual.dual_paging_step(witness,frame,prelaunch=False)
+        at+=1
+    frames.extend([paging_frame(scope,at,phase="running"),paging_frame(scope,at+1,phase="verifying")])
+    dual.write_json(evidence/"resources.json",dict(profile=record["profile"],baseline=baseline,samples=frames,
+                    prelaunch_paging=prelaunch,admission_paging=witness,paging_origin_bytes=lease["swap_witness"]["origin"]))
+
+
 def synthetic_evidence(root,lease,record):
     run=root/("run-"+record["generation"]);run.mkdir(mode=0o700)
     evidence=run/"evidence";evidence.mkdir(mode=0o700)
+    synthetic_paging_evidence(run,evidence,lease,record)
     dual.write_json(run/"state.json",record)
     profile=dual.engine_profile(lease,len(record["allocations"]))
     common=local_verification.common_request(record,profile,evidence)
@@ -93,19 +152,19 @@ def synthetic_evidence(root,lease,record):
 
 
 class DualLeaseTests(TestCase):
-    def test_approved_pin_is_exact_verified_published_release_not_source_commit(self):
-        expected = {"version": "1.5.0",
-                    "release": "38e58d9a2f029deafd9687c1fa834e72c0e2a970",
-                    "sha256": "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"}
-        self.assertEqual(dual.approved_pin(), expected)
-        self.assertNotEqual(expected["release"], dual.ENGINE_SOURCE)
-        supplied = dual.approved_pin()
-        supplied["release"] = "0" * 40
-        self.assertEqual(dual.approved_pin(), expected)
+    def test_incompatible_prior_release_and_unreleased_new_pin_cannot_activate(self):
+        self.assertIsNone(dual.APPROVED_RELEASE)
+        self.assertFalse(dual.valid_pin(OLD_PIN))
+        with patch.object(dual,"APPROVED_RELEASE",OLD_PIN),self.assertRaises(ValueError):
+            dual.approved_pin()
+        with patch.object(dual,"APPROVED_RELEASE",PIN):
+            supplied=dual.approved_pin()
+            supplied["release"]="0"*40
+            self.assertEqual(dual.approved_pin(),PIN)
 
     def test_unapproved_or_malformed_pin_cannot_activate_or_launch(self):
-        for value in (None, {}, dict(PIN, version="1.4.1"),
-                      dict(PIN, release="v1.5.0"), dict(PIN, sha256="0" * 63),
+        for value in (None, {}, OLD_PIN, dict(PIN, version="1.4.1"),
+                      dict(PIN, release="v1.5.1"), dict(PIN, sha256="0" * 63),
                       dict(PIN, tag="v1.5.0")):
             with (self.subTest(value=value), patch.object(dual,"APPROVED_RELEASE",value),
                   patch.object(dual,"state_root") as root,
@@ -115,19 +174,20 @@ class DualLeaseTests(TestCase):
             execute.assert_not_called()
 
     def test_foreign_release_and_candidate_pin_refused_before_executable_lookup(self):
-        approved = dual.approved_pin()
-        for value in (dict(approved, release=dual.ENGINE_SOURCE),
+        approved = PIN
+        for value in (dict(approved, release=dual.ENGINE_SOURCE), OLD_PIN,
                       dict(approved, version="1.4.1"),
                       dict(approved, sha256="0" * 64)):
-            with (self.subTest(value=value), patch.object(dual,"account_home") as home,
+            with (self.subTest(value=value), patch.object(dual,"APPROVED_RELEASE",PIN),
+                  patch.object(dual,"account_home") as home,
                   patch.object(dual.subprocess,"check_output") as run, self.assertRaises(ValueError)):
                 dual.executable(value)
             home.assert_not_called()
             run.assert_not_called()
 
     def test_exact_pin_rejects_shadow_and_wrong_bytes_before_version_query(self):
-        pin = dual.approved_pin()
-        with TemporaryDirectory() as temporary:
+        pin = PIN
+        with TemporaryDirectory() as temporary,patch.object(dual,"APPROVED_RELEASE",PIN):
             home = Path(temporary)
             path = home/".local/bin/devcore-project"
             path.parent.mkdir(parents=True)
@@ -145,6 +205,200 @@ class DualLeaseTests(TestCase):
                 with self.assertRaisesRegex(ValueError,"digest differs"):
                     dual.executable(pin)
                 run.assert_not_called()
+
+    def test_healthy_measured_outer_paging_uses_original_relative_budget(self):
+        scope=row()["scope"]
+        for mib in (22,26):
+            with self.subTest(mib=mib):
+                prior=initial_witness(scope)
+                value=ORIGIN+mib*dual.MIB
+                witness=dual.dual_paging_step(prior,paging_frame(scope,6,before=value),prelaunch=True)
+                self.assertEqual(witness["origin"],ORIGIN)
+                self.assertEqual(witness["last"],value)
+                self.assertEqual(witness["streak"],1)
+                settled=dual.dual_paging_step(witness,paging_frame(scope,11,before=value),prelaunch=True)
+                self.assertEqual(settled["streak"],0)
+                self.assertEqual(settled["origin"],ORIGIN)
+        budget=min(dual.DUAL_PAGING_PRELAUNCH_MAX,23*dual.GIB//dual.DUAL_PAGING_DIVISOR)//PAGE*PAGE
+        prior=initial_witness(scope)
+        self.assertEqual(dual.dual_paging_step(prior,paging_frame(scope,6,before=ORIGIN+budget),prelaunch=True)["last"],ORIGIN+budget)
+        with self.assertRaisesRegex(ValueError,"relative cumulative"):
+            dual.dual_paging_step(prior,paging_frame(scope,6,before=ORIGIN+budget+PAGE),prelaunch=True)
+
+    def test_outer_paging_refuses_low_pressure_unknown_gap_streak_and_counter_rollback(self):
+        scope=row()["scope"];prior=initial_witness(scope)
+        cases=[(paging_frame(scope,6,before=ORIGIN+PAGE,available=14*dual.GIB),"healthy high headroom"),
+               (paging_frame(scope,6,before=ORIGIN+PAGE,pressure=[[1.01,0],[0,0]]),"healthy high headroom"),
+               (paging_frame(scope,6,before=ORIGIN+PAGE,pressure=[[0,0],[0,5.01]]),"healthy high headroom"),
+               (paging_frame(scope,9,before=ORIGIN+PAGE),"unknown observation gap"),
+               (paging_frame(scope,6,before=ORIGIN-PAGE),"counter or clock moved backwards"),
+               (paging_frame(scope,0,before=ORIGIN),"counter or clock moved backwards"),
+               (paging_frame(scope,6,before=ORIGIN+1),"invalid dual paging bracket")]
+        for frame,reason in cases:
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
+                dual.dual_paging_step(prior,frame,prelaunch=True)
+        one=dual.dual_paging_step(prior,paging_frame(scope,6,before=ORIGIN+PAGE),prelaunch=True)
+        two=dual.dual_paging_step(one,paging_frame(scope,11,before=ORIGIN+2*PAGE),prelaunch=True)
+        with self.assertRaisesRegex(ValueError,"sustained host paging"):
+            dual.dual_paging_step(two,paging_frame(scope,16,before=ORIGIN+3*PAGE),prelaunch=True)
+        quiet_gap=dual.dual_paging_step(two,paging_frame(scope,28,before=ORIGIN+2*PAGE),prelaunch=True)
+        self.assertEqual(quiet_gap["streak"],0)
+        self.assertEqual(quiet_gap["origin"],ORIGIN)
+
+    def test_actual_counter_read_bounds_do_not_hide_delayed_positive_or_partial_anchor(self):
+        scope=row()["scope"]
+        prior=initial_witness(scope)
+        delay=dict(paging_frame(scope,6,before=ORIGIN+PAGE),paging_before_end_at=7.02,
+                   paging_after_at=7.025,observed_at=7.03)
+        with self.assertRaisesRegex(ValueError,"unknown observation gap"):
+            dual.dual_paging_step(prior,delay,prelaunch=True)
+        # A just-closed anchor and last read can be the same actual nonzero
+        # read; partial overlap between different alleged reads is invalid.
+        anchor=dual.dual_paging_step(prior,paging_frame(scope,6,before=ORIGIN+PAGE),prelaunch=True)
+        self.assertTrue(dual.validate_dual_paging(anchor,aligned=True))
+        forged=dict(anchor,interval_at=anchor["last_at"]-0.01,
+                    interval_at_end=anchor["last_at"]+0.0001)
+        with self.assertRaisesRegex(ValueError,"invalid bound dual paging witness"):
+            dual.validate_dual_paging(forged,aligned=True)
+        # A delayed second read must not treat its *start* as measured
+        # completion. This bracket spans longer than the accepted bound.
+        with self.assertRaisesRegex(ValueError,"invalid dual paging bracket"):
+            dual.dual_paging_step(prior,dict(paging_frame(scope,6),paging_after_at=6.005,
+                                           observed_at=12.001,swap_out=ORIGIN+PAGE),prelaunch=True)
+
+    def test_worker_bracket_uses_frozen_origin_without_reset_or_invented_setup_gap(self):
+        scope=row()["scope"];prior=initial_witness(scope)
+        # The engine owns actual continuity after launch, so a late worker
+        # point does not pretend that its frozen pre-engine timestamp is a
+        # periodic observation. Only its actual short bracket can permit a
+        # healthy incremental page, still within the one original hard cap.
+        worker=paging_frame(scope,128,before=ORIGIN+PAGE,after=ORIGIN+2*PAGE)
+        dual.worker_paging_bracket(prior,worker)
+        self.assertEqual(prior["origin"],ORIGIN)
+        self.assertEqual(prior["last"],ORIGIN)
+        for frame in (dict(worker,available=14*dual.GIB),
+                      dict(worker,paging_pressure=[[0,5.1],[0,0]]),
+                      dict(worker,swap_out=ORIGIN+64*dual.MIB),
+                      dict(worker,swap_before=ORIGIN-PAGE),
+                      dict(worker,observed_at=135.0)):
+            with self.subTest(frame=frame),self.assertRaises(ValueError):
+                dual.worker_paging_bracket(prior,frame)
+
+    def test_active_lane_row_requires_complete_typed_actual_paging_witness(self):
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600)
+            current=mode(root);dot=row()
+            self.assertEqual(dual.validate_row(dot,current,"dot"),dot)
+            for bad in ({k:v for k,v in dot.items() if k!="swap_witness"},
+                        dict(dot,schema=1),dict(dot,swap_witness=None),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],page_size_bytes=PAGE+1)),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],last=ORIGIN+1)),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],last=ORIGIN+64*dual.MIB)),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],all_high=1)),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],extra=True)),
+                        dict(dot,swap_witness=dict(dot["swap_witness"],last_at=float("nan")))):
+                with self.subTest(bad=bad),self.assertRaises(ValueError):dual.validate_row(bad,current,"dot")
+
+    def test_acquire_binds_first_actual_measured_origin_before_any_owner_work(self):
+        from contextlib import nullcontext
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            dot=row("dot");owner=[BOOT,os.getpid(),"999"]
+            scope=dot["scope"];frame=paging_frame(scope,1,after=ORIGIN+PAGE)
+            def capacity_at_entry(actual_root,actual_row,peers):
+                self.assertEqual(actual_root,root)
+                self.assertEqual(actual_row["owner"],owner)
+                self.assertEqual(peers,[])
+                self.assertFalse(dual.row_path(root,"dot").exists())
+                return frame
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(dual.admission,"is_kubuntu_host",return_value=True),
+                  patch.object(legacy,"identity",return_value=owner),
+                  patch.object(dual,"executable",return_value="/synthetic/engine"),
+                  patch.object(dual,"engine_operation_lock",return_value=nullcontext(9)),
+                  patch.object(legacy,"supervise_children",return_value=nullcontext()),
+                  patch.object(dual,"observe_scope",return_value={"scope":scope}),
+                  patch.object(dual,"held_descriptor"),patch.object(legacy,"surviving_children",return_value=[]),
+                  patch.object(dual,"scope_only_supervisor",return_value=True),
+                  patch.object(dual,"capacity",side_effect=capacity_at_entry)):
+                with dual.acquire("dot",dot["lease"],dot["requested"],BINDING,Path(dot["checkout"]),
+                                  dot["seed"],dot["deep"],dot["focus"]) as lease:
+                    actual=lease.load()
+                    self.assertEqual(actual["schema"],dual.LANE_SCHEMA)
+                    self.assertEqual(actual["swap_witness"]["origin"],ORIGIN)
+                    self.assertEqual(actual["swap_witness"]["last"],ORIGIN+PAGE)
+                    self.assertEqual(actual["swap_witness"]["last_at_end"],frame["observed_at"])
+                    self.assertEqual(actual,dual.read_row(root,current,"dot"))
+                self.assertEqual(dual.read_row(root,current,"dot")["status"],"clean")
+
+    def test_actual_owner_only_updates_witness_and_worker_never_mutates_frozen_row(self):
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            dot=row("dot",operation=dict(id="a"*32,kind="engine",phase="intent",launch=None,generation=None))
+            peer=row("shared");dual.write_row(root,current,dot);dual.write_row(root,current,peer)
+            frame=paging_frame(dot["scope"],2,after=ORIGIN+PAGE)
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",
+                   side_effect=lambda pid:dot["owner"] if pid==dot["owner"][1] else peer["owner"]),
+                  patch.object(dual,"held_descriptor"),patch.object(dual,"capacity") as measure,
+                  self.assertRaisesRegex(ValueError,"actual lane owner")):
+                dual.recheck_capacity(root,current,dot,owner_update=True)
+            measure.assert_not_called()
+            self.assertEqual(dual.read_row(root,current,"dot"),dot)
+            dot["operation"].update(phase="launched",launch=[BOOT,321,"888"])
+            dual.write_row(root,current,dot);raw=dual.row_path(root,"dot").read_bytes();peer_raw=dual.row_path(root,"shared").read_bytes()
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",
+                   side_effect=lambda pid:dot["owner"] if pid==dot["owner"][1] else peer["owner"]),
+                  patch.object(legacy,"ancestor",return_value=True),patch.object(dual,"held_descriptor"),
+                  patch.object(dual,"capacity",return_value=frame) as measure):
+                for false in (None,dict(dot["swap_witness"],last_at=2.0),dict(dot["swap_witness"],origin=ORIGIN-PAGE)):
+                    with self.assertRaises(ValueError):dual.recheck_capacity(root,current,dot,engine_witness=false)
+                measure.assert_not_called()
+                dual.recheck_capacity(root,current,dot,engine_witness=dot["swap_witness"])
+                self.assertEqual(dual.row_path(root,"dot").read_bytes(),raw)
+                self.assertEqual(dual.row_path(root,"shared").read_bytes(),peer_raw)
+
+    def test_retained_paging_receipt_rejects_partial_foreign_clock_budget_and_phase_proofs(self):
+        dot=row();record=engine_record(dot)
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);run,verdict=synthetic_evidence(root,dot,record)
+            evidence=run/"evidence";pre=run/"exact-profile-preflight.json"
+            stage=evidence/"exact-profile-before-databases.json";resources=evidence/"resources.json"
+            admission=run/"exact-profile-admission-points.json";baseline=evidence/"exact-profile-execution-baseline.json"
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",return_value=None),
+                  patch.object(dual,"engine_registry_root",return_value=root),patch.object(local_verification,"retained_unit_blobs")):
+                receipt=local_verification.dual_receipt(record,verdict,dot,run)
+                self.assertEqual(receipt["consumer_swap_witness"],dot["swap_witness"])
+                self.assertEqual(receipt["paging"]["origin_bytes"],ORIGIN)
+                self.assertEqual(receipt["paging"]["preflight_samples"],25)
+                self.assertIn("resources.json",receipt["artifact_sha256"])
+                mutations=[(pre,lambda d:d["samples"].pop()),
+                           (pre,lambda d:d["samples"][3].update(observed_at=11.0)),
+                           (pre,lambda d:d["paging"].update(origin=ORIGIN-PAGE)),
+                           (admission,lambda d:d["points"].pop()),
+                           (admission,lambda d:d["points"][0]["paging_before"].update(origin=ORIGIN-PAGE)),
+                           (admission,lambda d:d["points"][0].update(accepted=False)),
+                           (baseline,lambda d:d.update(accepted=False)),
+                           (baseline,lambda d:d["paging"].update(origin=ORIGIN-PAGE)),
+                           (stage,lambda d:d.update(accepted=False)),
+                           (stage,lambda d:d.update(generation="0"*32)),
+                           (stage,lambda d:d["paging"].update(last=ORIGIN+PAGE)),
+                           (resources,lambda d:d.update(paging_origin_bytes=ORIGIN+PAGE)),
+                           (resources,lambda d:d["samples"][-1].update(swap_out=ORIGIN+64*dual.MIB)),
+                           (resources,lambda d:d["samples"].reverse()),
+                           (resources,lambda d:d["admission_paging"].update(last=ORIGIN+PAGE))]
+                for path,mutate in mutations:
+                    original=dual.read_json(path);bad=deepcopy(original);mutate(bad)
+                    dual.write_json(path,bad)
+                    with self.subTest(file=path.name),self.assertRaises((ValueError,KeyError)):
+                        local_verification.dual_receipt(record,verdict,dot,run)
+                    dual.write_json(path,original)
+                original=dual.read_json(pre);pre.unlink()
+                with self.assertRaises((OSError,ValueError)):local_verification.dual_receipt(record,verdict,dot,run)
+                dual.write_json(pre,original)
+                wrong=deepcopy(dot);wrong["swap_witness"]["origin"]=ORIGIN-PAGE
+                with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,wrong,run)
 
     def test_same_common_inode_shared_but_per_lane_exclusive(self):
         with TemporaryDirectory() as temporary:
@@ -476,14 +730,19 @@ class DualLeaseTests(TestCase):
         with TemporaryDirectory() as temporary:
             root=Path(temporary);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
             current=mode(root);dual.write_json(root/dual.JOURNAL,current)
-            dot=row("dot");peer=row("shared")
+            dot=row("dot",operation=dict(id="a"*32,kind="focused",phase="intent",launch=None,generation=None));peer=row("shared")
             dual.write_row(root,current,dot);dual.write_row(root,current,peer)
-            measure=Mock(return_value={"accepted":True})
+            frame=paging_frame(dot["scope"],2,after=ORIGIN+PAGE)
+            measure=Mock(return_value=frame)
             with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",
-                   side_effect=lambda pid:dot["owner"] if pid==dot["owner"][1] else peer["owner"]),
+                   side_effect=lambda pid:dot["owner"] if pid in (dot["owner"][1],os.getpid()) else peer["owner"]),
                   patch.object(dual,"held_descriptor"),patch.object(dual,"capacity",measure)):
-                self.assertEqual(dual.recheck_capacity(root,current,dot),{"accepted":True})
+                self.assertEqual(dual.recheck_capacity(root,current,dot,owner_update=True),frame)
                 measure.assert_called_once_with(root,dot,[peer])
+                actual=dual.read_row(root,current,"dot")
+                self.assertEqual(actual["swap_witness"]["origin"],dot["swap_witness"]["origin"])
+                self.assertEqual(actual["swap_witness"]["last"],ORIGIN+PAGE)
+                self.assertEqual(dual.read_row(root,current,"shared"),peer)
 
     def test_effective_canonical_adapter_phase_rejects_wrong_worker_ordinal(self):
         dot=row("dot");record=engine_record(dot);record.update(state="running",cleanup="pending")

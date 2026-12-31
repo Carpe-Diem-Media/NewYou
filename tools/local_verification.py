@@ -160,6 +160,154 @@ def retained_unit_blobs(checkout,source,units):
     ci.require(entries==units,"retained dual discovered file blobs differ from actual source")
 
 
+def retained_paging_frame(frame,row,admission=None, *, runtime=False):
+    """Replay the retained raw byte/clock bracket and scope/CPU invariants."""
+    before,after,start,_,_,end,available,_=dual.paging_bracket(frame)
+    scope=frame.get("scope_observation")
+    ci.require(isinstance(scope,dict) and ci.ci_pair.same_json(scope.get("scope"),row["scope"])
+               and all(type(scope.get(k)) is int and scope[k]==0 for k in ("swap","oom","oom_kill"))
+               and type(scope.get("current")) is int and 0<=scope["current"]<=row["scope"]["memory_max"]
+               and type(scope.get("anon")) is int and 0<=scope["anon"]<=row["scope"]["memory_max"]
+               and type(frame.get("disk_free")) is int
+               and frame["disk_free"] >= (5*dual.GIB if runtime else dual.DISK_FLOOR)
+               and available>=dual.HOST_MEMORY and type(frame.get("cpus")) is int and frame["cpus"]>0
+               and isinstance(frame.get("affinity"),list) and frame["affinity"]
+               and isinstance(frame.get("cpu_limits"),list),"retained dual resource scope or hard reserve differs")
+    if admission is not None:
+        ci.require(all(ci.ci_pair.same_json(frame[k],admission[k]) for k in ("cpus","affinity","cpu_limits")),
+                   "retained dual CPU quota or affinity changed")
+    return before,after,start,end
+
+
+def replay_dual_paging(run,evidence,row,record,hashes):
+    """Bind whole-operation origin, complete preflight and actual setup frames.
+
+    Runtime resource frames remain the signed engine's measured evidence;
+    independently verify raw counter/clock/whole hard cap and scope invariants.
+    Do not claim to infer the engine's forced-vs-periodic scheduling from logs.
+    """
+    origin=row["swap_witness"]
+    dual.validate_dual_paging(origin,aligned=True)
+    dual.require_dual_prelaunch_budget(origin)
+    ci.require(dual.same_consumer_witness(origin,record.get("consumer_swap_witness")),
+               "retained dual whole-operation consumer origin differs")
+    preflight,sha=dual.evidence_json(run/"exact-profile-preflight.json")
+    hashes["exact-profile-preflight.json"]=sha
+    ci.require(isinstance(preflight,dict) and set(preflight)=={"profile","requested","samples","paging"}
+               and preflight["profile"]==record["profile"] and type(preflight["requested"]) is int
+               and preflight["requested"]==row["requested"] and isinstance(preflight["samples"],list)
+               and len(preflight["samples"])==25,"retained dual preflight incomplete")
+    samples=preflight["samples"]
+    current=origin
+    for i,frame in enumerate(samples):
+        retained_paging_frame(frame,row,samples[0])
+        if i:
+            ci.require(4.5<=frame["paging_after_at"]-samples[i-1]["observed_at"]
+                       and frame["observed_at"]-samples[i-1]["paging_after_at"]<=6.0,
+                       "retained dual preflight cadence differs")
+        current=dual.dual_paging_step(current,frame,prelaunch=True)
+    ci.require(119.9<=samples[-1]["paging_after_at"]-samples[0]["observed_at"]
+               and samples[-1]["observed_at"]-samples[0]["paging_after_at"]<=125
+               and dual.same_consumer_witness(current,preflight["paging"]),
+               "retained dual preflight witness differs")
+    admission_points,sha=dual.evidence_json(run/"exact-profile-admission-points.json")
+    hashes["exact-profile-admission-points.json"]=sha
+    ci.require(isinstance(admission_points,dict) and set(admission_points)=={"profile","generation","points"}
+               and admission_points["profile"]==record["profile"]
+               and admission_points["generation"]==record["generation"]
+               and isinstance(admission_points["points"],list) and 1<=len(admission_points["points"])<=32,
+               "retained dual atomic admission observations missing or foreign")
+    admitted=None
+    for index,point in enumerate(admission_points["points"]):
+        ci.require(isinstance(point,dict) and set(point)=={"current","paging_before","paging_after","accepted"}
+                   and type(point["accepted"]) is bool
+                   and point["accepted"]==(index==len(admission_points["points"])-1)
+                   and dual.same_consumer_witness(current,point["paging_before"]),
+                   "retained dual atomic admission point changed or reset history")
+        frame=point["current"]
+        _,_,_,end=retained_paging_frame(frame,row,samples[0])
+        ci.require(end-samples[-1]["paging_after_at"]<=5,"retained dual admission window expired")
+        current=dual.dual_paging_step(current,frame,prelaunch=True)
+        ci.require(dual.same_consumer_witness(current,point["paging_after"]),
+                   "retained dual atomic admission point witness differs")
+        if point["accepted"]:admitted=dict(frame,paging=current)
+    ci.require(ci.ci_pair.same_json(admitted,record.get("admission")),
+               "retained dual admitted capacity endpoint differs from actual registry")
+    admitted_paging=current
+    resources,sha=dual.evidence_json(evidence/"resources.json")
+    hashes["resources.json"]=sha
+    ci.require(isinstance(resources,dict) and set(resources)=={"profile","baseline","samples",
+               "prelaunch_paging","admission_paging","paging_origin_bytes"}
+               and resources["profile"]==record["profile"] and type(resources["paging_origin_bytes"]) is int
+               and resources["paging_origin_bytes"]==origin["origin"]
+               and isinstance(resources["samples"],list) and resources["samples"],
+               "retained dual resource origin or evidence missing")
+    baseline=resources["baseline"]
+    point,sha=dual.evidence_json(evidence/"exact-profile-execution-baseline.json")
+    hashes["exact-profile-execution-baseline.json"]=sha
+    ci.require(isinstance(point,dict) and set(point)=={"profile","generation","phase","accepted","current","paging_before","paging"}
+               and point["profile"]==record["profile"] and point["generation"]==record["generation"]
+               and point["phase"]=="execution-baseline" and point["accepted"] is True
+               and ci.ci_pair.same_json(point["current"],baseline)
+               and dual.same_consumer_witness(admitted_paging,point["paging_before"]),
+               "retained dual first execution point differs or is incomplete")
+    retained_paging_frame(baseline,row,admitted)
+    current=dual.dual_paging_step(admitted_paging,baseline,prelaunch=True)
+    ci.require(dual.same_consumer_witness(current,resources["prelaunch_paging"])
+               and dual.same_consumer_witness(current,point["paging"]),
+               "retained dual execution baseline reset the original paging budget")
+    stages=["before-execution","post-describe",
+            *[f"before-focus-{i}" for i in dual.expected_focus_indices(row)],"before-databases"]
+    timeline=[]
+    last_stage=baseline["observed_at"]
+    for name in stages:
+        path=evidence/f"exact-profile-{name}.json"
+        stage,sha=dual.evidence_json(path);hashes[path.name]=sha
+        ci.require(isinstance(stage,dict) and set(stage)=={"profile","generation","phase","accepted","current","paging"}
+                   and stage["profile"]==record["profile"] and stage["generation"]==record["generation"]
+                   and stage["phase"]==name and stage["accepted"] is True,
+                   "retained dual setup capacity stage missing or foreign")
+        frame=stage["current"]
+        _,_,start,end=retained_paging_frame(frame,row,admitted)
+        ci.require(start>=last_stage,"retained dual setup stage order differs")
+        last_stage=end
+        timeline.append((start,frame,stage["paging"],True))
+    phases={"admitted":0,"preparing":1,"running":2,"verifying":3}
+    prior_phase=0
+    last_sample=baseline["observed_at"]
+    seen=set()
+    for frame in resources["samples"]:
+        phase=frame.get("phase") if isinstance(frame,dict) else None
+        ci.require(phase in phases and phases[phase]>=prior_phase,"retained dual runtime phase order differs")
+        prior_phase=phases[phase];seen.add(phase)
+        _,_,start,end=retained_paging_frame(frame,row,admitted,runtime=True)
+        ci.require(start>=last_sample,"retained dual runtime samples reordered")
+        last_sample=end
+        timeline.append((start,frame,None,phase in ("admitted","preparing")))
+    ci.require({"running","verifying"}<=seen,"retained dual canonical runtime evidence incomplete")
+    last_counter=baseline["swap_out"];last_time=baseline["observed_at"]
+    finished_setup=False
+    for _,frame,witness,setup in sorted(timeline,key=lambda item:item[0]):
+        before,after,start,_,_,end,_,_=dual.paging_bracket(frame)
+        ci.require(start>=last_time and before>=last_counter
+                   and 0<=after-origin["origin"]<dual.DUAL_PAGING_HARD_MAX,
+                   "retained dual runtime counter, clock or original hard budget differs")
+        if setup:
+            ci.require(not finished_setup,"retained dual setup after canonical execution")
+            current=dual.dual_paging_step(current,frame,prelaunch=False)
+            if witness is not None:
+                dual.validate_dual_paging(witness,aligned=True)
+                ci.require(ci.ci_pair.same_json(current,witness),"retained dual setup paging witness differs")
+        else:
+            finished_setup=True
+        last_counter,last_time=after,end
+    final_setup=dual.validate_dual_paging(resources["admission_paging"],aligned=True)
+    ci.require(ci.ci_pair.same_json(current,final_setup),"retained dual setup witness was reset or incomplete")
+    return {"origin_bytes":origin["origin"],"last_bytes":last_counter,
+            "cumulative_bytes":last_counter-origin["origin"],"preflight_samples":len(samples),
+            "resource_samples":len(resources["samples"]),"setup_stages":stages}
+
+
 def dual_receipt(record,verdict,row,run):
     """Reconstruct the exact completed receipt from retained private source
     artifacts, not from a mutable positive summary. Hash every consumed file.
@@ -174,6 +322,7 @@ def dual_receipt(record,verdict,row,run):
     source=actual["source"];generation=actual["generation"];seed=row["seed"]
     evidence=dual.directory(run/"evidence")
     hashes={"state.json":state_sha}
+    paging=replay_dual_paging(run,evidence,row,actual,hashes)
     common=common_request(actual,profile,evidence)
     described=phase_artifacts(evidence,"describe",common,hashes)
     ci.require(described.get("focus_indices")==dual.expected_focus_indices(row)
@@ -231,7 +380,8 @@ def dual_receipt(record,verdict,row,run):
                "canonical verdict differs from exact retained identity/coverage replay")
     return dict(generation=generation,workers=profile["workers"],tests=count,seed=seed,deep=row["deep"],
                 devcore_release=actual["engine_pin"]["release"],devcore_sha256=actual["engine_pin"]["sha256"],
-                execution_profile=profile,consumer_mode=actual["consumer_mode"],focused=focused,
+                execution_profile=profile,consumer_mode=actual["consumer_mode"],
+                consumer_swap_witness=actual["consumer_swap_witness"],paging=paging,focused=focused,
                 artifact_sha256=hashes)
 
 
@@ -488,7 +638,8 @@ def adapter(phase, request):
         dual_row,dual_state,profile=dual_binding
         if phase!="verify":
             root=dual.state_root()
-            dual.recheck_capacity(root,dual.mode_record(root),dual_row)
+            dual.recheck_capacity(root,dual.mode_record(root),dual_row,
+                                  engine_witness=dual_state["consumer_swap_witness"])
         result.update(execution_profile=profile,source=source,generation=generation,seed=seed,deep=request["deep"])
     else:
         ci.require(request["source"]==dict(head=ci.git("rev-parse","HEAD"),tree=ci.git("rev-parse","HEAD^{tree}")),
