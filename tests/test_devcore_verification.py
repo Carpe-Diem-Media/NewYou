@@ -508,6 +508,15 @@ class ParallelAdmissionTests(unittest.TestCase):
         for index, level in ((0, 3.0), (7, 5.0), (12, 3.0)):
             exact[index]["pressure"]["io"] = (level, exact[index]["pressure"]["io"][1])
         admission.check_window(exact, coexistence=True)
+        # Counts and total duration alone do not prove a substantial cooling
+        # period when the scheduled sampler catches up after delayed samples.
+        uneven = self.bounded_cooling_trace()
+        for i, row in enumerate(uneven):
+            row["at"] = min(i,12)*7 + max(i-12,0)*3
+        self.assertTrue(admission.complete_observation(uneven, admission.WINDOW_SECONDS))
+        self.assertFalse(admission.bounded_transient_window(uneven))
+        with self.assertRaises(admission.AdmissionError):
+            admission.check_window(uneven, coexistence=True)
         for mutation in (
             lambda r: r[0]["pressure"].update(io=(3.01,r[0]["pressure"]["io"][1])),
             lambda r: r[7]["pressure"].update(io=(5.01,r[7]["pressure"]["io"][1])),

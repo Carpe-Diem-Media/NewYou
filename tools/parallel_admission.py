@@ -221,7 +221,11 @@ def bounded_transient_window(samples):
         return False
     middle = len(samples) // 2
     first, midpoint, last = samples[0], samples[middle], samples[-1]
-    if (not low_pressure(first)
+    # Sample-count midpoint alone is insufficient when a scheduled sampler
+    # catches up after a delay; prove substantial real time in both halves.
+    minimum_half = WINDOW_SECONDS / 2 - SAMPLE_SECONDS
+    if (midpoint["at"] - first["at"] < minimum_half or last["at"] - midpoint["at"] < minimum_half
+            or not low_pressure(first)
             or not all(row["available_bytes"] >= COEXISTENCE_MIN_AVAILABLE
                        and row["pressure"]["memory"][0] <= COEXISTENCE_MEMORY_CAP
                        and row["pressure"]["io"][0] <= COEXISTENCE_EARLY_IO_CAP for row in samples)
