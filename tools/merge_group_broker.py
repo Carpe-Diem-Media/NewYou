@@ -1172,15 +1172,160 @@ def failure_update(api, identity, group, owned_row, clock=now_utc, *, custody):
     return {"status": "non_green", "check_id": after["id"]}
 
 
+FAILURE_DIAGNOSTIC_SCHEMA = "newyou-queue-authority-first-failure/v1"
+DIAGNOSTIC_STAGES = frozenset((
+    "enrollment", "watch_custody", "watch_terminal_readback", "watch_run", "watch_latest",
+    "watch_heartbeat", "watch_finish", "watch_sleep", "watch_timeout",
+    "begin_custody", "begin_event", "begin_membership", "begin_observation",
+    "begin_create", "begin_confirm",
+    "heartbeat_custody", "heartbeat_prior", "heartbeat_event", "heartbeat_observation",
+    "heartbeat_contract", "heartbeat_recheck", "heartbeat_update", "heartbeat_readback",
+    "finish_custody", "finish_terminal_readback", "finish_prior", "finish_foundation",
+    "finish_post_observation", "finish_contract", "finish_final_observation",
+    "finish_green", "finish_readback",
+))
+# Exact literal guards from the reviewed authority/active-job/transport code.
+# A digest is retained only for those fixed source messages, never an unknown
+# exception, provider response, token, or untrusted payload.
+DIAGNOSTIC_GUARDS = {
+    "provider_transport": (
+        "private provider request unavailable", "private provider request failed; reconcile readback",
+        "private Bearer provider request unavailable; reconcile readback",
+        "provider evidence unavailable", "private installation token is expiring",
+        "actual App native membership query unavailable",
+    ),
+    "provider_http_freshness": (
+        "fresh provider response missing or oversized", "fresh provider response missing HTTP metadata",
+        "fresh provider response is not HTTP 200", "provider response not positively private/fresh",
+        "provider response has cached age", "provider response missing Date",
+        "provider response Date stale or clock differs", "malformed fresh provider header",
+        "duplicate fresh provider response field", "ambiguous fresh provider headers",
+        "nonfinite fresh provider value",
+    ),
+    "run_identity": (
+        "invalid actual native run selectors", "not an actual exact merge_group workflow",
+        "actual native workflow is not at the requested authority phase", "native generated group ref moved or differs",
+        "current actual native group run/attempt differs", "native group run is superseded or latest-run evidence incomplete",
+        "native run immutable identity changed", "actual native run/attempt superseded",
+        "actual native run is no longer eligible", "selected group run or attempt is superseded or unavailable",
+        "incomplete or mixed latest exact group run inventory", "native attempt changed",
+        "actual latest native group changed during authority read",
+    ),
+    "active_job": (
+        "actual native run is not in an eligible active phase",
+        "active native run requires an authenticated assigned job",
+        "native active job or authentic Actions check differs from exact run/attempt",
+        "native exact attempt job inventory is incomplete or mixed",
+        "native aggregate active status lacks the required assigned job",
+    ),
+    "event_artifact": (
+        "incomplete genuine group job cohort", "actual queue event upload has wrong route job/runner/attempt",
+        "event route does not belong to actual GitHub Actions producer",
+        "genuine event identity upload step has not succeeded", "incomplete actual event artifact inventory",
+        "event artifact origin/digest differs", "event artifact outside genuine route producer window",
+        "genuine event artifact bytes differ", "real event/checkout artifact differs from actual provider run/ref/parents",
+        "unexpected or unbounded genuine event archive", "genuine route event differs from actual native run",
+        "genuine route event differs from actual native commit", "actual event changed while refreshing authority",
+    ),
+    "native_membership": (
+        "actual queue lacks the ordered native group", "current pilot target outside exact bound proper prefix",
+        "actual native queue changed", "active native queue member removed", "queue changed during live authority read",
+        "active native member disappeared", "native target/group ref moved during authority read",
+        "actual live active entries differ from immutable ordered membership", "actual landed prefix commit changed",
+        "live authority member order or scope changed", "live native member identity/review differs",
+        "actual final queue identity/order differs", "native target/membership changed after final authority observation",
+    ),
+    "scope_review_policy": (
+        "mixed actual broker policy scope", "late actual pilot PR identity or state changed",
+        "late actual review, hold or scope changed", "late actual PR repository changed",
+        "pilot scope must be the independent authenticated founder administrator", "pilot scope review absent",
+        "pilot scope review must precede the current exact counterpart approval", "scope review and approval must precede the actual group run",
+        "newer scope or hold supersedes member", "missing owner-authorized pilot Plane decision",
+        "admin scope predates the current provider policy revision", "pilot eligibility scope is not exact or asks to waive another gate",
+        "live pilot PR identity/head/target differs", "isolated pilot source must be independently founder-reviewed JC-Agents",
+        "source head is not signed by the authenticated PR author", "pilot PR source references moved",
+        "fork or wrong PR repository", "broker admin full native configuration scope is stale or public/effective protection differs",
+    ),
+    "observation_freshness": (
+        "whole native authority collection exceeded freshness budget",
+        "broker observation stale, future or predates actual run",
+        "authority observation sequence or landed prefix regressed", "same observation sequence was edited",
+        "new observation lacks a newer actual time", "immutable broker admission changed",
+        "broker observation timestamps not canonical", "broker observation identity or digest differs",
+        "broker observed membership or ordered landed prefix differs",
+    ),
+    "owned_check": (
+        "authority appeared before create", "authority appeared after durable creation intent",
+        "actual pending App response differs from immutable admission", "actual owned check changed before custody confirmation",
+        "existing check is terminal or prior admission requires explicit saved custody",
+        "authority check changed", "authority not in progress", "authority observation changed before refresh",
+        "authority witness has wrong schema or App identity", "immutable broker admission digest differs",
+        "authority check is not the exact in-progress provider App check",
+        "authority check lacks bounded machine-readable witness", "authority check external identity differs",
+        "authority check start time differs", "missing, mixed or ambiguous exact authority check",
+        "durable check changed before refresh", "actual refreshed App response differs",
+        "terminal authority cannot be replayed as a new success", "pending App check changed before final success",
+        "exact authority check changed at final green write", "durable exact authority observation changed before green write",
+        "final App authority update not verified by actual provider", "authority check changed before revocation",
+        "authority failure/revocation not confirmed by provider",
+    ),
+    "foundation_completion": (
+        "actual Foundation did not succeed", "Foundation superseded after fresh post-completion observation",
+        "actual Foundation check changed before authority completion", "actual Foundation result drifted at final authority write",
+        "missing exact Foundation final broker receipt", "Foundation final observed prefix differs",
+        "exact Foundation group run has not completed green", "actual exact Foundation producer check is not green",
+        "Foundation final authority observation predates its actual completion",
+        "broker success requires a new fresh post-Foundation observation",
+        "actual complete authenticated Foundation coverage is missing",
+    ),
+    "operator_timeout": ("authority operator time limit reached; group remains non-green",),
+}
+
+
+def diagnostic_category(error):
+    """Closed category and optional digest of a KNOWN literal guard only."""
+    if isinstance(error, (ValueError,)) and len(error.args) == 1 and type(error.args[0]) is str:
+        for category, guards in DIAGNOSTIC_GUARDS.items():
+            if error.args[0] in guards:
+                return category, hashlib.sha256(error.args[0].encode()).hexdigest()
+    if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+        return "transport_timeout", None
+    if isinstance(error, (OSError, subprocess.SubprocessError)):
+        return "transport_or_io", None
+    if isinstance(error, json.JSONDecodeError):
+        return "unexpected_json_shape", None
+    if isinstance(error, (KeyError, TypeError, AttributeError, IndexError)):
+        return "unexpected_shape", None
+    if isinstance(error, ValueError):
+        return "unclassified_value", None
+    return "unclassified_exception", None
+
+
+def note_failure(custody, stage, error, run, *, event=None, proof=None, clock=now_utc):
+    """Best effort local diagnostic; NEVER prevent the existing fail-closed path."""
+    try:
+        custody.record_failure(stage, error, run, event=event, proof=proof, clock=clock)
+    except Exception:
+        # Fixed message only; no raw exception, path, token, or payload.
+        print("WELL-571 private first-failure diagnostic unavailable; fail closed.", file=sys.stderr)
+
+
 def begin(api, identity, run, group, clock=now_utc, *, custody):
     """Only actual event and fresh full native membership may create pending authority."""
-    validate_app(identity)
-    existing = sole_check(api, identity, group, optional=True)
-    custody.existing(existing, run)
+    stage, event, prior = "begin_custody", None, None
     try:
+        validate_app(identity)
+        existing = sole_check(api, identity, group, optional=True)
+        custody.existing(existing, run)
+    except Exception as error:
+        note_failure(custody, stage, error, run, clock=clock)
+        raise
+    try:
+        stage = "begin_event"
         record, event, _ = witnessed_event(api, run, group, False, clock)
         if existing is not None:
             proof, _ = owned_authority(existing, identity, group)
+            prior = proof
             contract.match_event(proof["authority"]["binding"], event, identity)
             require(existing["status"] == "in_progress"
                     and proof["authority"]["observation"]["sequence"] == 1,
@@ -1188,14 +1333,17 @@ def begin(api, identity, run, group, clock=now_utc, *, custody):
             # Safe reconciliation of a lost create response; no duplicate POST.
             heartbeat(api, identity, event, proof, clock=clock, custody=custody)
             return proof, event
+        stage = "begin_membership"
         binding = collect_begin(api, event, identity)
         contract.match_event(binding, event, identity)
+        stage = "begin_observation"
         receipt, stamp = live_observation(api, binding, identity, False, clock)
         authority = contract.make_authority(identity, binding, receipt, 1, stamp, stamp)
         contract.validate_authority(authority, identity, event, clock())
         require(sole_check(api, identity, group, optional=True) is None,
                 "authority appeared before create")
         payload = {**check_payload(authority, event), "head_sha": group, "started_at": iso(clock())}
+        stage = "begin_create"
         intent = custody.intent(authority)
         require(sole_check(api, identity, group, optional=True) is None,
                 "authority appeared after durable creation intent")
@@ -1207,6 +1355,7 @@ def begin(api, identity, run, group, clock=now_utc, *, custody):
             # Mutation result may be ambiguous. Read actual provider once;
             # never issue another create for the same invocation.
             result = sole_check(api, identity, group)
+        stage = "begin_confirm"
         exact_check_owner(result, identity, group)
         actual = verify_actual_pending(api, identity, event, clock)
         require(actual["check_id"] == result["id"] and same(actual["authority"], authority),
@@ -1215,7 +1364,8 @@ def begin(api, identity, run, group, clock=now_utc, *, custody):
         require(confirmed["id"] == actual["check_id"], "actual owned check changed before custody confirmation")
         custody.confirmed(confirmed, intent)
         return actual, event
-    except Exception:
+    except Exception as error:
+        note_failure(custody, stage, error, run, event=event, proof=prior, clock=clock)
         # Only revoke previously authenticated exact owned provider state.
         if existing is not None:
             failure_update(api, identity, group, existing, clock, custody=custody)
@@ -1225,18 +1375,27 @@ def begin(api, identity, run, group, clock=now_utc, *, custody):
 def heartbeat(api, identity, event, pinned, *, custody, completed=False, clock=now_utc):
     """Refresh the SAME owned pending check after actual new membership/reviews."""
     group = event["sha"]
-    row = sole_check(api, identity, group)
-    custody.known(row)
+    stage, last = "heartbeat_custody", None
     try:
+        row = sole_check(api, identity, group)
+        last = custody.known(row)
+    except Exception as error:
+        note_failure(custody, stage, error, event["run"], event=event, clock=clock)
+        raise
+    try:
+        stage = "heartbeat_prior"
         old, _ = owned_authority(row, identity, group)
         require(row["status"] == "in_progress", "authority not in progress")
         contract.match_event(old["authority"]["binding"], event, identity)
         contract.recheck_pending(pinned, old)
+        stage = "heartbeat_event"
         record, current_event, _ = witnessed_event(api, event["run"], group, completed, clock)
         require(same(event, current_event) and record["run_attempt"] == event["attempt"],
                 "actual event changed while refreshing authority")
         binding = old["authority"]["binding"]
+        stage = "heartbeat_observation"
         receipt, stamp = live_observation(api, binding, identity, completed, clock)
+        stage = "heartbeat_contract"
         authority = contract.make_authority(identity, binding, receipt,
                                              old["authority"]["observation"]["sequence"] + 1,
                                              old["authority"]["admitted_at"], stamp)
@@ -1245,20 +1404,24 @@ def heartbeat(api, identity, event, pinned, *, custody, completed=False, clock=n
         contract.recheck_pending(old, expected)
         # Compare actual previous check again. A second operator must not
         # overwrite the same observation sequence or a different admission.
+        stage = "heartbeat_recheck"
         again = sole_check(api, identity, group)
         got, _ = owned_authority(again, identity, group)
         require(same(old, got) and again["status"] == "in_progress",
                 "authority observation changed before refresh")
         require(same(custody.known(again), old), "durable check changed before refresh")
         contract.validate_authority(authority, identity, event, clock())
+        stage = "heartbeat_update"
         try:
             api.update_check(row["id"], check_payload(authority, event))
         except (OSError, ValueError):
             pass  # read actual state once; no duplicate observation write
+        stage = "heartbeat_readback"
         actual = verify_actual_pending(api, identity, event, clock)
         require(same(actual, expected), "actual refreshed App response differs")
         return actual
-    except Exception:
+    except Exception as error:
+        note_failure(custody, stage, error, event["run"], event=event, proof=last, clock=clock)
         failure_update(api, identity, group, row, clock, custody=custody)
         raise
 
@@ -1266,27 +1429,38 @@ def heartbeat(api, identity, event, pinned, *, custody, completed=False, clock=n
 def finish(api, identity, event, pinned, clock=now_utc, *, custody):
     """No successful update until actual latest Foundation AND fresh native authority."""
     group = event["sha"]
-    row = sole_check(api, identity, group)
-    custody.known(row)
+    stage, last = "finish_custody", None
+    try:
+        row = sole_check(api, identity, group)
+        last = custody.known(row)
+    except Exception as error:
+        note_failure(custody, stage, error, event["run"], event=event, clock=clock)
+        raise
     if row.get("status") == "completed":
         if row.get("conclusion") == "success":
             try:
                 return terminal_readback(api, identity, event["run"], group, row, clock)
-            except Exception:
+            except Exception as error:
+                note_failure(custody, "finish_terminal_readback", error, event["run"], event=event, proof=last, clock=clock)
                 failure_update(api, identity, group, row, clock, custody=custody)
                 raise
         raise ValueError("prior authority is terminal non-green; no automatic retry")
     try:
+        stage = "finish_prior"
         old, previous_doc = owned_authority(row, identity, group)
         contract.match_event(old["authority"]["binding"], event, identity)
         contract.recheck_pending(pinned, old)
         require(row["status"] == "in_progress", "terminal authority cannot be replayed as a new success")
         binding = old["authority"]["binding"]
+        stage = "finish_foundation"
         latest, foundation, final_receipt, coverage, artifacts = authenticate_foundation(api, binding, event, clock)
         # This live post-completion observation is STRICTLY newer than the
         # Foundation final receipt. It is a provider read under App token;
         # no replay of the worker's earlier observation.
+        stage = "finish_post_observation"
         current = heartbeat(api, identity, event, pinned, completed=True, clock=clock, custody=custody)
+        last = current
+        stage = "finish_contract"
         actual_latest = run_record(api, event["run"], group, True)
         require(same(latest, actual_latest), "Foundation superseded after fresh post-completion observation")
         fresh_check = api.get(f"check-runs/{foundation['id']}")
@@ -1296,6 +1470,7 @@ def finish(api, identity, event, pinned, clock=now_utc, *, custody):
         actual = verify_actual_pending(api, identity, event, clock)
         require(same(current, actual), "pending App check changed before final success")
         # Final tight provider check before the one permitted green write.
+        stage = "finish_final_observation"
         final_live, _ = live_observation(api, binding, identity, True, clock)
         final_observation = current["authority"]["observation"]
         require(final_live["current_base"] == final_observation["current_base"]
@@ -1320,10 +1495,12 @@ def finish(api, identity, event, pinned, clock=now_utc, *, custody):
         payload = {"name": AUTHORITY, "status": "completed", "conclusion": "success",
                    "external_id": current["external_id"], "completed_at": stamp,
                    "output": output_for(document)}
+        stage = "finish_green"
         try:
             api.update_check(current["check_id"], payload)
         except (OSError, ValueError):
             pass  # reconcile exact final provider state; never repeat success
+        stage = "finish_readback"
         after = sole_check(api, identity, group)
         proof, emitted = owned_authority(after, identity, group)
         require(after["status"] == "completed" and after["conclusion"] == "success"
@@ -1332,7 +1509,8 @@ def finish(api, identity, event, pinned, clock=now_utc, *, custody):
         return {"status": "actual_authority_completed", "check_id": after["id"],
                 "group": group, "foundation_check_id": foundation["id"],
                 "binding_sha256": policy.digest(binding)}
-    except Exception:
+    except Exception as error:
+        note_failure(custody, stage, error, event["run"], event=event, proof=last, clock=clock)
         failure_update(api, identity, group, row, clock, custody=custody)
         raise
 
@@ -1412,6 +1590,78 @@ class Custody:
                 os.replace(temp, self.name, src_dir_fd=self.directory, dst_dir_fd=self.directory)
             os.fsync(self.directory)
             require(same(self.read(), value), "durable creation journal readback differs")
+        finally:
+            try:
+                os.unlink(temp, dir_fd=self.directory)
+            except FileNotFoundError:
+                pass
+
+    def record_failure(self, stage, error, run, *, event=None, proof=None, clock=now_utc):
+        self.validate()
+        require(stage in DIAGNOSTIC_STAGES and bounded_id(run), "invalid diagnostic selector")
+        known = self.read()
+        attempt = known["attempt"] if known is not None else None
+        check_id = known["check_id"] if known is not None and known["state"] == "known" else None
+        binding_sha = known["binding_sha256"] if known is not None else None
+        if known is not None:
+            require(known["run"] == run, "diagnostic run differs from custody")
+        elif event is not None:
+            contract.validate_event(event)
+            require(event["sha"] == self.group and event["run"] == run, "diagnostic event differs")
+            attempt = event["attempt"]
+        sequence, observed = None, None
+        if proof is not None and known is not None and known["state"] == "known":
+            # An invalid optional snapshot must not erase the first-failure
+            # category or be reported as a verified observation.
+            try:
+                contract.proof_shape(proof)
+                authority = proof["authority"]
+                binding = authority["binding"]
+                require(same(authority["app"], self.identity)
+                        and binding["sha"] == self.group and binding["run"] == run
+                        and binding["attempt"] == attempt and proof["check_id"] == check_id
+                        and policy.digest(binding) == binding_sha
+                        and authority["admitted_at"] == known["admitted_at"],
+                        "diagnostic last observation differs from known custody")
+                sequence = authority["observation"]["sequence"]
+                observed = authority["observation"]["observed_at"]
+            except (ValueError, KeyError, TypeError, AttributeError):
+                sequence, observed = None, None
+        category, guard = diagnostic_category(error)
+        record = {"schema": FAILURE_DIAGNOSTIC_SCHEMA, "app_id": self.identity["id"],
+                  "group": self.group, "run": run, "attempt": attempt, "check_id": check_id,
+                  "binding_sha256": binding_sha, "last_verified_sequence": sequence, "last_verified_observed_at": observed,
+                  "stage": stage, "category": category, "known_guard_sha256": guard,
+                  "recorded_at": iso(clock())}
+        name = self.name + ".first-failure.json"
+        # Exclusive atomic first publication under the existing held lock.
+        # A prior record (including crash/restart) is never replaced.
+        temp = "." + name + "." + secrets.token_hex(16)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600, dir_fd=self.directory)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(compact(record).encode())
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.validate()
+            try:
+                os.link(temp, name, src_dir_fd=self.directory, dst_dir_fd=self.directory,
+                        follow_symlinks=False)
+            except FileExistsError:
+                return False
+            os.unlink(temp, dir_fd=self.directory)
+            os.fsync(self.directory)
+            self.validate()
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=self.directory)
+            with os.fdopen(fd, "rb") as stream:
+                meta = os.fstat(stream.fileno())
+                expected = compact(record).encode()
+                require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                        and not meta.st_mode & 0o077 and meta.st_nlink == 1
+                        and meta.st_size == len(expected) and stream.read(len(expected)+1) == expected,
+                        "private first-failure diagnostic readback differs")
+            return True
         finally:
             try:
                 os.unlink(temp, dir_fd=self.directory)
@@ -1558,41 +1808,57 @@ def terminal_readback(api, identity, run, group, row, clock=now_utc):
 def watch(api, identity, run, group, clock=now_utc, sleep=time.sleep, monotonic=time.monotonic, *, custody):
     """Explicit bounded one-group operator; never automatically enqueue/retry."""
     started = monotonic()
-    existing = sole_check(api, identity, group, optional=True)
-    custody.existing(existing, run)
+    try:
+        existing = sole_check(api, identity, group, optional=True)
+        custody.existing(existing, run)
+    except Exception as error:
+        note_failure(custody, "watch_custody", error, run, clock=clock)
+        raise
     if existing is not None and existing.get("status") == "completed":
         if existing.get("conclusion") == "success":
             try:
                 return terminal_readback(api, identity, run, group, existing, clock)
-            except Exception:
+            except Exception as error:
+                note_failure(custody, "watch_terminal_readback", error, run, clock=clock)
                 failure_update(api, identity, group, existing, clock, custody=custody)
                 raise
         raise ValueError("prior exact authority is terminal non-green; no automatic retry")
     pinned, event = begin(api, identity, run, group, clock, custody=custody)
+    last = pinned
     while monotonic() - started < MAX_WAIT_SECONDS:
         try:
+            stage = "watch_run"
             record = api.run(run)
             require(q.exact_group_run(record, group) and record["run_attempt"] == event["attempt"],
                     "actual native run/attempt superseded")
             if record["status"] == "completed":
+                stage = "watch_latest"
                 external.latest_group_run(api, record)
                 require(record["conclusion"] == "success", "actual Foundation did not succeed")
+                stage = "watch_finish"
                 return finish(api, identity, event, pinned, clock, custody=custody)
             require(record["status"] in q.ACTIVE_RUN_STATES and record["conclusion"] is None,
                     "actual native run is no longer eligible")
+            stage = "watch_latest"
             external.latest_group_run(api, record, active=True)
+            stage = "watch_heartbeat"
             refreshed = heartbeat(api, identity, event, pinned, clock=clock, custody=custody)
+            last = refreshed
             observed = when(refreshed["authority"]["observation"]["observed_at"])
             # Avoid sleeping beyond the bounded heartbeat window after long
             # provider reads; the hosted verifier independently rejects stale.
+            stage = "watch_sleep"
             sleep(max(0, HEARTBEAT_SECONDS - (clock() - observed).total_seconds()))
-        except Exception:
+        except Exception as error:
+            note_failure(custody, stage, error, run, event=event, proof=last, clock=clock)
             row = sole_check(api, identity, group)
             failure_update(api, identity, group, row, clock, custody=custody)
             raise
+    error = ValueError("authority operator time limit reached; group remains non-green")
+    note_failure(custody, "watch_timeout", error, run, event=event, proof=last, clock=clock)
     row = sole_check(api, identity, group)
     failure_update(api, identity, group, row, clock, custody=custody)
-    raise ValueError("authority operator time limit reached; group remains non-green")
+    raise error
 
 
 def main(argv=None, provider=None):
@@ -1614,8 +1880,12 @@ def main(argv=None, provider=None):
         require(not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("RUNNER_ENVIRONMENT"),
                 "private broker is never a hosted workflow credential transport")
         with single_writer(args.private_state, identity, args.group) as custody:
-            api = provider or enroll(identity, args.key_file, selection=read_private_selection(args.installation_selection_proof))
-            require(same(api.identity, identity), "actual provider owned App identity differs")
+            try:
+                api = provider or enroll(identity, args.key_file, selection=read_private_selection(args.installation_selection_proof))
+                require(same(api.identity, identity), "actual provider owned App identity differs")
+            except Exception as error:
+                note_failure(custody, "enrollment", error, args.run)
+                raise
             result = watch(api, identity, args.run, args.group, custody=custody)
         print(compact(result))
         return 0

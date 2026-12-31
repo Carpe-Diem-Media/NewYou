@@ -279,6 +279,93 @@ class BrokerTest(unittest.TestCase):
         api.finalize_foundation(final)
         return final
 
+    def first_failure_file(self, api):
+        return api.state_root / f"authority-{APP['id']}-{G2}.json.first-failure.json"
+
+    def test_first_failure_exact_guard_and_last_verified_proof_preserved(self):
+        api, pinned, event = self.start()
+        api.clock.advance(2)
+        last = b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        api.clock.advance(2)
+        message = "whole native authority collection exceeded freshness budget"
+        with patch.object(b, "live_observation", side_effect=ValueError(message)):
+            with self.assertRaisesRegex(ValueError, "freshness budget"):
+                b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        file = self.first_failure_file(api)
+        raw = file.read_bytes(); record = json.loads(raw)
+        self.assertEqual(record["schema"], b.FAILURE_DIAGNOSTIC_SCHEMA)
+        self.assertEqual(record["stage"], "heartbeat_observation")
+        self.assertEqual(record["category"], "observation_freshness")
+        self.assertEqual(record["known_guard_sha256"], hashlib.sha256(message.encode()).hexdigest())
+        self.assertEqual((record["group"], record["run"], record["attempt"], record["check_id"]), (G2, 99, 1, last["check_id"]))
+        self.assertEqual(record["last_verified_sequence"], last["authority"]["observation"]["sequence"])
+        self.assertEqual(record["last_verified_observed_at"], last["authority"]["observation"]["observed_at"])
+        self.assertNotIn(message.encode(), raw)
+        self.assertEqual(api.check_rows[0]["conclusion"], "failure")
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        # Nested catch, restart/late diagnosis cannot replace first witness.
+        b.note_failure(api.custody, "watch_heartbeat", ValueError("private unrelated text"), 99, event=event, proof=last, clock=api.clock)
+        self.assertEqual(file.read_bytes(), raw)
+        with self.assertRaises(ValueError):
+            b.watch(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        self.assertEqual(file.read_bytes(), raw)
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+
+    def test_first_failure_unknown_untrusted_message_not_persisted(self):
+        api, pinned, event = self.start()
+        marker = "synthetic-sensitive-provider-payload-not-a-known-guard"
+        with patch.object(b, "witnessed_event", side_effect=ValueError(marker)):
+            with self.assertRaises(ValueError):
+                b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        raw = self.first_failure_file(api).read_bytes(); record = json.loads(raw)
+        self.assertEqual(record["stage"], "heartbeat_event")
+        self.assertEqual(record["category"], "unclassified_value")
+        self.assertIsNone(record["known_guard_sha256"])
+        self.assertNotIn(marker.encode(), raw)
+        self.assertNotIn(hashlib.sha256(marker.encode()).hexdigest().encode(), raw)
+        self.assertEqual(api.check_rows[0]["conclusion"], "failure")
+
+    def test_diagnostic_disk_error_does_not_suppress_exact_revocation(self):
+        api, pinned, event = self.start()
+        import contextlib, io
+        marker = "synthetic private disk error"
+        err = io.StringIO()
+        with patch.object(api.custody, "record_failure", side_effect=OSError(marker)), \
+                patch.object(b, "live_observation", side_effect=ValueError("actual native queue changed")), \
+                contextlib.redirect_stderr(err):
+            with self.assertRaisesRegex(ValueError, "actual native queue changed"):
+                b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        self.assertNotIn(marker, err.getvalue())
+        self.assertIn("diagnostic unavailable", err.getvalue())
+        self.assertFalse(self.first_failure_file(api).exists())
+        self.assertEqual(api.check_rows[0]["conclusion"], "failure")
+
+    def test_first_failure_before_creation_no_invented_check_or_sequence(self):
+        api = self.open_custody(Fake())
+        with patch.object(b, "witnessed_event", side_effect=ValueError("genuine event artifact bytes differ")):
+            with self.assertRaises(ValueError):
+                b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        record = json.loads(self.first_failure_file(api).read_bytes())
+        self.assertEqual(record["stage"], "begin_event")
+        self.assertEqual(record["category"], "event_artifact")
+        self.assertEqual(record["group"], G2)
+        self.assertEqual(record["run"], 99)
+        self.assertIsNone(record["attempt"])
+        self.assertIsNone(record["check_id"])
+        self.assertIsNone(record["last_verified_sequence"])
+        self.assertEqual(api.writes, [])
+
+    def test_first_failure_invalid_optional_proof_does_not_invent_observation(self):
+        api, pinned, event = self.start()
+        invalid = deepcopy(pinned); invalid["check_id"] = 999
+        b.note_failure(api.custody, "heartbeat_event", ValueError("actual event changed while refreshing authority"),
+                       99, event=event, proof=invalid, clock=api.clock)
+        record = json.loads(self.first_failure_file(api).read_bytes())
+        self.assertEqual(record["check_id"], pinned["check_id"])
+        self.assertIsNone(record["last_verified_sequence"])
+        self.assertIsNone(record["last_verified_observed_at"])
+        self.assertEqual(record["category"], "event_artifact")
+
     def test_broker_queued_aggregate_with_actual_assigned_route_and_missing_job_hold(self):
         api = Fake()
         api.core.run_record["status"] = "queued"
