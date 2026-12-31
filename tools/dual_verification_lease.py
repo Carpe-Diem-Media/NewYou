@@ -1278,9 +1278,11 @@ def prove_focused_release_absent(row):
         require(isinstance(state,dict) and state.get("generation")==run.name.removeprefix("run-")
                 and legacy.valid_identity(state.get("owner")),"unknown focused release engine custody")
         profile,other,lease=(state.get(k) for k in ("profile","lane","lane_lease"))
-        require(profile is None or isinstance(profile,str),"unknown focused release engine profile")
-        if lease is not None or other is not None or (profile or "").startswith("dual-four-"):
-            require(other in LANES and profile=="dual-four-"+other and legacy.identifier(lease),
+        if profile is None:
+            require(other is None and lease is None,"unknown focused release stock custody")
+        else:
+            require(isinstance(profile,str) and isinstance(other,str) and other in LANES
+                    and profile=="dual-four-"+other and legacy.identifier(lease),
                     "unknown focused release lane custody")
         require(state["owner"]!=op["launch"] and lease!=row["lease"],
                 "focused operation has an exact canonical engine record")

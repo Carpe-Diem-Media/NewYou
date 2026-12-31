@@ -1132,6 +1132,10 @@ class DualLeaseTests(TestCase):
             "focused-lease-record":("unverified",True,False),
             "focused-unknown-registry":("unverified",True,False),
             "focused-malformed-registry":("unverified",True,False),
+            "focused-unknown-profile":("unverified",True,False),
+            "focused-empty-profile":("unverified",True,False),
+            "focused-stock-with-lane":("unverified",True,False),
+            "focused-dual-wrong-lane":("unverified",True,False),
             "focused-occupied-port":("unverified",True,False),
             "already-clean":("no-release-needed",False,True),
             "no-row":("no-current-owned-reservation",False,False),
@@ -1197,6 +1201,18 @@ class DualLeaseTests(TestCase):
                         elif case=="focused-malformed-registry":
                             run=registry/("run-"+"7"*32);run.mkdir(mode=0o700)
                             dual.write_json(run/"state.json",dict(record,lane_lease=None))
+                        elif case in ("focused-unknown-profile","focused-empty-profile","focused-stock-with-lane",
+                                      "focused-dual-wrong-lane"):
+                            # Distinct launch/lease: only the closed profile
+                            # discriminator, not an owned match, denies this.
+                            foreign=dict(record,owner=[BOOT,876,"44"],lane_lease=None,lane=None,
+                                         profile="unrecognized" if case=="focused-unknown-profile" else "")
+                            if case=="focused-stock-with-lane":
+                                foreign.update(profile=None,lane="shared",lane_lease="2"*32)
+                            elif case=="focused-dual-wrong-lane":
+                                foreign.update(profile="dual-four-dot",lane="shared",lane_lease="2"*32)
+                            run=registry/("run-"+foreign["generation"]);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",foreign)
                         elif case=="focused":
                             # A genuine other-lane live row has a different
                             # lease and launch; never touch its resources.
@@ -1205,6 +1221,15 @@ class DualLeaseTests(TestCase):
                             run=registry/("run-"+peer_record["generation"]);run.mkdir(mode=0o700)
                             dual.write_json(run/"state.json",peer_record)
                             observed["record"]=(run/"state.json",dual.read_bytes(run/"state.json"))
+                            # Genuine historical stock records have no lane,
+                            # lease or non-null profile; they may coexist.
+                            for generation,explicit_profile in (("b"*32,False),("c"*32,True)):
+                                stock=dict(generation=generation,owner=[BOOT,777,"5"],
+                                           checkout="/synthetic/stock",source=record["source"],
+                                           state="failed",cleanup="clean",allocations=[])
+                                if explicit_profile:stock["profile"]=None
+                                run=registry/("run-"+generation);run.mkdir(mode=0o700)
+                                dual.write_json(run/"state.json",stock)
                             # Canonical state is published before allocations;
                             # an empty private planned directory is not a row.
                             (registry/("run-"+"a"*32)).mkdir(mode=0o700)
