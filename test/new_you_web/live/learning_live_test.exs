@@ -625,17 +625,16 @@ defmodule NewYouWeb.LearningLiveTest do
     refute has_element?(view, "main main")
   end
 
+  defp editor_error_fields(:title), do: {["title"], ["title"]}
+  defp editor_error_fields(:day), do: {["day"], ["day"]}
+  defp editor_error_fields(:content), do: {["body"], ["body"]}
+  defp editor_error_fields(:course), do: {~w(duration cover), []}
+  defp editor_error_fields(:form), do: {~w(body options), []}
+  defp editor_error_fields(:quiz), do: {~w(body options answer feedback), []}
+  defp editor_error_fields(:media), do: {~w(body url), []}
+
   defp assert_editor_links(view, reason) do
-    {fields, invalid} =
-      case reason do
-        :title -> {["title"], ["title"]}
-        :day -> {["day"], ["day"]}
-        :content -> {["body"], ["body"]}
-        :course -> {~w(duration cover), []}
-        :form -> {~w(body options), []}
-        :quiz -> {~w(body options answer feedback), []}
-        :media -> {~w(body url), []}
-      end
+    {fields, invalid} = editor_error_fields(reason)
 
     assert has_element?(view, "#learning-error[role=alert]")
 
