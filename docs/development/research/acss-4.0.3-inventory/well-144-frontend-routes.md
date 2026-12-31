@@ -1,6 +1,6 @@
 # WELL-144: native form rollout inventory
 
-Scope checkpoint: protected main `747afa3a6badb3362870a7e47a7ab13f820d8cb4`
+Scope checkpoint: protected main `6092e97bf548bfe5d3a238416feda15701b29738`
 plus the registration-only source in this branch. The actual
 [`Endpoint`](../../../../lib/new_you_web/endpoint.ex) and
 [`RegistrationBoundary`](../../../../lib/new_you_web/registration_boundary.ex)

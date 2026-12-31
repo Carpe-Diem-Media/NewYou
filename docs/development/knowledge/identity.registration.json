@@ -770,7 +770,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": ":establish_registration_obligation",
-      "sha256": "398fb7606b9194506718a2ef0e7acb77882a02321aa723b5c794f68605b399b0"
+      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
     },
     {
       "id": "expiry",
@@ -992,7 +992,7 @@
       "id": "registration_route_inventory",
       "path": "docs/development/research/acss-4.0.3-inventory/well-144-frontend-routes.md",
       "symbol": "# WELL-144: native form rollout inventory",
-      "sha256": "f88718c2d2b475b4fbc2ee1c9409e4cbebc4c8a25ee1ce0262895d2fc54c5741"
+      "sha256": "df6c516611e67ebcd09eab1d1149917d73b3fd3266bf98cf1e0ba4d8c13382db"
     }
   ]
 }
