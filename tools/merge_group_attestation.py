@@ -322,7 +322,9 @@ def rule_snapshot(api, ruleset_id, pr, app=None):
     if app is None:
         witness = policy.capture(*args, admin=True, actor=actor)
     else:
-        witness = policy.capture_broker(*args, authority_app_id=app["id"], admin=True, actor=actor)
+        witness = policy.capture_broker(*args, authority_app_id=app["id"], admin=True, actor=actor,
+                                       native_configuration={"queue_id":q["pilotQueue"]["id"],
+                                                             "configuration":q["pilotQueue"]["configuration"]})
         require(same(configured, actual_app_config(api, app)),
                 "actual repository App configuration drifted during policy collection")
     return q, witness

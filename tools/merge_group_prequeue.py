@@ -248,15 +248,13 @@ def custody(app, head, root=None):
 
 def prior_queue(api, app, target_pr, base, observed, start, queue):
     """At most one exact already queued, independently scoped pilot member."""
-    require(isinstance(queue,dict) and q.text(queue.get("id"))
-            and same(queue.get("configuration"),q.CONFIG),"ordinary current pilot queue configuration differs")
-    c=queue["entries"]
-    require(isinstance(c["nodes"],list) and type(c["totalCount"]) is int
-            and c["totalCount"] == len(c["nodes"]) <= ALLOWED_PRIOR
-            and c["pageInfo"]["hasNextPage"] is False,"ordinary prequeue queue admission is not empty or allowed singleton")
-    if not c["nodes"]:
+    ordered=q.membership_entries(queue,allow_empty=True)
+    policy.check_top(observed,False,app["id"])
+    require(observed["queue_id"]==queue["id"] and same(observed["rest_configuration"],policy.REST_CONFIG)
+            and len(ordered)<=ALLOWED_PRIOR,"ordinary current REST configuration or queue admission differs")
+    if not ordered:
         return []
-    actual=q.queue_entries(queue)[0]
+    actual=ordered[0]
     pr=actual["pullRequest"]
     require(pr["number"] != target_pr,"ordinary target is already queued")
     candidate=actual["headCommit"]["oid"]
@@ -359,11 +357,8 @@ def qualify(api,app,pr,head,run,journal,clock=broker.now_utc):
     # Never rerun the ordinary operator on a target already in the native
     # queue; the genuine group operator independently verifies that phase.
     native=api.queue()
-    entries=native["entries"]
-    require(isinstance(entries["nodes"],list) and type(entries["totalCount"]) is int
-            and entries["totalCount"] == len(entries["nodes"])
-            and entries["pageInfo"]["hasNextPage"] is False
-            and not any(row.get("pullRequest",{}).get("number")==pr for row in entries["nodes"]),
+    entries=q.membership_entries(native,allow_empty=True)
+    require(not any(row["pullRequest"]["number"]==pr for row in entries),
             "ordinary target already queued or membership unknown; do not modify source check")
     try:
         prior=journal.prior(existing,run)

@@ -29,7 +29,8 @@ class Provider(V3Provider):
         self.clock.value=CLOCK
 
     def queue(self):
-        return deepcopy(self.queue_row["pilotQueue"])
+        full=deepcopy(self.queue_row["pilotQueue"])
+        return {"id":full["id"],"entries":full["entries"]}
 
     def run(self,number):
         return self.get(f"actions/runs/{number}")

@@ -34,7 +34,8 @@ class V3Provider(FakeProvider):
             next(r for r in rows if r["type"] == "required_status_checks")["parameters"][
                 "required_status_checks"].append({"context": contract.CHECK_NAME, "integration_id": APP["id"]})
         self.cert = q.policy.capture_broker(self.repo, self.main, self.main_rule, self.main_effective,
-            self.tip, self.rule, self.effective, QUEUE_ID, authority_app_id=APP["id"], admin=True, actor=REVIEWER)
+            self.tip, self.rule, self.effective, QUEUE_ID, authority_app_id=APP["id"], admin=True, actor=REVIEWER,
+            native_configuration={"queue_id":QUEUE_ID,"configuration":self.queue_row["pilotQueue"]["configuration"]})
         self.commits[B] = self.commit_row(B, BASE_TREE, [])
         entry = member(self.cert)
         entry["scope_sha256"] = q.policy.digest(q.scope_expected(entry, self.cert, APP))
@@ -248,6 +249,7 @@ class ExternalV3Test(unittest.TestCase):
     def test_v3_actual_app_scope_raw_receipt_and_chronology_fail_closed(self):
         for mutate in (
             lambda a:a.config.update(value=json.dumps({**APP,"id":100})),
+            lambda a:a.queue_row["pilotQueue"]["configuration"].update(checkResponseTimeout=45),
             lambda a:a.app_rows[0]["app"].update(id=15368),
             lambda a:a.app_rows.append(deepcopy(a.app_rows[0])),
             lambda a:a.app_rows[0].update(head_sha=H),

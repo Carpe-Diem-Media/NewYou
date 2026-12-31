@@ -23,8 +23,8 @@ MAIN_ID = 24191860
 ADMIN = {"login": accounts.FOUNDER_LOGIN, "id": accounts.FOUNDER_ID}
 PUBLIC_KIND = "newyou-pilot-public-policy/v1"
 ADMIN_KIND = "newyou-pilot-admin-policy/v1"
-BROKER_PUBLIC_KIND = "newyou-pilot-broker-public-policy/v1"
-BROKER_ADMIN_KIND = "newyou-pilot-broker-admin-policy/v1"
+BROKER_PUBLIC_KIND = "newyou-pilot-broker-public-policy/v2"
+BROKER_ADMIN_KIND = "newyou-pilot-broker-admin-policy/v2"
 BROKER_CHECK = "NewYou Queue Authority"
 MAIN_TYPES = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
 PILOT_TYPES = MAIN_TYPES | {"merge_queue"}
@@ -33,6 +33,14 @@ REST_CONFIG = {
     "max_entries_to_merge": 1, "min_entries_to_merge": 1,
     "min_entries_to_merge_wait_minutes": 1, "merge_method": "MERGE",
     "grouping_strategy": "ALLGREEN",
+}
+# The actual privileged GraphQL configuration uses seconds, while the
+# independently accessible configured/effective REST rule uses minutes.
+GRAPH_CONFIG = {
+    "checkResponseTimeout": 2700, "maximumEntriesToBuild": 2,
+    "maximumEntriesToMerge": 1, "minimumEntriesToMerge": 1,
+    "minimumEntriesToMergeWaitTime": 60, "mergeMethod": "MERGE",
+    "mergingStrategy": "ALLGREEN",
 }
 PUBLIC_FIELDS = {
     "id", "node_id", "name", "source_type", "source", "target", "enforcement",
@@ -197,7 +205,7 @@ def observation_row(projection, effective, admin):
 
 
 def _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
-             pilot_effective, queue_id, *, admin=False, actor=None, broker_id=None):
+             pilot_effective, queue_id, *, admin=False, actor=None, broker_id=None, native_configuration=None):
     """Validate live authentic API data; caller supplies actual provider reads."""
     require(type(admin) is bool and text(queue_id), "invalid pilot policy observation context")
     require(isinstance(repo, dict) and type(repo.get("id")) is int and repo["id"] == REPO_ID
@@ -244,6 +252,25 @@ def _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_r
              "pilot": observation_row(pilot, pilot_effective, admin)}
     if broker_id is not None:
         value["authority_app_id"] = broker_id
+        # Retain ACTUAL verified configured/effective REST parameters.
+        # Never substitute these for an App-denied GraphQL field.
+        value["rest_configuration"] = pr["merge_queue"]["parameters"]
+        if admin:
+            require(isinstance(native_configuration,dict)
+                    and set(native_configuration)=={"queue_id","configuration"}
+                    and native_configuration["queue_id"]==queue_id
+                    and same(native_configuration["configuration"],GRAPH_CONFIG),
+                    "authenticated admin full native GraphQL configuration missing or differs")
+            value["native_configuration"] = {
+                "queue_id":native_configuration["queue_id"],
+                "configuration":native_configuration["configuration"],
+                "pilot_rule_revision":value["pilot"]["updated_at"],
+                "pilot_projection_sha256":value["pilot"]["projection_sha256"],
+            }
+        else:
+            require(native_configuration is None, "read-only REST observer cannot assert privileged GraphQL configuration")
+    else:
+        require(native_configuration is None,"legacy policy cannot accept broker configuration witness")
     if admin:
         value["admin"] = dict(ADMIN)
         check_top(value, True, broker_id)
@@ -258,11 +285,12 @@ def capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_ru
 
 
 def capture_broker(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
-                   pilot_effective, queue_id, *, authority_app_id, admin=False, actor=None):
+                   pilot_effective, queue_id, *, authority_app_id, admin=False, actor=None, native_configuration=None):
     """V3 broker pilot requires both exact producer-pinned checks, no optional fallback."""
     require(positive(authority_app_id) and authority_app_id != 15368, "missing distinct authority App ID")
     return _capture(repo, main_branch, main_rule, main_effective, pilot_branch, pilot_rule,
-                    pilot_effective, queue_id, admin=admin, actor=actor, broker_id=authority_app_id)
+                    pilot_effective, queue_id, admin=admin, actor=actor, broker_id=authority_app_id,
+                    native_configuration=native_configuration)
 
 
 def valid_row(row, admin):
@@ -283,7 +311,7 @@ def check_top(value, admin, broker_id=None):
     kind = ADMIN_KIND if admin else PUBLIC_KIND
     if broker_id is not None:
         require(positive(broker_id) and broker_id != 15368, "missing distinct authority App ID")
-        fields = fields | {"authority_app_id"}
+        fields = fields | {"authority_app_id","rest_configuration"} | ({"native_configuration"} if admin else set())
         kind = BROKER_ADMIN_KIND if admin else BROKER_PUBLIC_KIND
     require(isinstance(value, dict) and set(value) == fields and value["schema"] == kind
             and type(value["repository_id"]) is int and value["repository_id"] == REPO_ID
@@ -291,6 +319,16 @@ def check_top(value, admin, broker_id=None):
     if broker_id is not None:
         require(type(value["authority_app_id"]) is int and value["authority_app_id"] == broker_id,
                 "policy witness has wrong authority App ID")
+        require(same(value["rest_configuration"],REST_CONFIG),"actual broker REST configuration differs")
+        if admin:
+            witness=value["native_configuration"]
+            require(isinstance(witness,dict) and set(witness)=={"queue_id","configuration","pilot_rule_revision",
+                                                                "pilot_projection_sha256"}
+                    and witness["queue_id"]==value["queue_id"]
+                    and same(witness["configuration"],GRAPH_CONFIG)
+                    and witness["pilot_rule_revision"]==value["pilot"]["updated_at"]
+                    and witness["pilot_projection_sha256"]==value["pilot"]["projection_sha256"],
+                    "authenticated full native configuration is unbound to exact current pilot rule")
     if admin:
         require(same(value["admin"], ADMIN), "policy witness has wrong admin identity")
     for key in ("main", "pilot"):
@@ -327,7 +365,10 @@ def verify_broker_policy(witness, observed, authority_app_id):
     validate_broker_policy(witness, authority_app_id)
     check_top(observed, False, authority_app_id)
     require(witness["queue_id"] == observed["queue_id"]
+            and same(witness["rest_configuration"],observed["rest_configuration"])
+            and witness["native_configuration"]["pilot_rule_revision"]==observed["pilot"]["updated_at"]
+            and witness["native_configuration"]["pilot_projection_sha256"]==observed["pilot"]["projection_sha256"]
             and all(same({f: witness[k][f] for f in ROW_FIELDS}, observed[k])
                     for k in ("main", "pilot")),
-            "broker admin policy scope is stale or public/effective protection differs")
+            "broker admin full native configuration scope is stale or public/effective protection differs")
     return witness

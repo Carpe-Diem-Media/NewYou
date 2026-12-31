@@ -180,7 +180,8 @@ class Fake:
         return deepcopy(self.core.files(number))
 
     def queue(self):
-        return deepcopy(self.core.queue())
+        full=deepcopy(self.core.queue())
+        return {"id":full["id"],"entries":full["entries"]}
 
     def rules(self, queue_id, app_id):
         return p.capture_broker(**{**self.rule_data, "queue_id": queue_id}, authority_app_id=app_id)
@@ -272,6 +273,44 @@ class BrokerTest(unittest.TestCase):
         api.finalize_foundation(final)
         return final
 
+    def test_typed_actual_membership_only_query_never_fabricates_configuration(self):
+        api=Fake()
+        queue=api.queue()
+        self.assertEqual(len(b.q.membership_entries(queue)),2)
+        self.assertNotIn("configuration",queue)
+        self.assertNotIn("configuration",b.q.MEMBERSHIP_QUERY)
+        class MockTransport:
+            def __init__(self,value):self.value=value;self.query=None
+            def raw(self,*args,**kwargs):
+                self.query=args
+                return b.compact(self.value).encode()
+        doc={"data":{"repository":{"databaseId":b.REPO_ID,"nameWithOwner":b.REPO,"mainQueue":None,
+                                   "mergeQueue":queue}}}
+        transport=MockTransport(doc)
+        native=b.Provider(transport,APP,api.clock()+timedelta(hours=1),api.clock)
+        self.assertEqual(native.queue(),queue)
+        self.assertIn("query="+b.q.MEMBERSHIP_QUERY,transport.query)
+        # Empty current queue proves complete emptiness, not populated
+        # member fields; later allocation must satisfy all row guards.
+        empty={"id":queue["id"],"entries":{"totalCount":0,"pageInfo":{"hasNextPage":False},"nodes":[]}}
+        doc["data"]["repository"]["mergeQueue"]=empty
+        self.assertEqual(native.queue(),empty)
+        with self.assertRaises(ValueError):
+            b.q.membership_entries(empty)
+        for change in (
+            lambda v:v.update(errors=[{"type":"FORBIDDEN"}]),
+            lambda v:v["data"]["repository"]["mergeQueue"].update(configuration=b.q.CONFIG),
+            lambda v:v["data"]["repository"]["mergeQueue"]["entries"].update(totalCount=4),
+            lambda v:v["data"]["repository"]["mergeQueue"]["entries"]["pageInfo"].update(hasNextPage=True),
+            lambda v:v["data"]["repository"]["mergeQueue"]["entries"]["nodes"][0]["pullRequest"].pop("reviewDecision"),
+            lambda v:v["data"]["repository"]["mergeQueue"]["entries"]["nodes"][0].pop("headCommit"),
+        ):
+            changed={"data":{"repository":{"databaseId":b.REPO_ID,"nameWithOwner":b.REPO,"mainQueue":None,
+                                          "mergeQueue":deepcopy(queue)}}}
+            change(changed);transport.value=changed
+            with self.assertRaises(ValueError):
+                native.queue()
+
     def test_actual_collector_and_two_member_lifecycle_same_check(self):
         api, pinned, event = self.start()
         self.assertEqual([r["pr"] for r in pinned["authority"]["binding"]["entries"]], [1, 2])
@@ -332,6 +371,7 @@ class BrokerTest(unittest.TestCase):
             lambda a: a.core.prs[2].update(title="DO NOT MERGE"),
             lambda a: a.core.queue_value["entries"]["nodes"][1]["headCommit"].update(oid=H2),
             lambda a: a.rule_data["pilot_rule"].update(updated_at="2026-12-30T10:01:11Z"),
+            lambda a: next(r for r in a.rule_data["pilot_rule"]["rules"] if r["type"]=="merge_queue")["parameters"].update(check_response_timeout_minutes=46),
             lambda a: a.core.run_record.update(run_attempt=2),
             lambda a: a.core.review_rows[2].append(a.core.review(2,H2,22,"CHANGES_REQUESTED","hold")),
             lambda a: a.core.refs.update({"heads/" + b.PILOT: G2}),

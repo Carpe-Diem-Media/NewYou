@@ -29,7 +29,8 @@ def broker_data():
 def candidate():
     provider = Provider()
     data = broker_data()
-    cert = p.capture_broker(**data, authority_app_id=APP["id"], admin=True, actor=p.ADMIN)
+    cert = p.capture_broker(**data, authority_app_id=APP["id"], admin=True, actor=p.ADMIN,
+                            native_configuration={"queue_id":data["queue_id"],"configuration":q.CONFIG})
     visible = p.capture_broker(**public_fixture(data), authority_app_id=APP["id"])
     for reviews in provider.review_rows.values():
         scope = json.loads(reviews[0]["body"])
@@ -62,7 +63,8 @@ def pending(binding, event, seq=1, at="2026-12-30T10:01:08Z", prefix=None):
 class BrokerContractTest(unittest.TestCase):
     def test_broker_policy_requires_both_exact_producers_not_legacy_single_check(self):
         data = broker_data()
-        witness = p.capture_broker(**data, authority_app_id=APP["id"], admin=True, actor=p.ADMIN)
+        witness = p.capture_broker(**data, authority_app_id=APP["id"], admin=True, actor=p.ADMIN,
+                            native_configuration={"queue_id":data["queue_id"],"configuration":q.CONFIG})
         public = p.capture_broker(**public_fixture(data), authority_app_id=APP["id"])
         self.assertEqual(p.verify_broker_policy(witness, public, APP["id"]), witness)
         with self.assertRaises(ValueError):
@@ -75,6 +77,38 @@ class BrokerContractTest(unittest.TestCase):
             p.capture_broker(**data, authority_app_id=15368)
         with self.assertRaises(ValueError):
             p.capture_broker(**data, authority_app_id=88)
+
+    def test_full_founder_graph_configuration_exact_revision_separate_from_public_rest(self):
+        data=broker_data()
+        full={"queue_id":data["queue_id"],"configuration":copy.deepcopy(q.CONFIG)}
+        cert=p.capture_broker(**data,authority_app_id=APP["id"],admin=True,actor=p.ADMIN,
+                              native_configuration=full)
+        observed=p.capture_broker(**public_fixture(data),authority_app_id=APP["id"])
+        self.assertEqual(cert["schema"],p.BROKER_ADMIN_KIND)
+        self.assertEqual(cert["native_configuration"]["configuration"],q.CONFIG)
+        self.assertEqual(cert["rest_configuration"],p.REST_CONFIG)
+        self.assertEqual(observed["rest_configuration"],p.REST_CONFIG)
+        self.assertNotIn("native_configuration",observed)
+        self.assertEqual(cert["native_configuration"]["pilot_rule_revision"],observed["pilot"]["updated_at"])
+        self.assertEqual(p.verify_broker_policy(cert,observed,APP["id"]),cert)
+        with self.assertRaises(ValueError):
+            p.capture_broker(**data,authority_app_id=APP["id"],admin=True,actor=p.ADMIN)
+        with self.assertRaises(ValueError):
+            p.capture_broker(**public_fixture(data),authority_app_id=APP["id"],native_configuration=full)
+        for bad in ({"queue_id":"elsewhere","configuration":q.CONFIG},
+                    {"queue_id":data["queue_id"],"configuration":{**q.CONFIG,"checkResponseTimeout":45}}):
+            with self.assertRaises(ValueError):
+                p.capture_broker(**data,authority_app_id=APP["id"],admin=True,actor=p.ADMIN,native_configuration=bad)
+        for mutate in (
+            lambda a:a.update(schema="newyou-pilot-broker-admin-policy/v1"),
+            lambda a:a.pop("native_configuration"),
+            lambda a:a["native_configuration"].update(pilot_rule_revision="2026-12-30T09:00:00.000000+00:00"),
+            lambda a:a["native_configuration"].update(pilot_projection_sha256="0"*64),
+            lambda a:a["rest_configuration"].update(check_response_timeout_minutes=2700),
+        ):
+            altered=copy.deepcopy(cert);mutate(altered)
+            with self.assertRaises(ValueError):
+                p.verify_broker_policy(altered,observed,APP["id"])
 
     def test_genuine_event_artifact_shape_and_provider_identity(self):
         provider, event, binding = candidate()

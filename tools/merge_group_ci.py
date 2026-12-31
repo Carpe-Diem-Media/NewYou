@@ -168,6 +168,53 @@ def queue_entries(queue):
     return ordered
 
 
+def membership_entries(queue, allow_empty=False):
+    """Complete native membership only; do not fabricate a denied config field.
+
+    Empty current inventory is a valid observation, never proof of populated
+    entry fields. Nullable commits can occur before allocation; all bound
+    group members independently require exact non-null member_row evidence.
+    """
+    require(isinstance(queue,dict) and set(queue)=={"id","entries"} and text(queue["id"]),
+            "wrong typed native membership-only queue")
+    connection=queue["entries"]
+    require(isinstance(connection,dict) and set(connection)=={"totalCount","pageInfo","nodes"}
+            and isinstance(connection["pageInfo"],dict) and set(connection["pageInfo"])=={"hasNextPage"}
+            and connection["pageInfo"]["hasNextPage"] is False,
+            "incomplete or mixed native membership connection")
+    rows=connection["nodes"]
+    require(isinstance(rows,list) and type(connection["totalCount"]) is int
+            and connection["totalCount"]==len(rows)<=50 and (allow_empty or bool(rows)),
+            "native membership inventory not complete")
+    for row in rows:
+        require(isinstance(row,dict) and set(row)=={"id","position","state","baseCommit","headCommit","pullRequest"}
+                and text(row["id"]) and type(row["position"]) is int and row["position"]>=0
+                and text(row["state"]), "native membership row missing fields")
+        for key in ("baseCommit","headCommit"):
+            require(row[key] is None or (isinstance(row[key],dict) and set(row[key])=={"oid"}
+                                         and valid_sha(row[key]["oid"])),
+                    "invalid native membership candidate tuple")
+        pr=row["pullRequest"]
+        require(isinstance(pr,dict) and set(pr)=={"number","isDraft","isInMergeQueue","reviewDecision",
+                                                "headRefOid","headRefName","baseRefName","mergeQueueEntry"}
+                and positive(pr["number"]) and type(pr["isDraft"]) is bool and type(pr["isInMergeQueue"]) is bool
+                and (pr["reviewDecision"] is None or text(pr["reviewDecision"]))
+                and valid_sha(pr["headRefOid"]) and ref_name(pr["headRefName"]) and pr["baseRefName"]==PILOT
+                and (pr["mergeQueueEntry"] is None or
+                     (isinstance(pr["mergeQueueEntry"],dict) and set(pr["mergeQueueEntry"])=={"id"}
+                      and text(pr["mergeQueueEntry"]["id"]))),
+                "native membership PR fields incomplete")
+    require(len({row["id"] for row in rows})==len(rows)
+            and len({row["pullRequest"]["number"] for row in rows})==len(rows),
+            "duplicate native membership identity")
+    ordered=sorted(rows,key=lambda row:row["position"])
+    positions=[row["position"] for row in ordered]
+    require(not positions or (positions[0] in (0,1)
+            and positions==list(range(positions[0],positions[0]+len(rows)))),
+            "native membership order differs")
+    return ordered
+
+
 def member_row(row, node):
     """A provider entry must corroborate this exact candidate and its PR source."""
     pr = row.get("pullRequest")
@@ -536,6 +583,31 @@ query($owner:String!, $name:String!, $branch:String!) {
    id
    configuration { checkResponseTimeout maximumEntriesToBuild maximumEntriesToMerge
     minimumEntriesToMerge minimumEntriesToMergeWaitTime mergeMethod mergingStrategy }
+   entries(first:50) {
+    totalCount pageInfo { hasNextPage }
+    nodes {
+     id position state baseCommit { oid } headCommit { oid }
+     pullRequest { number isDraft isInMergeQueue reviewDecision headRefOid headRefName
+      baseRefName mergeQueueEntry { id } }
+    }
+   }
+  }
+ }
+}
+"""
+
+
+# Restricted App can read complete membership but GitHub denies the
+# separate privileged GraphQL configuration field. The founder operator
+# independently authenticates full QUEUE_QUERY above; current effective
+# REST rules provide the App's live configuration/revision evidence.
+MEMBERSHIP_QUERY = """
+query($owner:String!, $name:String!, $branch:String!) {
+ repository(owner:$owner,name:$name) {
+  databaseId nameWithOwner
+  mainQueue: mergeQueue(branch:"main") { id }
+  mergeQueue(branch:$branch) {
+   id
    entries(first:50) {
     totalCount pageInfo { hasNextPage }
     nodes {

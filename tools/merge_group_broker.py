@@ -573,14 +573,16 @@ class Provider:
 
     def queue(self):
         self.valid()
-        result = decode(self.transport.raw("graphql", "-f", "query=" + q.QUEUE_QUERY,
+        result = decode(self.transport.raw("graphql", "-f", "query=" + q.MEMBERSHIP_QUERY,
                                           "-f", "owner=" + ORG, "-f", "name=NewYou", "-f", "branch=" + PILOT))
         require(not result.get("errors"), "actual App native membership query unavailable")
         repo = result["data"]["repository"]
         require(repo.get("databaseId") == REPO_ID and repo.get("nameWithOwner") == REPO
                 and "mainQueue" in repo and repo["mainQueue"] is None,
                 "provider repository or main queue differs")
-        return repo["mergeQueue"]
+        queue=repo["mergeQueue"]
+        q.membership_entries(queue,allow_empty=True)
+        return queue
 
     def ref(self, ref):
         require(q.ref_name(ref), "invalid exact provider ref")
@@ -828,7 +830,7 @@ def collect_begin(api, event, identity):
     root = api.ref("heads/" + PILOT)
     nodes = q.merge_spine(root, commit_tuple(api, group), lambda sha: commit_tuple(api, sha))
     queue = api.queue()
-    ordered = q.queue_entries(queue)
+    ordered = q.membership_entries(queue)
     require(len(ordered) >= len(nodes), "actual queue lacks the ordered native group")
     observed = api.rules(queue["id"], app_id)
     pairs = [
@@ -898,7 +900,7 @@ def live_observation(api, binding, identity, completed, clock=now_utc, monotonic
     landed = roots.index(current)
     queue = api.queue()
     require(queue.get("id") == binding["queue_id"], "actual native queue changed")
-    ordered = q.queue_entries(queue)
+    ordered = q.membership_entries(queue)
     observed = api.rules(queue["id"], app_id)
     certified = verify_public(binding["policy"], observed, app_id)
     verifier = lambda w, o: verify_public(w, o, app_id)
@@ -922,7 +924,7 @@ def live_observation(api, binding, identity, completed, clock=now_utc, monotonic
     # returning a fresh complete observation. No cached prior observation.
     final = api.queue()
     require(final.get("id") == binding["queue_id"], "queue changed during live authority read")
-    final_rows = q.queue_entries(final)
+    final_rows = q.membership_entries(final)
     require(len(final_rows) >= len(remaining), "active native member disappeared")
     active = []
     for expected, actual in zip(remaining, final_rows):
@@ -1523,14 +1525,9 @@ def terminal_readback(api, identity, run, group, row, clock=now_utc):
             and foundation["status"] == "completed" and foundation["conclusion"] == "success",
             "prior terminal authority no longer binds current exact Foundation")
     queue = api.queue()
-    require(queue.get("id") == binding["queue_id"] and same(queue.get("configuration"), q.CONFIG),
-            "prior terminal authority queue configuration changed")
-    connection = queue["entries"]
-    active = connection["nodes"]
-    require(isinstance(active, list) and type(connection["totalCount"]) is int
-            and connection["totalCount"] == len(active)
-            and connection["pageInfo"]["hasNextPage"] is False,
-            "prior terminal authority current queue inventory incomplete")
+    require(queue.get("id") == binding["queue_id"],"prior terminal authority native queue changed")
+    active=q.membership_entries(queue,allow_empty=True)
+    verify_public(binding["policy"],api.rules(queue["id"],identity["id"]),identity["id"])
     members = binding["entries"]
     if any(v.get("id") in {m["entry_id"] for m in members}
            or v.get("pullRequest", {}).get("number") in {m["pr"] for m in members}
