@@ -680,8 +680,7 @@ def require_dual_local(state,binding):
     generation=snapshot['operation']['generation']
     require(full_verification_lease.identifier(generation),'missing exact dual engine generation')
     run=dual.engine_registry_root()/('run-'+generation)
-    record=dual.read_json(run/'state.json')
-    verdict=local_verification.response(run/'evidence','verify')
+    record,verdict=local_verification.dual_evidence(run)
     evidence=local_verification.dual_receipt(record,verdict,snapshot,run)
     require(ci_pair.same_json(result.get('parallel'),dict(evidence,evidence=str(run))),
             'dual canonical receipt differs from exact registry and verdict')
@@ -721,8 +720,8 @@ def local_dual(state_path,binding,paths,focused,deep,seed,*,lane,lease_id,worker
                 if kind=='mix-test':
                     continue
                 log=state_path.parent/f'dual-focus-{index}.log'
-                lease.begin('focused')
                 with private_output(log) as output:
+                    lease.begin('focused')
                     status=lease.launch(argv,cwd=ROOT,stdout=output)
                 require(status==0,'dual focused verification failed; no retry or receipt')
                 lease.complete(status)
@@ -734,12 +733,12 @@ def local_dual(state_path,binding,paths,focused,deep,seed,*,lane,lease_id,worker
                     '--seed',str(seed),'--wait','1','--dual-lane',lane,'--lane-lease',lease_id,'--workers',str(workers)]
             if deep:verify.append('--deep')
             log=state_path.parent/'dual-canonical.log'
-            lease.begin('engine')
             with private_output(log) as output:
+                lease.begin('engine')
                 status=lease.launch(verify,cwd=ROOT,stdout=output)
             require(status==0,'dual engine failed or deferred; no retry or receipt')
-            run,record=local_verification.evidence_directory(log.read_text(),ROOT)
-            verdict=local_verification.response(run/'evidence','verify')
+            run,record,verdict=local_verification.dual_evidence_directory(
+                dual.read_bytes(log,limit=64*1024*1024).decode(),ROOT)
             receipt=local_verification.dual_receipt(record,verdict,lease.load(),run)
             for proof in receipt['focused']:
                 index=proof['index']

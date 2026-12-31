@@ -79,6 +79,28 @@ def response(evidence, phase):
     return json.loads((evidence / phase / "output.json").read_text())
 
 
+def dual_response(evidence, phase):
+    """Read a dual phase only through bounded, private exact evidence."""
+    dual.directory(evidence)
+    return dual.evidence_json(evidence / phase / "output.json")[0]
+
+
+def dual_evidence(run):
+    registry=dual.directory(dual.engine_registry_root())
+    ci.require(isinstance(run,Path) and run.parent==registry and run.resolve()==run
+               and re.fullmatch("run-[0-9a-f]{32}",run.name),"unexpected exact dual evidence location")
+    dual.directory(run)
+    record,_=dual.evidence_json(run/"state.json")
+    ci.require(isinstance(record,dict) and run.name=="run-"+str(record.get("generation")),
+               "dual evidence generation differs")
+    return record,dual_response(run/"evidence","verify")
+
+
+def require_dual_ordinals(results):
+    ci.require(all(isinstance(result,dict) and type(result.get("shard")) is int for result in results),
+               "invalid retained dual shard ordinal type")
+
+
 def verify_inventory(discovery, shards, allocations, units, results, source, generation, seed):
     expected, _, _ = ci.observe(discovery, "discover", seed)
     ci.require({identity[0] for identity in expected} == set(units)
@@ -196,6 +218,7 @@ def dual_receipt(record,verdict,row,run):
                and gates.get("allocation")==ids[0] and "focused" not in gates,"retained canonical gates differ")
     results=[phase_artifacts(evidence,f"shard-{index}",dict(common,shard=index,allocation=aid,units=files),hashes)
              for index,(aid,files) in enumerate(zip(ids,shards),1)]
+    require_dual_ordinals(results)
     count,durations=verify_inventory(discovery["events"],shards,ids,units,results,source,generation,seed)
     ci.require(all(type(proof["events"][-1].get("seed")) is int for proof in [discovery,*results]),
                "invalid retained ExUnit suite seed type")
@@ -211,6 +234,15 @@ def dual_receipt(record,verdict,row,run):
                 execution_profile=profile,consumer_mode=actual["consumer_mode"],focused=focused,
                 artifact_sha256=hashes)
 
+
+
+def dual_evidence_directory(log,checkout):
+    matches=re.findall(r"(?m)^Verification completed with [24] worker\(s\)\. Evidence: (.+)$",log)
+    ci.require(len(matches)==1,"DevCore did not report exactly one completed dual execution")
+    run=Path(matches[0])
+    record,verdict=dual_evidence(run)
+    ci.require(record.get("checkout")==str(checkout),"dual evidence belongs to a different invocation")
+    return run,record,verdict
 
 
 def evidence_directory(log, checkout):
@@ -518,15 +550,17 @@ def adapter(phase, request):
         result.update(status="executed", events=rows)
     elif phase == "verify":
         units, shards, allocations = (request[k] for k in ("units", "shards", "allocations"))
-        discovery, gates = (response(evidence, name) for name in ("discover", "gates"))
+        read_response=dual_response if dual_binding is not None else response
+        discovery, gates = (read_response(evidence, name) for name in ("discover", "gates"))
         current_base = base()
         common = dict(protocol=PROTOCOL, source=source, generation=generation, allocation=allocations[0])
         for proof, expected in ((discovery, dict(common, seed=seed, units=units)),
                                 (gates, dict(common, status="passed", base=current_base, deep=request["deep"]))):
             ci.require(all(proof.get(key) == value for key, value in expected.items()),
                        "discovery or gate evidence is stale")
-        results = [response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
+        results = [read_response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
         if dual_binding is not None:
+            require_dual_ordinals(results)
             ci.require(current_base==dual_row["binding"]["base"],"dual verify base differs")
             for observed in (discovery,gates,*results):
                 expected={"source":source,"generation":generation,"seed":seed,"deep":request["deep"],

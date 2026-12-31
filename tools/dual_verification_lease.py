@@ -373,11 +373,12 @@ def validate_row(row,mode,lane):
     if op is not None:
         require(isinstance(op,dict) and set(op)=={"id","kind","phase","launch","generation"}
                 and legacy.identifier(op["id"]) and op["kind"] in ("focused","engine")
-                and op["phase"] in ("intent","launched","clean")
+                and op["phase"] in ("intent","not-submitted","launched","clean")
+                and (op["phase"]!="not-submitted" or (op["launch"] is None and op["generation"] is None))
                 and (op["launch"] is None or legacy.valid_identity(op["launch"]))
                 and (op["generation"] is None or legacy.identifier(op["generation"]))
                 and (op["kind"]=="engine" or op["generation"] is None),"invalid dual operation custody")
-    require(row["status"]!="clean" or (row["drained"] and (op is None or op["phase"]=="clean")),
+    require(row["status"]!="clean" or (row["drained"] and (op is None or op["phase"] in ("clean","not-submitted"))),
             "unclean terminal dual lane journal")
     return row
 
@@ -579,10 +580,24 @@ class Lease:
         row=self.load()
         op=row["operation"]
         require(op is not None and op["phase"]=="intent","missing durable dual launch intent")
-        require(isinstance(argv,list) and argv and all(isinstance(arg,str) for arg in argv),"invalid scoped command")
-        recheck_capacity(self.root,self.mode,row)
-        env=child_environment(os.environ if env is None else env,op["id"])
-        read_fd,write_fd=os.pipe()
+        # Only the still-live owning supervisor may record a proven
+        # non-submission. All of these operations precede Popen; after a
+        # Popen attempt any exception instead leaves durable uncertainty.
+        try:
+            require(isinstance(argv,list) and argv and all(isinstance(arg,str) for arg in argv),"invalid scoped command")
+            recheck_capacity(self.root,self.mode,row)
+            env=child_environment(os.environ if env is None else env,op["id"])
+            read_fd,write_fd=os.pipe()
+        except Exception:
+            current=self.load()
+            require(current["status"]=="active" and current["owner"]==legacy.identity(os.getpid())
+                    and current["operation"]==op and op["launch"] is None and op["generation"] is None,
+                    "dual non-submission authority changed")
+            held_descriptor(self.root/COMMON,current["owner"][1],current["fds"][0],shared=True)
+            held_descriptor(self.root/SUBDIR/(current["lane"]+".lock"),current["owner"][1],current["fds"][1],shared=False)
+            current["operation"]["phase"]="not-submitted"
+            write_row(self.root,self.mode,current)
+            raise
         child=None
         try:
             # Tiny tracked child blocks before exec; supervisor records its
@@ -629,12 +644,13 @@ class Lease:
         row=self.load();op=row["operation"]
         try:
             drained=(not legacy.surviving_children()
-                     and (op is None or (op["launch"] is not None and legacy.identity(op["launch"][1])!=op["launch"]))
+                     and (op is None or op["phase"]=="not-submitted"
+                          or (op["launch"] is not None and legacy.identity(op["launch"][1])!=op["launch"]))
                      and scope_only_supervisor(row))
         except (OSError,ValueError,KeyError,TypeError):
             drained=False
         row["drained"]=drained
-        row["status"]="clean" if drained and (op is None or op["phase"]=="clean") else "quarantined"
+        row["status"]="clean" if drained and (op is None or op["phase"] in ("clean","not-submitted")) else "quarantined"
         write_row(self.root,self.mode,row)
         return row["status"]=="clean"
 
@@ -1096,7 +1112,7 @@ def recover_lane(lane,lease_id):
                     "same-boot unknown whole-operation drain remains quarantined")
             scope_absent(row)
             op=row["operation"]
-            if op is not None:
+            if op is not None and op["phase"]!="not-submitted":
                 require(legacy.valid_identity(op["launch"]) and legacy.identity(op["launch"][1])!=op["launch"],
                         "exact dual operation launch is unavailable or still live")
                 if op["kind"]=="engine":

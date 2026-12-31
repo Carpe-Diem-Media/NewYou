@@ -179,11 +179,124 @@ class DualLeaseTests(TestCase):
                 dual.write_json(output,bad)
                 with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,dot,run)
                 dual.write_json(output,original)
+                for ordinal in (True,1.0):
+                    dual.write_json(output,dict(original,shard=ordinal))
+                    with self.assertRaisesRegex(ValueError,"ordinal type"):
+                        local_verification.dual_receipt(record,verdict,dot,run)
+                dual.write_json(output,original)
                 dual.write_json(request,dict(original_request,shard=2))
                 with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,dot,run)
                 dual.write_json(request,original_request)
                 output.unlink()
                 with self.assertRaises((ValueError,OSError)):local_verification.dual_receipt(record,verdict,dot,run)
+
+    def test_dual_initial_evidence_reads_reject_nonregular_symlink_and_oversized_records(self):
+        dot=row("dot");record=engine_record(dot)
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);run,verdict=synthetic_evidence(root,dot,record)
+            log=f"Verification completed with 2 worker(s). Evidence: {run}\n"
+            with patch.object(dual,"engine_registry_root",return_value=root):
+                self.assertEqual(local_verification.dual_evidence_directory(log,Path(dot["checkout"])),
+                                 (run,record,verdict))
+                files=(run/"state.json",run/"evidence/verify/output.json",run/"evidence/discover/output.json")
+                for path in files:
+                    original=path.read_bytes()
+                    foreign=root/"foreign.json";foreign.write_bytes(original);foreign.chmod(0o600)
+                    def read():
+                        if path==files[2]:
+                            return local_verification.dual_response(run/"evidence","discover")
+                        return local_verification.dual_evidence_directory(log,Path(dot["checkout"]))
+                    for kind in ("symlink","fifo","oversized"):
+                        with self.subTest(path=path.name,kind=kind):
+                            path.unlink()
+                            if kind=="symlink":path.symlink_to(foreign)
+                            elif kind=="fifo":os.mkfifo(path,0o600)
+                            else:
+                                path.touch(mode=0o600)
+                                with path.open("wb") as output:output.truncate(16*1024*1024+1)
+                            with self.assertRaises((ValueError,OSError)):read()
+                            path.unlink();dual.atomic_write(path,original)
+                    foreign.unlink()
+                # Live verify must likewise use the strict reader before any
+                # discovery/shard processing, not the legacy raw JSON path.
+                path=files[2];path.unlink();os.mkfifo(path,0o600)
+                profile=dual.engine_profile(dot,2)
+                req=dict(local_verification.common_request(record,profile,run/"evidence"),
+                         units={},shards=[],allocations=["synthetic"])
+                with (patch.dict(os.environ,{"DEVCORE_VERIFY_GENERATION":record["generation"]}),
+                      patch.object(dual,"adapter_authority",return_value=(dot,record,profile)),
+                      patch.object(local_verification,"response") as raw,
+                      patch.object(local_verification,"verify_inventory") as replay,
+                      self.assertRaises((ValueError,OSError))):
+                    local_verification.adapter("verify",req)
+                raw.assert_not_called();replay.assert_not_called()
+
+    def test_prelaunch_defer_is_known_non_submission_but_attempted_launch_is_not(self):
+        from contextlib import nullcontext
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            dot=row("dot");peer=row("shared")
+            dual.write_row(root,current,dot);dual.write_row(root,current,peer)
+            peer_bytes=dual.row_path(root,"shared").read_bytes()
+            journal_bytes=(root/dual.JOURNAL).read_bytes()
+            with (patch.object(legacy,"identity",return_value=dot["owner"]),
+                  patch.object(dual,"held_descriptor"),patch.object(legacy,"surviving_children",return_value=[]),
+                  patch.object(dual,"scope_only_supervisor",return_value=True) as drained,
+                  patch.object(dual,"child_environment",return_value={}),
+                  patch.object(dual.subprocess,"Popen") as launch):
+                for stage in ("capacity","pipe"):
+                    dual.write_row(root,current,dot)
+                    value=dual.Lease(root,current,dot,(3,4))
+                    value.begin("engine")
+                    with (patch.object(dual,"recheck_capacity",side_effect=ValueError("deferred") if stage=="capacity" else None),
+                          patch.object(dual.os,"pipe",side_effect=OSError("pipe unavailable")),
+                          self.assertRaises((ValueError,OSError))):
+                        value.launch(["/synthetic/engine"],cwd=Path("/synthetic"),stdout=None)
+                    launch.assert_not_called()
+                    self.assertEqual(value.load()["operation"]["phase"],"not-submitted")
+                    self.assertIsNone(value.load()["operation"]["launch"])
+                    self.assertIsNone(value.load()["operation"]["generation"])
+                    self.assertTrue(value.finish())
+                    self.assertEqual(value.load()["status"],"clean")
+                    with self.assertRaises(ValueError):value.complete(0)
+                self.assertTrue(drained.called)
+                # If exact outer scope drain cannot be proven the recorded
+                # non-submission is not sufficient to release the lane.
+                dual.write_row(root,current,dot)
+                value=dual.Lease(root,current,dot,(3,4));value.begin("engine")
+                with patch.object(dual,"recheck_capacity",side_effect=ValueError("deferred")),self.assertRaises(ValueError):
+                    value.launch(["/synthetic/engine"],cwd=Path("/synthetic"),stdout=None)
+                drained.return_value=False
+                self.assertFalse(value.finish())
+                non_submission=value.load()
+                self.assertEqual(non_submission["status"],"quarantined")
+                # A Popen attempt, even one which raises, is not a proof
+                # of non-submission; leave the original intent unresolved.
+                dual.write_row(root,current,dot)
+                value=dual.Lease(root,current,dot,(3,4));value.begin("engine")
+                drained.return_value=True;launch.side_effect=OSError("launch uncertain")
+                with patch.object(dual,"recheck_capacity"),self.assertRaises(OSError):
+                    value.launch(["/synthetic/engine"],cwd=Path("/synthetic"),stdout=None)
+                launch.assert_called_once()
+                self.assertEqual(value.load()["operation"]["phase"],"intent")
+                self.assertFalse(value.finish())
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
+                  patch.object(dual,"scope_absent"),patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                  patch.object(dual,"prove_engine_clean") as engine):
+                with self.assertRaisesRegex(ValueError,"same-boot unknown"):
+                    dual.recover_lane("dot",dot["lease"])
+                dual.write_row(root,current,non_submission)
+                with self.assertRaisesRegex(ValueError,"same-boot unknown"):
+                    dual.recover_lane("dot",dot["lease"])
+                with patch.object(legacy,"boot_identity",return_value="different-boot"):
+                    dual.recover_lane("dot",dot["lease"])
+                self.assertEqual(dual.read_row(root,current,"dot")["operation"]["phase"],"not-submitted")
+                self.assertEqual(dual.read_row(root,current,"dot")["status"],"clean")
+                engine.assert_not_called()
+            self.assertEqual(dual.row_path(root,"shared").read_bytes(),peer_bytes)
+            self.assertEqual((root/dual.JOURNAL).read_bytes(),journal_bytes)
 
     def test_failed_lane_quarantine_does_not_touch_peer_or_original_journal(self):
         with TemporaryDirectory() as temporary:
