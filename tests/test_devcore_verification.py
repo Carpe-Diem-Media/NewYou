@@ -322,6 +322,175 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "memory PSI changed"):
             admission.check_window(rows)
 
+    def cooling_samples(self):
+        # Synthetic relative counters matching #513's first observed shape;
+        # no host process data or private trace is embedded.
+        rows = self.samples()
+        for row in rows:
+            t = row["at"]
+            row["available_bytes"] = 23 * 1024**3
+            row["pressure"]["io"] = (2.27 if t <= 60 else 1.50,
+                                      min(t, 60) * 19170 + max(t-60, 0) * 12550)
+            row["swap_out_bytes"] = 258048 if t >= 90 else 0
+        return rows
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_allows_only_low_pressure_cooling_io_window(self, _host):
+        rows = self.cooling_samples()
+        with self.assertRaisesRegex(admission.AdmissionError, "io PSI changed"):
+            admission.check_window(rows)
+        admission.check_window(rows, coexistence=True)
+        self.assertTrue(admission.cooling_window(rows))
+        for mutation in (
+            lambda r: r[10].update(available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1),
+            lambda r: r[10]["pressure"].update(io=(3.01, r[10]["pressure"]["io"][1])),
+            lambda r: r[10]["pressure"].update(memory=(0.11, r[10]["pressure"]["memory"][1])),
+            lambda r: r[-1]["pressure"].update(io=(1.5, r[11]["pressure"]["io"][1])),
+            lambda r: r[10].update(at=r[9]["at"]),
+        ):
+            rows = self.cooling_samples()
+            mutation(rows)
+            with self.assertRaises(admission.AdmissionError):
+                admission.check_window(rows, coexistence=True)
+        rows = self.cooling_samples()
+        for row in rows:
+            t = row["at"]
+            row["pressure"]["io"] = (0.75 if t <= 60 else 2.27,
+                                      min(t, 60) * 12550 + max(t-60, 0) * 19170)
+        with self.assertRaisesRegex(admission.AdmissionError, "io PSI changed"):
+            admission.check_window(rows, coexistence=True)
+        with patch.object(admission, "gethostname", return_value="acer-server"):
+            with self.assertRaises(admission.AdmissionError):
+                admission.check_window(self.cooling_samples(), coexistence=True)
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_cooling_rechecks_remain_bound_to_high_headroom_zero_gap_and_actual_direction(self, _host):
+        rows = self.cooling_samples()
+        last = rows[-1]
+        current = dict(last, at=121, pressure=dict(last["pressure"], io=(0.6, last["pressure"]["io"][1]+1000)))
+        with patch.object(admission, "sample", return_value=current):
+            with self.assertRaisesRegex(admission.AdmissionError, "io PSI changed"):
+                admission.recheck(rows)
+            self.assertEqual(admission.recheck(rows, coexistence=True), current)
+        admission.check_execution_start(rows[0], last, current, coexistence=True)
+        for changed in (
+            dict(current, swap_out_bytes=current["swap_out_bytes"]+4096),
+            dict(current, available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1),
+            dict(current, pressure=dict(current["pressure"], io=(2.2, last["pressure"]["io"][1]+1))),
+            dict(current, pressure=dict(current["pressure"], memory=(0.11, last["pressure"]["memory"][1]))),
+            dict(current, pressure=dict(current["pressure"], io=(0.6, last["pressure"]["io"][1]-1))),
+            dict(current, at=126),
+        ):
+            with self.assertRaises(admission.AdmissionError):
+                admission.check_execution_start(rows[0], last, changed, coexistence=True)
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_rejects_steady_high_absolute_psi_and_low_effective_cgroup_headroom(self, _host):
+        for key, high in (("memory", 0.11), ("io", 3.01)):
+            rows = self.samples()
+            for row in rows:
+                row["available_bytes"] = 23 * 1024**3
+                row["pressure"][key] = (high, row["pressure"][key][1])
+            admission.check_window(rows)  # Legacy ordinary stability is unchanged.
+            with self.assertRaisesRegex(admission.AdmissionError, "absolute"):
+                admission.check_window(rows, coexistence=True)
+        rows = self.cooling_samples()
+        for row in rows:
+            row["host_available_bytes"] = 23 * 1024**3
+            row["cgroup_available_bytes"] = 14 * 1024**3
+            row["available_bytes"] = row["cgroup_available_bytes"]
+        with self.assertRaisesRegex(admission.AdmissionError, "io PSI changed"):
+            admission.check_window(rows, coexistence=True)
+        rows = self.cooling_samples()
+        last = dict(rows[-1], pressure=dict(rows[-1]["pressure"], io=(2.99, rows[-1]["pressure"]["io"][1])))
+        current = dict(last, at=last["at"]+1, pressure=dict(last["pressure"], io=(3.01,last["pressure"]["io"][1]+1)))
+        admission.check_change(rows[0], last, current)  # Small drift, legacy accepts.
+        with self.assertRaisesRegex(admission.AdmissionError, "absolute"):
+            admission.check_execution_start(rows[0], last, current, guarded_four=True)
+
+    def transient_window(self):
+        # Real-pressure #513 second attempt shape: large actual swap-out.
+        rows = self.samples()
+        for i, row in enumerate(rows):
+            t = row["at"]
+            row["available_bytes"] = 23 * 1024**3
+            row["pressure"]["memory"] = (1.01 if i == 16 else 0.02,
+                                          min(t,60)*10 + max(t-60,0)*3490)
+            row["pressure"]["io"] = (13.96 if i == 11 else 0.57,
+                                      min(t,60)*43840 + max(t-60,0)*6830)
+            row["swap_out_bytes"] = sum(value*admission.MIB for index,value in
+                                        ((16,529),(17,57),(20,1),(21,3)) if i>=index)
+        return rows
+
+    def quiet_after(self, last, seconds):
+        rows = []
+        for i in range(0, seconds+1, admission.SAMPLE_SECONDS):
+            row = dict(last, at=last["at"]+1+i,
+                       pressure={k:(0.01, v[1]+(i+1)*100) for k,v in last["pressure"].items()})
+            rows.append(row)
+        return rows
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_large_transient_swap_is_never_accepted_but_can_only_wait_for_fresh_quiet_window(self, _host):
+        prior = self.transient_window()
+        with self.assertRaises(admission.SwapBudgetExceeded):
+            admission.check_window(prior, coexistence=True)
+        self.assertTrue(admission.settle_eligible(prior))
+        quiet = self.quiet_after(prior[-1], admission.SETTLE_SECONDS)
+        seen = []
+        with patch.object(admission, "collect_observation", side_effect=lambda r, _: r.extend(quiet)):
+            admission.observe_settle(prior[-1], seen)
+        self.assertEqual(seen, quiet)
+        fresh = self.quiet_after(quiet[-1], admission.WINDOW_SECONDS)
+        admission.check_recovered_window(quiet, fresh)
+        # The independent new window still has exactly the ordinary swap cap.
+        fresh[-1]["swap_out_bytes"] += admission.MAX_SWAP_OUT + 1
+        with self.assertRaises(admission.SwapBudgetExceeded):
+            admission.check_recovered_window(quiet, fresh)
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_settling_eligibility_rejects_sustained_hard_or_ambiguous_history(self, _host):
+        for mutation in (
+            lambda r: r[8].update(available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1),
+            lambda r: r[18].update(swap_out_bytes=r[17]["swap_out_bytes"]+1),  # third consecutive
+            lambda r: r[-1].update(swap_out_bytes=admission.SETTLE_BURST_CEILING),
+            lambda r: r[-1]["pressure"].update(memory=(0.5,r[-1]["pressure"]["memory"][1])),
+            lambda r: r[-1]["pressure"].update(io=(4,r[-1]["pressure"]["io"][1])),
+            lambda r: r[19].update(swap_out_bytes=0),
+            lambda r: r[10].update(at=r[9]["at"]),
+            lambda r: r[-1]["pressure"].update(io=(0.01,0)),
+            lambda r: r[12]["pss"].update(BEAM=admission.MAX_WORKLOAD_SPREAD+1),
+            lambda r: r.pop(5),
+        ):
+            rows = self.transient_window()
+            # PSS is mutable per row as in real samples.
+            mutation(rows)
+            self.assertFalse(admission.settle_eligible(rows))
+        with patch.object(admission, "gethostname", return_value="dell-server"):
+            self.assertFalse(admission.settle_eligible(self.transient_window()))
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_settle_never_accepts_new_swap_pressure_or_missed_gap(self, _host):
+        last = self.transient_window()[-1]
+        for mutation in (
+            lambda r: r[3].update(swap_out_bytes=r[3]["swap_out_bytes"]+4096),
+            lambda r: r[3]["pressure"].update(io=(3.1,r[3]["pressure"]["io"][1])),
+            lambda r: r[3].update(available_bytes=admission.COEXISTENCE_MIN_AVAILABLE-1),
+            lambda r: r.pop(),
+            lambda r: r[0].update(at=last["at"]+10),
+        ):
+            quiet = self.quiet_after(last, admission.SETTLE_SECONDS)
+            mutation(quiet)
+            with patch.object(admission, "collect_observation", side_effect=lambda r, _: r.extend(quiet)):
+                with self.assertRaises(admission.AdmissionError):
+                    admission.observe_settle(last, [])
+        quiet = self.quiet_after(last, admission.SETTLE_SECONDS)
+        fresh = self.quiet_after(quiet[-1], admission.WINDOW_SECONDS)
+        for row in fresh:
+            row["swap_out_bytes"] += 4096
+        with self.assertRaisesRegex(admission.AdmissionError, "swapped out after preflight"):
+            admission.check_recovered_window(quiet, fresh)
+
     def test_effective_headroom_uses_nested_current_usage_and_mount(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -364,6 +533,7 @@ class ParallelAdmissionTests(unittest.TestCase):
         with (TemporaryDirectory() as directory,
               patch.object(admission, "state_directory", return_value=Path(directory)),
               patch.object(admission, "sample", return_value=immediate),
+              patch.object(admission, "gethostname", return_value="jc-kubuntu"),
               admission.exclusive() as fd):
             request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
                            deep=False, evidence=str(Path(directory) / "evidence"))
@@ -382,6 +552,38 @@ class ParallelAdmissionTests(unittest.TestCase):
                         message = "deferred" if count == 1 else "invalid admission"
                         with self.assertRaisesRegex(admission.AdmissionError, message):
                             admission.authorize_execution_start(request)
+
+    @patch.object(admission, "gethostname", return_value="jc-kubuntu")
+    def test_adapter_cooling_authority_requires_same_explicit_four_profile_and_low_actual_pressure(self, _host):
+        first = self.cooling_samples()[0]
+        immediate = self.cooling_samples()[-1]
+        current = dict(immediate, at=121,
+                       pressure=dict(immediate["pressure"], io=(0.5, immediate["pressure"]["io"][1]+100)))
+        with (TemporaryDirectory() as directory,
+              patch.object(admission, "state_directory", return_value=Path(directory)),
+              admission.exclusive() as fd):
+            request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
+                           deep=False, evidence=str(Path(directory)/"evidence"))
+            identity = admission.process_identity(os.getpid())
+            record = dict(generation="trial", source=request["source"], state="preparing", allocations=[{}]*4)
+            (Path(directory)/"state.json").write_text(json.dumps(record))
+            with self.assertRaisesRegex(admission.AdmissionError, "invalid cooling"):
+                admission.bind_launch(fd, request["source"], 17, False, first, immediate,
+                                      cooling_io=True)
+            admission.bind_launch(fd, request["source"], 17, False, first, immediate,
+                                  four_or_two=True, cooling_io=True)
+            with patch.object(admission.os, "getppid", return_value=os.getpid()), \
+                 patch.object(admission, "process_stat", return_value=["S", os.getpid(), *range(18)]), \
+                 patch.object(admission, "process_identity", return_value=identity), \
+                 patch.object(admission, "sample", return_value=current) as position:
+                admission.authorize_execution_start(request)
+                position.return_value = dict(current, pressure=dict(current["pressure"],
+                    io=(2.3, current["pressure"]["io"][1])))
+                with self.assertRaisesRegex(admission.AdmissionError, "io PSI changed"):
+                    admission.authorize_execution_start(request)
+                position.return_value = dict(current, swap_out_bytes=current["swap_out_bytes"]+4096)
+                with self.assertRaisesRegex(admission.AdmissionError, "swapped out"):
+                    admission.authorize_execution_start(request)
 
     def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):
         request = dict(protocol=1, generation="generation", source={"head": "h", "tree": "t"},

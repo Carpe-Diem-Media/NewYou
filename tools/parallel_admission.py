@@ -4,6 +4,7 @@ from collections import defaultdict, deque
 from contextlib import contextmanager
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -24,10 +25,24 @@ MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
+# Guarded Kubuntu four-or-two only. These caps authorize cooling IO,
+# never increased IO or a launch during real swap/reclaim pressure.
+COEXISTENCE_MIN_AVAILABLE = 15 * 1024 ** 3
+COEXISTENCE_IO_CAP = 3.0
+COEXISTENCE_MEMORY_CAP = 0.10
+SETTLE_SECONDS = 30
+# A historical burst below the stock runtime hard cap can justify waiting,
+# not admission. The accepted window still has the original 16 MiB budget.
+SETTLE_BURST_CEILING = 1024 * MIB
+SETTLE_LATE_MEMORY_CAP = 0.50
 
 
 class AdmissionError(ValueError):
     """The workstation cannot start an opt-in run."""
+
+
+class SwapBudgetExceeded(AdmissionError):
+    """Positive host swap-out exceeded the ordinary prelaunch budget."""
 
 
 def state_directory():
@@ -140,7 +155,8 @@ def check_resources(first, current):
         raise AdmissionError(f'parallel verification deferred: {current["available_bytes"] / MIB:.0f} MiB available; need 7168 MiB')
     delta = current["swap_out_bytes"] - first["swap_out_bytes"]
     if not 0 <= delta <= MAX_SWAP_OUT:
-        raise AdmissionError(f"parallel verification deferred: {delta / MIB:.2f} MiB host swap-out; limit 16 MiB")
+        error = SwapBudgetExceeded if delta > MAX_SWAP_OUT else AdmissionError
+        raise error(f"parallel verification deferred: {delta / MIB:.2f} MiB host swap-out; limit 16 MiB")
 
 
 def is_kubuntu_host():
@@ -154,10 +170,81 @@ def workload_limit(group):
     return MAX_WORKLOAD_SPREAD
 
 
-def check_window(samples):
+def complete_observation(samples, seconds):
+    """Positive complete, bounded observations for new adaptive decisions only."""
+    if len(samples) != seconds // SAMPLE_SECONDS + 1:
+        return False
+    scalar = lambda v: type(v) in (int, float) and math.isfinite(v) and v >= 0
+    try:
+        if any(not scalar(r["at"]) or type(r["available_bytes"]) is not int
+               or r["available_bytes"] < 0 or type(r["swap_out_bytes"]) is not int
+               or r["swap_out_bytes"] < 0
+               or set(r["pss"]) != {"BEAM", "browser", "agent"}
+               or any(type(v) is not int or v < 0 for v in r["pss"].values())
+               or set(r["pressure"]) != set(PSI_LIMITS)
+               or any(len(v) != 2 or not scalar(v[0]) or type(v[1]) is not int or v[1] < 0
+                      for v in r["pressure"].values()) for r in samples):
+            return False
+        if samples[-1]["at"] - samples[0]["at"] < seconds:
+            return False
+        for previous, current in zip(samples, samples[1:]):
+            if (not 0 < current["at"] - previous["at"] <= 2 * SAMPLE_SECONDS
+                    or current["swap_out_bytes"] < previous["swap_out_bytes"]
+                    or any(current["pressure"][k][1] < previous["pressure"][k][1] for k in PSI_LIMITS)):
+                return False
+    except (KeyError, TypeError, ValueError, IndexError, OverflowError):
+        return False
+    return True
+
+
+def bounded_absolute_pressure(row):
+    return (0 <= row["pressure"]["memory"][0] <= COEXISTENCE_MEMORY_CAP
+            and 0 <= row["pressure"]["io"][0] <= COEXISTENCE_IO_CAP)
+
+
+def low_pressure(row):
+    return row["available_bytes"] >= COEXISTENCE_MIN_AVAILABLE and bounded_absolute_pressure(row)
+
+
+def cooling_window(samples):
+    """A complete, high-headroom window is required for the IO exception."""
+    return (is_kubuntu_host() and complete_observation(samples, WINDOW_SECONDS)
+            and all(low_pressure(row) for row in samples))
+
+
+def check_spreads(samples):
+    available = [row["available_bytes"] for row in samples]
+    if max(available) - min(available) > MAX_MEMORY_SPREAD:
+        raise AdmissionError("parallel verification deferred: available memory changed during preflight")
+    for group in samples[0]["pss"]:
+        values = [row["pss"][group] for row in samples]
+        if max(values) - min(values) > workload_limit(group):
+            raise AdmissionError(f"parallel verification deferred: {group} memory changed during preflight")
+
+
+def half_pressure(samples, resource):
+    first, middle, last = samples[0], samples[len(samples) // 2], samples[-1]
+    early = (middle["pressure"][resource][1] - first["pressure"][resource][1]) / (middle["at"] - first["at"])
+    late = (last["pressure"][resource][1] - middle["pressure"][resource][1]) / (last["at"] - middle["at"])
+    return early, late
+
+
+def check_pressure(samples, *, coexistence=False):
+    for resource, (_, limit) in PSI_LIMITS.items():
+        early, late = half_pressure(samples, resource)
+        if min(early, late) < 0 or abs(early - late) / 10000 > limit:
+            if (resource == "io" and coexistence and cooling_window(samples)
+                    and 0 <= late < early <= COEXISTENCE_IO_CAP * 10000):
+                continue
+            raise AdmissionError(f"parallel verification deferred: {resource} PSI changed during preflight")
+
+
+def check_window(samples, *, coexistence=False):
     first, last = samples[0], samples[-1]
     if last["at"] - first["at"] < WINDOW_SECONDS:
         raise AdmissionError("parallel preflight did not observe 120 seconds")
+    if coexistence and (not is_kubuntu_host() or not complete_observation(samples, WINDOW_SECONDS)):
+        raise AdmissionError("guarded four-or-two preflight observation is incomplete or invalid")
     increments = deque(maxlen=3)
     previous = first
     for current in samples:
@@ -169,31 +256,79 @@ def check_window(samples):
         if len(increments) == 3 and all(increments):
             raise AdmissionError("parallel verification deferred: sustained host swap-out")
         previous = current
-    available = [row["available_bytes"] for row in samples]
-    if max(available) - min(available) > MAX_MEMORY_SPREAD:
-        raise AdmissionError("parallel verification deferred: available memory changed during preflight")
-    for group in first["pss"]:
-        values = [row["pss"][group] for row in samples]
-        if max(values) - min(values) > workload_limit(group):
-            raise AdmissionError(f"parallel verification deferred: {group} memory changed during preflight")
-    middle = samples[len(samples) // 2]
-    for resource, (_, limit) in PSI_LIMITS.items():
-        early = (middle["pressure"][resource][1] - first["pressure"][resource][1]) / (middle["at"] - first["at"])
-        late = (last["pressure"][resource][1] - middle["pressure"][resource][1]) / (last["at"] - middle["at"])
-        if min(early, late) < 0 or abs(early - late) / 10000 > limit:
-            raise AdmissionError(f"parallel verification deferred: {resource} PSI changed during preflight")
+    check_spreads(samples)
+    if coexistence and any(not bounded_absolute_pressure(row) for row in samples):
+        raise AdmissionError("guarded four-or-two absolute memory or IO PSI exceeds the prelaunch cap")
+    check_pressure(samples, coexistence=coexistence)
 
 
-def observe(samples):
+def collect_observation(samples, seconds):
     samples.append(sample())
     started = samples[0]["at"]
-    for offset in range(SAMPLE_SECONDS, WINDOW_SECONDS + 1, SAMPLE_SECONDS):
+    for offset in range(SAMPLE_SECONDS, seconds + 1, SAMPLE_SECONDS):
         time.sleep(max(0, started + offset - time.monotonic()))
         samples.append(sample())
-    check_window(samples)
 
 
-def check_change(first, last, current):
+def observe(samples, *, coexistence=False):
+    collect_observation(samples, WINDOW_SECONDS)
+    check_window(samples, coexistence=coexistence)
+
+
+def settle_eligible(samples):
+    """A known transient swap breach may permit one bounded *wait*, not launch."""
+    if not is_kubuntu_host() or not complete_observation(samples, WINDOW_SECONDS):
+        return False
+    first, last = samples[0], samples[-1]
+    if (not all(row["available_bytes"] >= COEXISTENCE_MIN_AVAILABLE for row in samples)
+            or not MAX_SWAP_OUT < last["swap_out_bytes"] - first["swap_out_bytes"] < SETTLE_BURST_CEILING
+            or not low_pressure(last)):
+        return False
+    deltas = [b["swap_out_bytes"] - a["swap_out_bytes"] for a, b in zip(samples, samples[1:])]
+    if any(all(deltas[i:i+3]) for i in range(len(deltas)-2)):
+        return False
+    try:
+        check_spreads(samples)
+        early_cpu, late_cpu = half_pressure(samples, "cpu")
+        _, late_memory = half_pressure(samples, "memory")
+        _, late_io = half_pressure(samples, "io")
+        return (abs(early_cpu - late_cpu) / 10000 <= PSI_LIMITS["cpu"][1]
+                and late_memory / 10000 <= SETTLE_LATE_MEMORY_CAP and late_io / 10000 <= COEXISTENCE_IO_CAP)
+    except (AdmissionError, KeyError, ValueError, ZeroDivisionError):
+        return False
+
+
+def check_settle_gap(previous, current):
+    # No hidden swap or pressure discontinuity between observed stages.
+    if not 0 <= current["at"] - previous["at"] <= SAMPLE_SECONDS:
+        raise AdmissionError("guarded four-or-two settling observation gap is stale")
+    if any(current["pressure"][key][1] < previous["pressure"][key][1] for key in PSI_LIMITS):
+        raise AdmissionError("guarded four-or-two settling pressure counter moved backwards")
+    check_change(previous, previous, current, coexistence=True, guarded_four=True)
+    if not low_pressure(previous) or not low_pressure(current):
+        raise AdmissionError("guarded four-or-two settling pressure is not low")
+
+
+def observe_settle(previous, samples):
+    collect_observation(samples, SETTLE_SECONDS)
+    if (not complete_observation(samples, SETTLE_SECONDS)
+            or any(not low_pressure(row) for row in samples)
+            or any(row["swap_out_bytes"] != previous["swap_out_bytes"] for row in samples)):
+        raise AdmissionError("guarded four-or-two settling did not observe complete zero-swap low-pressure headroom")
+    check_settle_gap(previous, samples[0])
+    check_spreads(samples)
+    check_pressure(samples)
+
+
+def check_recovered_window(settling, samples):
+    """The failed window is not credit; launch only after a new qualifying window."""
+    if not cooling_window(samples):
+        raise AdmissionError("guarded four-or-two fresh window after settling lacks sustained low-pressure headroom")
+    check_settle_gap(settling[-1], samples[0])
+    check_window(samples, coexistence=True)
+
+
+def check_change(first, last, current, *, coexistence=False, guarded_four=False):
     check_resources(first, current)
     if current["swap_out_bytes"] != last["swap_out_bytes"]:
         raise AdmissionError("parallel verification deferred: host swapped out after preflight")
@@ -202,8 +337,19 @@ def check_change(first, last, current):
     for group, before in last["pss"].items():
         if abs(current["pss"][group] - before) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed after preflight")
+    if guarded_four or coexistence:
+        if (not is_kubuntu_host() or any(not bounded_absolute_pressure(row) for row in (first, last, current))
+                or current["at"] < last["at"]
+                or any(current["pressure"][key][1] < last["pressure"][key][1] for key in PSI_LIMITS)):
+            raise AdmissionError("guarded four-or-two absolute PSI cap or pressure counter continuity failed")
     for resource, (_, limit) in PSI_LIMITS.items():
         if abs(current["pressure"][resource][0] - last["pressure"][resource][0]) > limit:
+            if (resource == "io" and coexistence and is_kubuntu_host()
+                    and all(low_pressure(row) for row in (first, last, current))
+                    and 0 <= current["at"] - last["at"]
+                    and all(current["pressure"][key][1] >= last["pressure"][key][1] for key in PSI_LIMITS)
+                    and current["pressure"][resource][0] < last["pressure"][resource][0]):
+                continue
             raise AdmissionError(f"parallel verification deferred: {resource} PSI changed after preflight")
 
 
@@ -216,10 +362,11 @@ def preflight_age(samples):
     return age
 
 
-def recheck(samples, *, original_first=None):
+def recheck(samples, *, original_first=None, coexistence=False):
     current = sample()
     try:
-        check_change(samples[0], samples[-1], current)
+        check_change(samples[0], samples[-1], current, coexistence=coexistence and cooling_window(samples),
+                     guarded_four=coexistence)
         if original_first is not None:
             check_resources(original_first, current)
     except AdmissionError as exc:
@@ -230,10 +377,10 @@ def recheck(samples, *, original_first=None):
     return current
 
 
-def check_execution_start(first, immediate, current):
+def check_execution_start(first, immediate, current, *, coexistence=False, guarded_four=False):
     if not 0 <= current["at"] - immediate["at"] <= SAMPLE_SECONDS:
         raise AdmissionError("parallel preflight expired before preparation")
-    check_change(first, immediate, current)
+    check_change(first, immediate, current, coexistence=coexistence, guarded_four=guarded_four)
 
 
 def process_stat(pid):
@@ -245,9 +392,11 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False):
+def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False, cooling_io=False):
+    if type(cooling_io) is not bool or (cooling_io and not (four_or_two and is_kubuntu_host())):
+        raise AdmissionError("invalid cooling IO admission binding")
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
-                  deep=deep, first=first, immediate=immediate, four_or_two=four_or_two)
+                  deep=deep, first=first, immediate=immediate, four_or_two=four_or_two, cooling_io=cooling_io)
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
@@ -286,4 +435,8 @@ def authorize_execution_start(request):
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
         raise AdmissionError("parallel verification requires a bound canonical handoff preflight") from exc
-    check_execution_start(approval["first"], approval["immediate"], sample())
+    cooling_io = approval.get("cooling_io", False)
+    if type(cooling_io) is not bool or (cooling_io and not (approval["four_or_two"] and is_kubuntu_host())):
+        raise AdmissionError("invalid cooling IO launch evidence")
+    check_execution_start(approval["first"], approval["immediate"], sample(), coexistence=cooling_io,
+                          guarded_four=approval["four_or_two"])
