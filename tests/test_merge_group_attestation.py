@@ -116,7 +116,7 @@ class FakeProvider:
                     "event": "merge_group", "path": q.WORKFLOW, "status": "completed",
                     "conclusion": self.outcome, "run_attempt": ATTEMPT, "check_suite_id": 210,
                     "repository": self.repo, "head_repository": self.repo, "workflow_id": 19,
-                    "created_at": START}
+                    "created_at": START, "run_started_at": START}
         self.run_inventory = {"total_count": 1, "workflow_runs": [self.run]}
         names = ({q.ROUTE, q.FOUNDATION} if rejected else q.SUCCESS_JOBS | q.SKIPS)
         self.jobs = [self.job(name, 300 + i, rejected) for i, name in enumerate(sorted(names))]
@@ -146,7 +146,8 @@ class FakeProvider:
             check["integration_id"] = q.GITHUB_ACTIONS_APP
         rows = [{"type": "pull_request", "parameters": params},
                 {"type": "required_status_checks", "parameters": {
-                    "strict_required_status_checks_policy": branch == "main", "required_status_checks": [check]}},
+                    "strict_required_status_checks_policy": branch == "main",
+                    "do_not_enforce_on_create": False, "required_status_checks": [check]}},
                 {"type": "non_fast_forward"}, {"type": "deletion"}]
         if branch == q.PILOT:
             rows.append({"type": "merge_queue", "parameters": deepcopy(q.QUEUE)})
@@ -328,6 +329,10 @@ class QueueConsumerTest(unittest.TestCase):
             lambda p: p.run.update(event="pull_request"),
             lambda p: p.required.update(run_attempt=2),
             lambda p: p.queue_row.update(mainQueue={"id": "other"}),
+            lambda p: p.queue_row.pop("mainQueue"),
+            lambda p: p.run.update(run_started_at=STAMP),
+            lambda p: (p.rule["rules"][0]["parameters"].update(require_extra_approval_for_unattributed_changes=True),
+                       p.effective[0]["parameters"].update(require_extra_approval_for_unattributed_changes=True)),
             lambda p: p.rule.update(bypass_actors=[{"actor_id": 1}]),
             lambda p: p.effective[-1]["parameters"].update(max_entries_to_build=8),
             lambda p: p.effective.append({"type": "unknown", "ruleset_id": RULESET}),

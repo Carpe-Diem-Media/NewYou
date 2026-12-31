@@ -253,10 +253,12 @@ def rule_snapshot(api, ruleset_id, pr):
     native.verify_native_review_rules(main_effective)
     ordinary_rules = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
     exact_rules(main_rule["rules"], main_effective, 24191860, ordinary_rules)
-    for rows in (main_rule["rules"], main_effective):
-        checks = unique_rows(rows, "type")["required_status_checks"]["parameters"]
-        require(same(checks.get("required_status_checks"), [{"context": FOUNDATION}]),
-                "main protection must remain the existing strict Foundation rule")
+    main_rules = unique_rows(main_rule["rules"], "type")
+    require(same(main_rule["conditions"], {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}})
+            and same(main_rules["required_status_checks"]["parameters"], {
+                "do_not_enforce_on_create": False, "strict_required_status_checks_policy": True,
+                "required_status_checks": [{"context": FOUNDATION}],
+            }), "main protection must remain the existing strict Foundation rule")
     rule = api.get(f"rulesets/{ruleset_id}")
     effective = api.get(f"rules/branches/{PILOT}")
     require(integer(ruleset_id) and ruleset_id != 24191860 and rule.get("id") == ruleset_id
@@ -274,13 +276,15 @@ def rule_snapshot(api, ruleset_id, pr):
         params = indexed["required_status_checks"].get("parameters", {})
         # The isolated pilot's native queue supplies strict composite testing;
         # ordinary main remains protected by its original strict rule above.
-        require(params.get("strict_required_status_checks_policy") is False
-                and same(params.get("required_status_checks"),
-                         [{"context": FOUNDATION, "integration_id": GITHUB_ACTIONS_APP}]),
-                "pilot required check differs from approved queue-only policy")
+        require(same(params, {"do_not_enforce_on_create": False,
+                             "strict_required_status_checks_policy": False,
+                             "required_status_checks": [{"context": FOUNDATION, "integration_id": GITHUB_ACTIONS_APP}]})
+                and all(same(indexed[k].get("parameters"), main_rules[k].get("parameters"))
+                        for k in ("pull_request", "non_fast_forward", "deletion")),
+                "pilot required check or retained review/branch protection differs")
     q = api.queue(pr)
     require(q.get("databaseId") == REPO_ID and q.get("nameWithOwner") == REPO
-            and q.get("mainQueue") is None and isinstance(q.get("pilotQueue"), dict)
+            and "mainQueue" in q and q["mainQueue"] is None and isinstance(q.get("pilotQueue"), dict)
             and same(q["pilotQueue"].get("configuration"), GRAPH_CONFIG),
             "actual GraphQL queue configuration differs")
     entries = q["pilotQueue"]["entries"]
@@ -315,7 +319,7 @@ def latest_group_run(api, record):
             and all(integer(row.get("run_attempt")) for row in rows),
             "incomplete or mixed latest exact group run inventory")
     fields = ("id", "run_attempt", "head_sha", "head_branch", "event", "path",
-              "workflow_id", "check_suite_id", "status", "conclusion")
+              "workflow_id", "check_suite_id", "status", "conclusion", "run_started_at", "created_at")
     require(all(same(rows[0].get(key), record.get(key)) for key in fields)
             and all(timestamp(row.get("created_at")) <= timestamp(rows[0].get("created_at")) for row in rows),
             "selected group run or attempt is superseded or unavailable")
@@ -462,7 +466,8 @@ def member(api, pair, entry, start):
             and difference.get("merge_base_commit", {}).get("sha") == entry["base"],
             "candidate member differs from its single approved pilot addition")
     actual_files = api.pages(f"pulls/{entry['pr']}/files?per_page=100")
-    require(p.get("changed_files") == 1 and len(actual_files) == 1
+    require(type(p.get("changed_files")) is int and p["changed_files"] == 1 and len(actual_files) == 1
+            and isinstance(actual_files[0], dict) and "previous_filename" not in actual_files[0]
             and actual_files[0].get("filename") == entry["path"]
             and actual_files[0].get("status") == "added"
             and actual_files[0].get("sha") == entry["blob"],
@@ -625,7 +630,8 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
     last = pair["entries"][-1]
     q, rules, effective = rule_snapshot(api, ruleset_id, last["pr"])
     require(q["pilotQueue"]["id"] == pair["queue_id"], "actual native queue identity differs")
-    start = timestamp(jobs[ROUTE]["started_at"])
+    start = timestamp(record.get("run_started_at"))
+    require(start <= timestamp(jobs[ROUTE]["started_at"]), "group route started before the recorded run")
     prs = [member(api, pair, e, start) for e in pair["entries"]]
     require(q["pullRequest"]["number"] == last["pr"]
             and q["pullRequest"]["headRefOid"] == last["source_head"]
