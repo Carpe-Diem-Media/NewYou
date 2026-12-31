@@ -192,29 +192,59 @@ def retained_paging_frame(frame,row,admission=None, *, floor="setup"):
 
 
 
-# No released first-anchor-compatible engine is approved yet. Bind this
-# exact immutable release (version, release commit, executable digest) only
-# together with the reviewed future pin; v1.5.1 retains its original replay.
-QUIET_PREFLIGHT_ANCHOR_RELEASE = None
+# The first-anchor semantics belong only to this exact released executable.
+# This is not a version-only check and never admits a historical live mode.
+QUIET_PREFLIGHT_ANCHOR_RELEASE = {
+    "version": "1.5.2",
+    "release": "35344b66fa47db4528edb4bacc9f6c3495faadf1",
+    "sha256": "7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59",
+}
 
 
-def quiet_preflight_anchor(record):
-    if QUIET_PREFLIGHT_ANCHOR_RELEASE is None:
+def quiet_preflight_anchor(row,record, *, historical=False):
+    """Select the exact meter; old clean evidence can be inspected only explicitly.
+
+    Historical replay is paging analysis of the retained archive, not a
+    current canonical receipt, owner/engine authorization or physical cleanup.
+    """
+    ci.require(type(historical) is bool,"unknown retained paging replay route")
+    if historical:
+        ci.require(ci.ci_pair.same_json(record.get("engine_pin"),dual.HISTORICAL_RELEASE_V151)
+                   and record.get("state")=="completed" and record.get("cleanup")=="clean"
+                   and row.get("status")=="clean" and row.get("drained") is True,
+                   "historical paging replay requires exact v1.5.1 completed clean custody")
+        dual.validate_row(row,{"mode":row["mode"]},row["lane"])
+        op=row["operation"]
+        ci.require(dual.legacy.identifier(row["mode"]) and isinstance(op,dict)
+                   and op["kind"]=="engine" and op["phase"]=="clean"
+                   and op["generation"]==record.get("generation") and dual.legacy.identifier(op["generation"])
+                   and dual.legacy.valid_identity(op["launch"]) and op["launch"]==record.get("owner")
+                   and record.get("checkout")==row["checkout"]
+                   and record.get("source")=={k:row["binding"][k] for k in ("head","tree")}
+                   and record.get("profile")=="dual-four-"+row["lane"]
+                   and record.get("lane")==row["lane"] and record.get("consumer_mode")==row["mode"]
+                   and record.get("lane_lease")==row["lease"]
+                   and ci.ci_pair.same_json(record.get("scope"),row["scope"])
+                   and ci.ci_pair.same_json(record.get("seed"),row["seed"])
+                   and ci.ci_pair.same_json(record.get("deep"),row["deep"])
+                   and ci.ci_pair.same_json(record.get("requested_workers"),row["requested"]),
+                   "historical paging replay is not bound to its exact clean archived lane")
         return False
-    ci.require(isinstance(QUIET_PREFLIGHT_ANCHOR_RELEASE,dict)
-               and QUIET_PREFLIGHT_ANCHOR_RELEASE.get("version")=="1.5.2"
-               and ci.ci_pair.same_json(QUIET_PREFLIGHT_ANCHOR_RELEASE,dual.approved_pin()),
+    ci.require(ci.ci_pair.same_json(QUIET_PREFLIGHT_ANCHOR_RELEASE,dual.approved_pin()),
                "quiet first-preflight anchor release is not the approved engine pin")
-    return ci.ci_pair.same_json(record.get("engine_pin"),QUIET_PREFLIGHT_ANCHOR_RELEASE)
+    ci.require(ci.ci_pair.same_json(record.get("engine_pin"),QUIET_PREFLIGHT_ANCHOR_RELEASE),
+               "retained paging evidence is not from the approved first-anchor engine pin")
+    return True
 
 
-def replay_dual_paging(run,evidence,row,record,hashes):
+def replay_dual_paging(run,evidence,row,record,hashes, *, historical=False):
     """Bind whole-operation origin, complete preflight and actual setup frames.
 
     Runtime resource frames remain the signed engine's measured evidence;
     independently verify raw counter/clock/whole hard cap and scope invariants.
     Do not claim to infer the engine's forced-vs-periodic scheduling from logs.
     """
+    quiet_first=quiet_preflight_anchor(row,record,historical=historical)
     origin=row["swap_witness"]
     dual.validate_dual_paging(origin,aligned=True)
     dual.require_dual_prelaunch_budget(origin)
@@ -228,7 +258,6 @@ def replay_dual_paging(run,evidence,row,record,hashes):
                and len(preflight["samples"])==25,"retained dual preflight incomplete")
     samples=preflight["samples"]
     current=origin
-    quiet_first=quiet_preflight_anchor(record)
     for i,frame in enumerate(samples):
         retained_paging_frame(frame,row,samples[0])
         if i:

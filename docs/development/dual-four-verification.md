@@ -1,6 +1,6 @@
 # WELL-579 coordinated dual-four verification
 
-Status: **released paging-witness qualification pin (WELL-586), not enabled or qualified**.
+Status: **released v1.5.2 quiet-first-anchor qualification pin (WELL-586), not enabled or qualified for this release**.
 The prior independently verified opt-in DevCore [v1.5.0 prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.0)
 release `505261397`, signed annotated tag
 `8419f2e35f00ca1cd2bb40a1cbb99f13b677f2b5`, reviewed merged commit
@@ -12,8 +12,8 @@ are historical qualification provenance, not a compatible active pin for
 this successor. Two actual v1.5.0 Dot2 admissions deferred before test or
 DB allocation on observed global page-out; their causes were not proven.
 Stock v1.3.1 and the exact legacy journal were restored through the supported
-rollback. The new active lane record requires schema 2 and the coordinated
-v1.5.1 witness contract. Actual [DevCore v1.5.1 opt-in prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.1)
+rollback. The prior schema-2 active lane record introduced the coordinated
+v1.5.1 witness contract. Historical [DevCore v1.5.1 opt-in prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.1)
 release `505376099`, verified signed annotated tag
 `8ee9756d8dca790ccf3f8386d3b04e9b64e2dc5e`, peels to verified reviewed merged
 commit `ffe5c9fc93f9c8019ac470db63221acf8a232598` (tree
@@ -22,14 +22,41 @@ commit `ffe5c9fc93f9c8019ac470db63221acf8a232598` (tree
 `becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e`,
 and checksum companion `978126167` (82 bytes), SHA-256
 `9d04fe596fd8f466e9778dfb5ae8c1d5f54d985a4b96e73d53ac3512ea7b1bd0`,
-are independently verified against the actual named checksum. GitHub reports
-the prerelease mutable, so the consumer pins exact signed peeled commit and
-executable bytes, not the tag name alone or the earlier reviewed source head.
-The actual stable latest and legacy stock verification remain unchanged.
-No version-only, old-record, private-binary or tag-name reuse. Do not bypass
-the journal, change the common lock inode, install or activate before the
-reviewed pin lands, actual published-byte rehearsal and separate current
-owner-authorized cutover prerequisites are met.
+are independently verified against the actual named checksum. Those bytes
+remain historical evidence only; neither a completed old receipt nor an old
+active mode becomes current v1.5.2 proof.
+
+Actual [DevCore v1.5.2 opt-in prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.2)
+release `505822255`, verified signed annotated tag
+`64d090d71b7e11beeedf41c6dd3d15e3197b2202`, peels to reviewed merged commit
+`35344b66fa47db4528edb4bacc9f6c3495faadf1` (tree
+`60019be27d70f6616ab4ce523da48e59d4c3edf7`), after both real resulting-main CI jobs
+succeeded. Authenticated actual downloaded executable asset `980155668`
+(273161 bytes), SHA-256
+`7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59`,
+and checksum asset `980155669` (82 bytes), SHA-256
+`51c5ffa84eb8e37e46ad4cfa2d56ade9c35997cc8d4b049f02d875e972f3c8f4`,
+match the released Git executable and named checksum. Pin the exact signed
+peeled commit and executable bytes, not the tag name alone or earlier
+reviewed source head. The prior published-byte isolated installer/rollback
+rehearsal is separate from live installation. Stable latest and legacy stock
+verification remain unchanged.
+
+The new live pin accepts only v1.5.2. Before running the new-pin consumer
+against a workstation still in the previous mode, preserve the exact
+v1.5.1 consumer source and original executable/backup. Independently prove
+both previous lanes terminal, clean/drained and physically absent, complete
+the supported old-engine clean-record archive, restore the verified stock
+v1.3.1 executable, and complete the supported rollback using the exact old
+consumer. Preserve its lane/archive/original legacy bytes and the original
+common lock inode. Do not run this new consumer's recovery or rollback
+against an old active or quarantined mode, edit the mode pin in place,
+adopt old rows, or transfer a historical receipt into a current merge gate.
+Only after the candidate's own current reviewed gates and protected merge,
+separate owner-authorized quiescence/installation and artifact recheck may
+the new exact pin activate a fresh mode. Its own rollback restores stock
+and preserves its separate exact clean archive. No version-only, old-record,
+private-binary or tag-name reuse, and no bypass of the journal or lock inode.
 
 The supported future local invocation is the existing canonical handoff,
 with explicit opt-in parallel approval and `--four-or-two --dual-lane dot`
@@ -70,7 +97,21 @@ positive measured intervals, missing evidence, low headroom and cap/scope
 violations fail closed. Counter-unchanged intervals do not invent a new origin.
 The actual engine validates and copies the frozen witness through the exact
 owner, source, lane, generation and held descriptors, then performs its own
-complete 120-second preflight and actual setup/runtime checks. Worker adapter
+complete 120-second preflight and actual setup/runtime checks. The v1.5.2
+first-sample-only correction aligns the inherited partial quiet interval to
+the actual first engine endpoint when its before/after counters equal the
+prior last and interval counter, and the normal step did not already close
+an interval or change the streak. This preserves the single original
+counter, low-watermark/all-high history, cumulative budget, prior positive
+streak, measured cadence, true positive-gap limit, pressure and kernel
+custody checks. No later frame, pending or first positive read, unknown gap
+or actual incomplete interval may re-anchor. The observed historical
+two-frame failure prefix is explanatory and deterministic synthetic replay,
+not an actual successful historical admission. The exact new pin selects
+this same replay once; explicit historical paging-only analysis of the
+archived v1.5.1 completed-clean exact lane and engine keeps the original
+meter. Such analysis cannot produce a new canonical receipt or grant
+current execution/cleanup authority. Worker adapter
 capacity rechecks validate the same original hard budget and their actual
 short bracket; they do not mutate the lane record or assume unobserved engine
 history. Both full requested reservations, raw reserve, effective affinity,

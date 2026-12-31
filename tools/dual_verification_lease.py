@@ -48,15 +48,22 @@ DUAL_PAGING_INTERVAL_MIN = 4.5
 DUAL_PAGING_INTERVAL_MAX = 6.0
 DUAL_PAGING_HARD_MAX = 64*MIB
 CGROUP = Path("/sys/fs/cgroup")
-ENGINE_SOURCE = "b8288ca3c4457bfeaf791f13fd5ec9388def915b"
-ENGINE_SOURCE_SHA256 = "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e"
-# Verified signed v1.5.1 tag's peeled merged release commit and authenticated
-# executable bytes, not the earlier reviewed source head. The old active
-# row/engine must not be reused. Real cutover remains separately governed.
-APPROVED_RELEASE = {
+ENGINE_SOURCE = "db68230fe2a4c4a76fb1d704a1c623e595a55765"
+ENGINE_SOURCE_SHA256 = "7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59"
+# Exact prior released bytes for historical clean evidence only. They never
+# grant this consumer live mode, executable, recovery or activation authority.
+HISTORICAL_RELEASE_V151 = {
     "version": "1.5.1",
     "release": "ffe5c9fc93f9c8019ac470db63221acf8a232598",
     "sha256": "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e",
+}
+# Signed v1.5.2 tag's peeled merged release commit and authenticated
+# executable bytes, not the earlier reviewed source head. Roll back/archive
+# the prior mode using its exact old consumer first. Cutover is separate.
+APPROVED_RELEASE = {
+    "version": "1.5.2",
+    "release": "35344b66fa47db4528edb4bacc9f6c3495faadf1",
+    "sha256": "7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59",
 }
 COMMON = "parallel.lock"
 JOURNAL = "full-lease.json"
@@ -249,7 +256,7 @@ def held_descriptor(path, pid, fd, *, shared):
 
 def valid_pin(pin):
     return (isinstance(pin,dict) and set(pin)=={"version","release","sha256"}
-            and pin["version"]=="1.5.1" and isinstance(pin["release"],str)
+            and pin["version"]=="1.5.2" and isinstance(pin["release"],str)
             and SHA.fullmatch(pin["release"]) and isinstance(pin["sha256"],str) and HASH.fullmatch(pin["sha256"]))
 
 
