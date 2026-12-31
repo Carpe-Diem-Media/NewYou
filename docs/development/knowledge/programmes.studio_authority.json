@@ -7,7 +7,7 @@
     "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "6799ec20d25f63bec9f2cf4b5a64bab934f4557e",
+    "git_sha": "3357727d0d3ec8fb6508ed4c4385c30c74b6a155",
     "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -314,7 +314,7 @@
       ]
     },
     {
-      "summary": "GET /operations and /operations/studio reuse the encrypted Identity session projection. Check the paired local source and list assigned Programmes on mount and reconnect. Recheck selection through read_assigned. Keep private names encrypted in socket state. POST a session-bound intent and private name through the protected CSRF boundary, then reload owner state. Clear details on denial.",
+      "summary": "GET /operations and /operations/studio reuse the encrypted Identity session projection. Check the paired local source and list assigned Programmes on mount and reconnect. Recheck selection through read_assigned. Keep private names encrypted in socket state. POST a session-bound intent and private name through the protected CSRF boundary, then reload owner state. Clear details on denial. MG-472-03 keeps the protected overview behind Studio assurance even without an assignment. The Operations and Overview label pairs apply only to this internal TEST shell. The existing preview and separate pricing and methodology scopes remain independent.",
       "source_ids": [
         "entry",
         "live",
@@ -498,9 +498,11 @@
       "cases": [
         "Operations links only assigned authors to their Programmes",
         "Chrome uses scoped Operations in both languages across access loss",
-        "owner views and POST data stay out of request and LiveView diagnostics"
+        "owner views and POST data stay out of request and LiveView diagnostics",
+        "private name confirmation respects trimming and the original receipt",
+        "copy withdrawal, restricted returns and disablement close outstanding requests"
       ],
-      "proves": "S1 and S6 exercise learner navigation, both assignments, revocation, reconnect, keyboard, narrow and desktop layouts, copy withdrawal and private name isolation.",
+      "proves": "S1 and S6 exercise learner navigation, both assignments, revocation, reconnect, keyboard, narrow and desktop layouts, copy withdrawal and private name isolation. The sessionless preview remains available after revocation. Withdrawal redirects to localized sign-in. Confirmation compares the stored name with trimmed input while the receipt binds the original bytes.",
       "limits": "Run on disposable TEST with BROWSER_TOOLS_ROOT for the browser case. Committed races remain in the separate S2\u2013S5 proof.",
       "source_ids": [
         "web_test",
@@ -663,13 +665,13 @@
       "id": "live",
       "path": "lib/new_you_web/live/studio_live.ex",
       "symbol": "Programmes.list_assigned",
-      "sha256": "520882c41d84cdacd80192f736e87e86d88330c8ad6ec4021440fa67588c510f"
+      "sha256": "88de5a1173ca1119c2bf25f5fa66c0ee26e84413ecf1f21ff7c133ef8e065d7a"
     },
     {
       "id": "transport",
       "path": "lib/new_you_web/studio_transport.ex",
       "symbol": "Programmes.rename",
-      "sha256": "c1f7b28bc973f8e38d8308c9566140c6e34484d748ba5a5b37244bd9bb1a95c5"
+      "sha256": "8960eddaf35b2ab9f9350b704451e79e5a71ffbcbfcfe221148c835a1d4adb33"
     },
     {
       "id": "copy",
@@ -681,13 +683,13 @@
       "id": "web_test",
       "path": "test/new_you_web/live/studio_live_test.exs",
       "symbol": "Operations links only assigned authors",
-      "sha256": "b6ed3214724c324b6ad50bcb040b584ff961a3d353d940103b07470f32f6368d"
+      "sha256": "822b94bb8528077644628469ced847052a64d772be7d13c222a99d979b4c342a"
     },
     {
       "id": "browser",
       "path": "test/assets/studio_browser.mjs",
       "symbol": "window.liveSocket.disconnect",
-      "sha256": "13c07bc096c8629773970c7cc1fadd0e0f2a2a32ce37126877211df0066a22bc"
+      "sha256": "d55c2626df19e2fb38deca41e1088b254c8dba73add7cc43abdcf1b5511b31f9"
     }
   ]
 }
