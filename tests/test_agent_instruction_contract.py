@@ -110,6 +110,24 @@ class AgentInstructionContractTests(unittest.TestCase):
         self.assertIn('continue-on-error: true', workflow)
         self.assertNotIn('tools.knowledge_capture check --metadata-json', workflow)
 
+    def test_routine_delivery_commands_bind_exact_branch_only_options(self):
+        import shlex
+        from tools import newyou_attest
+        gate = (ROOT / 'docs/development/foundation-integrity-merge-gate.md').read_text()
+        commands = [shlex.split(line) for line in gate.replace('\\\n', ' ').splitlines()
+                    if line.startswith('git ') and ' push ' in line]
+        expected = [
+            ['git', *newyou_attest.HTTPS_OPTIONS, 'push', *newyou_attest.BRANCH_PUSH_FLAGS,
+             newyou_attest.HTTPS_URL, '$AFTER:$REF'],
+            ['git', *newyou_attest.PUSH_OPTIONS, 'push', *newyou_attest.BRANCH_PUSH_FLAGS,
+             newyou_attest.SSH_URL, '$AFTER:$REF'],
+        ]
+        self.assertEqual(commands, expected)
+        for command in commands:
+            self.assertNotIn('--no-verify', command)
+            self.assertNotIn('--force', command)
+            self.assertNotIn('--force-with-lease', command)
+
     def test_handoff_sequence_and_cost_controls_are_consistent(self):
         for document in (self.agents, self.ticket, self.verify):
             self.assertIn('local verification → optional OCR → required exact-head hosted CI → required independent Master Gate', document)

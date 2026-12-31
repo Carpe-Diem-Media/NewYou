@@ -24,7 +24,11 @@ PR_ACCOUNTS = {AGENT_LOGIN: AGENT_ID, FOUNDER_LOGIN: FOUNDER_ID}
 CODEOWNERS = f'* @{FOUNDER_LOGIN} @{AGENT_LOGIN}\n'
 HTTPS_URL = f'https://github.com/{REPOSITORY}.git'
 SSH_URL = f'git@github.com:{REPOSITORY}.git'
-HTTPS_OPTIONS = ('-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential')
+PUSH_OPTIONS = ('-c', 'push.pushOption=')
+HTTPS_OPTIONS = (*PUSH_OPTIONS, '-c', 'credential.helper=', '-c',
+                 'credential.helper=!gh auth git-credential', '-c', 'http.extraHeader=')
+BRANCH_PUSH_FLAGS = ('--no-all', '--no-mirror', '--no-tags', '--no-follow-tags',
+                     '--recurse-submodules=no', '--no-force-if-includes')
 ZERO_SHA = '0' * 40
 ACTIVITY_LIMIT = 100
 PUSH_PROOF_AGE = timedelta(minutes=10)
@@ -202,20 +206,45 @@ def _transport_environment() -> None:
             'routine push trace/debug environment must be disabled')
 
 
+def _require_no_config_matches(name: str, value: str | None, options, diagnostic: str) -> None:
+    """Git filters values itself; the result contains names only, never headers or credentials."""
+    args = [*options, 'config', '--null', '--name-only', '--get-regexp', name]
+    if value is not None:
+        args.append(value)
+    result = _git(*args, allowed=(0, 1))
+    # Git exit 1 with no output is the only clean absence result. A matching
+    # key, malformed output, or diagnostic makes this proof unavailable.
+    require(result.returncode == 1 and not result.stdout and not result.stderr, diagnostic)
+
+
 def _canonical_url(url: str, options=()) -> None:
+    # A literal URL must not also be a configured remote name (which could
+    # select a different push URL or receive-pack even with an explicit ref).
+    _require_no_config_matches(r'^remote\.' + re.escape(url) + r'\.', None, options,
+                               'canonical routine push URL is a configured remote name')
+    # Git rewrite values are literal prefixes. Reject every matching fetch or
+    # push rewrite, including empty/malformed prefixes, without reading them.
+    prefixes = '|'.join(re.escape(url[:length]) for length in range(len(url) + 1))
+    _require_no_config_matches(r'^url\..*\.(insteadof|pushinsteadof)$',
+                               f'^({prefixes})$', options,
+                               'canonical routine push URL has a configured rewrite')
     expanded = _git(*options, 'ls-remote', '--get-url', url).stdout.strip()
     require(expanded == url, 'canonical routine push URL is rewritten')
-    # Check both fetch and push-specific effective rewrites. Never display them.
-    config = _git(*options, 'config', '--get-regexp',
-                  r'^url\..*\.(insteadof|pushinsteadof)$', allowed=(0, 1))
-    for line in config.stdout.splitlines():
-        parts = line.split(None, 1)
-        require(len(parts) == 2 and bool(parts[1]), 'URL rewrite configuration is ambiguous')
-        require(not url.startswith(parts[1]), 'canonical routine push URL has a configured rewrite')
+
+
+def _branch_push_context(options) -> None:
+    # Both documented commands clear inherited push options and disable
+    # implicit branch/tag/mirror/submodule updates explicitly. A nonempty
+    # configured server option is still ambiguous, even if later reset.
+    _require_no_config_matches(r'^push\.pushoption$', '!^$', options,
+                               'routine push has configured server push options')
 
 
 def _url_config(name: str, options=()) -> str:
+    """Read only an already allowlisted, non-secret effective scalar."""
     result = _git(*options, 'config', '--get-urlmatch', name, HTTPS_URL, allowed=(0, 1))
+    require(not result.stderr and (result.returncode == 0 or not result.stdout),
+            'effective routine push configuration is unavailable')
     return result.stdout.strip() if result.returncode == 0 else ''
 
 
@@ -223,13 +252,27 @@ def _https_transport(actor: str) -> None:
     require(not os.environ.get('GIT_SSH_COMMAND'), 'HTTPS transport conflicts with SSH override')
     require(os.environ.get('GIT_TERMINAL_PROMPT') == '0', 'HTTPS routine push requires non-interactive credentials')
     _canonical_url(HTTPS_URL, HTTPS_OPTIONS)
+    _branch_push_context(HTTPS_OPTIONS)
+    diagnostic = 'HTTPS credential or TLS configuration does not match the approved helper context'
+    # A single --get-urlmatch can hide earlier multivalue headers/helpers or
+    # differently scoped values. Conservatively reject every unsupported
+    # entry, even if a later empty setting would appear to clear it.
+    _require_no_config_matches(r'^credential(\..*)?\.helper$',
+                               '!^(!gh auth git-credential)?$', HTTPS_OPTIONS, diagnostic)
+    _require_no_config_matches(r'^credential(\..*)?\.username$',
+                               f'!^({actor})?$', HTTPS_OPTIONS, diagnostic)
+    _require_no_config_matches(r'^http(\..*)?\.(extraheader|cookiefile|sslcert|sslkey|proxy|curloptresolve)$',
+                               '!^$', HTTPS_OPTIONS, diagnostic)
+    _require_no_config_matches(r'^http(\..*)?\.sslverify$',
+                               '!^([Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]|1)$',
+                               HTTPS_OPTIONS, diagnostic)
+    _require_no_config_matches(r'^core\.askpass$', '!^$', HTTPS_OPTIONS, diagnostic)
+    # The only values remaining for these scalar probes are fixed nonsecret
+    # helper names, the authenticated account login, or approved booleans.
     require(_url_config('credential.helper', HTTPS_OPTIONS) == '!gh auth git-credential'
             and _url_config('credential.username', HTTPS_OPTIONS) in ('', actor)
-            and not _url_config('http.extraHeader', HTTPS_OPTIONS)
-            and not _url_config('http.cookieFile', HTTPS_OPTIONS)
-            and _url_config('http.sslVerify', HTTPS_OPTIONS).lower() in ('', 'true', 'yes', 'on', '1')
-            and not _git('config', '--get-all', 'core.askpass', allowed=(0, 1)).stdout.strip(),
-            'HTTPS credential or TLS configuration does not match the approved helper context')
+            and _url_config('http.sslVerify', HTTPS_OPTIONS).lower() in ('', 'true', 'yes', 'on', '1'),
+            diagnostic)
 
 
 def _ssh_options(public_key: str) -> list[str]:
@@ -279,7 +322,8 @@ def _ssh_transport(actor: str, public_key: str) -> None:
     # The probe itself executes a fixed argv, never arbitrary shell text.
     require(os.environ.get('GIT_SSH_COMMAND') == shlex.join(options),
             'SSH planned Git command differs from explicit approved transport')
-    _canonical_url(SSH_URL)
+    _canonical_url(SSH_URL, PUSH_OPTIONS)
+    _branch_push_context(PUSH_OPTIONS)
     result = _probe([*options, '-T', 'git@github.com'], allowed=(1,))
     greeting = f"Hi {actor}! You've successfully authenticated, but GitHub does not provide shell access."
     require((result.stdout + result.stderr).strip() == greeting,

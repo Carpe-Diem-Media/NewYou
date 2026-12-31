@@ -110,16 +110,17 @@ class RoutinePushTransportTests(RoutinePushTestCase):
         self.addCleanup(terminal.stop)
         expected = {'credential.helper': '!gh auth git-credential', 'credential.username': 'JC-Agents'}
         for override in ({}, {'credential.helper': 'unapproved'},
-                         {'credential.username': 'JCSchoeman96'}, {'http.extraHeader': 'synthetic-canary'},
-                         {'http.cookieFile': 'unknown'}, {'http.sslVerify': 'false'}):
+                         {'credential.username': 'JCSchoeman96'}, {'http.sslVerify': 'false'}):
             config = dict(expected, **override)
             with self.subTest(override=list(override)), \
                  self.patch.object(attest, '_canonical_url') as canonical, \
                  self.patch.object(attest, '_url_config', side_effect=lambda k, _: config.get(k, '')), \
-                 self.patch.object(attest, '_git', return_value=self.result()):
+                 self.patch.object(attest, '_require_no_config_matches') as filters:
                 if not override:
                     attest._https_transport(attest.AGENT_LOGIN)
                     canonical.assert_called_once_with(attest.HTTPS_URL, attest.HTTPS_OPTIONS)
+                    self.assertEqual(filters.call_count, 6)
+                    self.assertTrue(all(call.args[2] == attest.HTTPS_OPTIONS for call in filters.call_args_list))
                 else:
                     with self.assertRaises(attest.AttestationError) as failure:
                         attest._https_transport(attest.AGENT_LOGIN)
@@ -131,18 +132,131 @@ class RoutinePushTransportTests(RoutinePushTestCase):
     def test_explicit_url_probe_rejects_fetch_and_push_rewrite_including_hidden_target(self):
         for url in (attest.HTTPS_URL, attest.SSH_URL):
             with self.subTest(url=url), self.patch.object(attest, '_git',
-                    side_effect=[self.result(url), self.result(code=1)]):
+                    side_effect=[self.result(code=1), self.result(code=1), self.result(url)]) as git:
                 attest._canonical_url(url)
-            for rule in ('insteadof', 'pushinsteadof'):
-                config = f'url.synthetic-canary-target.{rule} {url[:12]}'
-                with self.subTest(rule=rule), self.patch.object(attest, '_git',
-                        side_effect=[self.result(url), self.result(config)]):
+                self.assertTrue(all('--name-only' in call.args for call in git.call_args_list[:2]))
+                self.assertEqual(git.call_args_list[-1].args, ('ls-remote', '--get-url', url))
+            for config in ('url.synthetic-canary-target.insteadof',
+                           'url.synthetic-canary-target.pushinsteadof'):
+                with self.subTest(config=config), self.patch.object(attest, '_git',
+                        side_effect=[self.result(code=1), self.result(config + '\0')]) as git:
                     with self.assertRaises(attest.AttestationError) as failure:
                         attest._canonical_url(url)
                     self.assertNotIn('synthetic-canary', str(failure.exception))
-            with self.patch.object(attest, '_git', return_value=self.result('unexpected')):
+                    self.assertEqual(git.call_count, 2)  # no expanded URL probe
+            with self.patch.object(attest, '_git', side_effect=[self.result('remote.synthetic-canary.pushurl\0')]) as git:
+                with self.assertRaisesRegex(attest.AttestationError, 'configured remote name') as failure:
+                    attest._canonical_url(url)
+                self.assertNotIn('synthetic-canary', str(failure.exception))
+                self.assertEqual(git.call_count, 1)
+            with self.patch.object(attest, '_git',
+                                   side_effect=[self.result(code=1), self.result(code=1), self.result('unexpected')]):
                 with self.assertRaisesRegex(attest.AttestationError, 'rewritten'):
                     attest._canonical_url(url)
+
+    def test_name_only_config_absence_is_fail_closed(self):
+        for response in (self.result(), self.result('http.synthetic-canary.extraheader\0'),
+                         self.result(stderr='synthetic-canary', code=1),
+                         self.result('synthetic-canary', code=1)):
+            with self.patch.object(attest, '_git', return_value=response) as git:
+                with self.assertRaisesRegex(attest.AttestationError, 'fixed category') as failure:
+                    attest._require_no_config_matches(r'^http\.extraheader$', '!^$', attest.HTTPS_OPTIONS,
+                                                     'fixed category')
+                self.assertNotIn('synthetic-canary', str(failure.exception))
+                self.assertIn('--name-only', git.call_args.args)
+                self.assertIn('--null', git.call_args.args)
+        with self.patch.object(attest, '_git', return_value=self.result(code=1)):
+            attest._require_no_config_matches(r'^http\.extraheader$', '!^$', attest.HTTPS_OPTIONS,
+                                             'fixed category')
+
+    def test_actual_synthetic_git_config_multivalue_and_scoped_auth_refusals(self):
+        # No network, helper execution, live HOME/config or actual push.
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import subprocess
+        for actor in attest.PR_ACCOUNTS:
+            with self.subTest(actor=actor), TemporaryDirectory() as directory:
+                root = Path(directory)
+                home = root / 'home'
+                home.mkdir()
+                repo = root / 'repo'
+                repo.mkdir()
+                with self.patch.dict('os.environ', {'HOME': str(home), 'GIT_CONFIG_GLOBAL': '/dev/null',
+                                                    'GIT_CONFIG_NOSYSTEM': '1', 'GIT_TERMINAL_PROMPT': '0'}):
+                    def git(*args, allowed=(0,)):
+                        result = attest._probe(['git', '-C', str(repo), *args], allowed)
+                        if '--name-only' in args:
+                            self.assertNotIn('synthetic-canary-value', result.stdout)
+                        return result
+
+                    git('init', '-q')
+                    def add(key, value):
+                        git('config', '--local', '--add', key, value)
+
+                    with self.patch.object(attest, '_git', side_effect=git):
+                        attest._https_transport(actor)
+                        add('credential.https://github.com.helper', '')
+                        add('credential.https://github.com.helper', '!gh auth git-credential')
+                        add('credential.https://github.com.username', actor)
+                        add('http.https://github.com/.extraHeader', '')
+                        add('http.https://github.com/.extraHeader', '')
+                        add('http.https://github.com/.sslVerify', 'true')
+                        attest._https_transport(actor)
+                        # Inherited generic or URL-specific values can be
+                        # hidden by later empty or approved scalar results.
+                        other = attest.FOUNDER_LOGIN if actor == attest.AGENT_LOGIN else attest.AGENT_LOGIN
+                        cases = (
+                            ('credential.helper', 'synthetic-canary-value', ''),
+                            ('credential.https://github.com/Carpe-Diem-Media.helper',
+                             'synthetic-canary-value', '!gh auth git-credential'),
+                            ('credential.https://github.com/Carpe-Diem-Media.username', other, actor),
+                            ('http.extraHeader', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.extraHeader', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.cookieFile', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.sslVerify', 'false', 'true'),
+                            ('http.https://github.com/Carpe-Diem-Media.sslVerify', '', 'true'),
+                            ('http.https://github.com/Carpe-Diem-Media.sslCert', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.sslKey', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.proxy', 'synthetic-canary-value', ''),
+                            ('http.https://github.com/Carpe-Diem-Media.curloptResolve', 'synthetic-canary-value', ''),
+                            ('core.askpass', 'synthetic-canary-value', ''),
+                        )
+                        for key, unsafe, reset in cases:
+                            with self.subTest(key=key):
+                                add(key, unsafe)
+                                add(key, reset)
+                                with self.assertRaises(attest.AttestationError) as failure:
+                                    attest._https_transport(actor)
+                                self.assertNotIn('synthetic-canary-value', str(failure.exception))
+                                git('config', '--local', '--unset-all', key)
+                                attest._https_transport(actor)
+                        add('push.pushOption', 'synthetic-canary-value')
+                        add('push.pushOption', '')
+                        for options in (attest.HTTPS_OPTIONS, attest.PUSH_OPTIONS):
+                            with self.assertRaisesRegex(attest.AttestationError, 'server push options') as failure:
+                                attest._branch_push_context(options)
+                            self.assertNotIn('synthetic-canary-value', str(failure.exception))
+                        git('config', '--local', '--unset-all', 'push.pushOption')
+                        for options in (attest.HTTPS_OPTIONS, attest.PUSH_OPTIONS):
+                            attest._branch_push_context(options)
+                        for url, options in ((attest.HTTPS_URL, attest.HTTPS_OPTIONS),
+                                             (attest.SSH_URL, attest.PUSH_OPTIONS)):
+                            with self.subTest(url=url):
+                                add('url.https://example.invalid.insteadof', 'https://unrelated.invalid/')
+                                attest._canonical_url(url, options)
+                                git('config', '--local', '--unset-all', 'url.https://example.invalid.insteadof')
+                                for name in ('insteadof', 'pushinsteadof'):
+                                    key = f'url.https://example.invalid.{name}'
+                                    add(key, url[:12])
+                                    with self.assertRaisesRegex(attest.AttestationError, 'configured rewrite'):
+                                        attest._canonical_url(url, options)
+                                    git('config', '--local', '--unset-all', key)
+                                key = f'remote.{url}.pushurl'
+                                add(key, 'https://example.invalid/')
+                                with self.assertRaisesRegex(attest.AttestationError, 'configured remote name'):
+                                    attest._canonical_url(url, options)
+                                git('config', '--local', '--unset-all', key)
+                                attest._canonical_url(url, options)
 
     def test_environment_rejects_ambiguous_git_and_interactive_overrides(self):
         attest._transport_environment()
@@ -184,14 +298,17 @@ class RoutinePushTransportTests(RoutinePushTestCase):
                     for actor in attest.PR_ACCOUNTS:
                         greeting = f"Hi {actor}! You've successfully authenticated, but GitHub does not provide shell access."
                         with self.patch.object(attest, '_canonical_url') as url, \
+                             self.patch.object(attest, '_branch_push_context') as branch, \
                              self.patch('subprocess.run', return_value=self.result(stderr=greeting, code=1)) as run:
                             attest._ssh_transport(actor, str(public))
-                            url.assert_called_once_with(attest.SSH_URL)
+                            url.assert_called_once_with(attest.SSH_URL, attest.PUSH_OPTIONS)
+                            branch.assert_called_once_with(attest.PUSH_OPTIONS)
                             self.assertEqual(run.call_args.args[0], [*options, '-T', 'git@github.com'])
                         for response in (self.result(stderr=greeting, code=0),
                                          self.result(stderr=greeting+'\nsynthetic-canary', code=1),
                                          self.result(stderr='Hi wrong-account! synthetic-canary', code=1)):
                             with self.patch.object(attest, '_canonical_url'), \
+                                 self.patch.object(attest, '_branch_push_context'), \
                                  self.patch('subprocess.run', return_value=response):
                                 with self.assertRaises(attest.AttestationError) as failure:
                                     attest._ssh_transport(actor, str(public))
