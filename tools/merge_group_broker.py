@@ -19,6 +19,8 @@ import hashlib
 import io
 import json
 import os
+import pwd
+import secrets
 from pathlib import Path
 import re
 import stat
@@ -52,6 +54,11 @@ PERMISSIONS = {"checks": "write", "metadata": "read", "contents": "read",
 MAX_EVENT_ZIP = 64 * 1024
 MAX_SUMMARY = 60000
 HEARTBEAT_SECONDS, TTL_SECONDS, MAX_WAIT_SECONDS = 15, 60, 45 * 60
+MAX_AUTHORITY_READ_SECONDS = 45
+CUSTODY_SCHEMA = "newyou-queue-authority-custody/v1"
+INSTALLATION_SCHEMA = "newyou-queue-app-installation-selection/v1"
+INSTALLATION_ATTEST = "newyou-queue-app-installation-attestation/v1"
+INSTALLATION_MAX_AGE_SECONDS = 300
 
 
 def require(ok, reason):
@@ -192,7 +199,90 @@ class Transport:
         return decode(self.raw(*args, payload=payload))
 
 
-def enroll(identity, key_file, *, jwt=jwt_for_key, transport=Transport, clock=now_utc):
+def validate_selection_receipt(proof, identity, installation, clock=now_utc):
+    """Cold owner-admin settings witness, NOT proof from a scoped token.
+
+    A separate independent operator must actually observe the complete selected
+    repository list in the authenticated owner administration interface, retain
+    the private evidence, and have the founder certify its exact digest in an
+    authenticated review on the isolated pilot. A local JSON assertion alone
+    is insufficient. No broader installation token is ever minted.
+    """
+    require(isinstance(proof, dict) and set(proof) == {"receipt", "pr", "review"},
+            "missing independent owner settings proof")
+    record = proof["receipt"]
+    require(isinstance(record, dict) and set(record) == {
+        "schema", "app", "organization", "observer", "source", "repository_selection",
+        "selected_repositories", "permissions", "installation_updated_at", "observed_at", "evidence_sha256"}
+        and record["schema"] == INSTALLATION_SCHEMA and same(record["app"], identity)
+        and same(record["organization"], {"login": ORG, "id": ORG_ID})
+        and same(record["observer"], {"login": accounts.FOUNDER_LOGIN, "id": accounts.FOUNDER_ID})
+        and record["source"] == "authenticated_owner_installation_settings"
+        and record["repository_selection"] == "selected"
+        and same(record["selected_repositories"], [{"id": REPO_ID, "full_name": REPO}])
+        and same(record["permissions"], PERMISSIONS)
+        and policy.timestamp(record["installation_updated_at"]) == record["installation_updated_at"]
+        and record["installation_updated_at"] == policy.timestamp(installation.get("updated_at"))
+        and policy.timestamp(record["observed_at"]) == record["observed_at"]
+        and isinstance(record["evidence_sha256"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", record["evidence_sha256"])
+        and bounded_id(proof["pr"]) and bounded_id(proof["review"]),
+        "owner settings witness does not prove exactly selected NewYou and current installation")
+    observed = when(record["observed_at"])
+    require(when(record["installation_updated_at"]) <= observed
+            and 0 <= (clock() - observed).total_seconds() <= INSTALLATION_MAX_AGE_SECONDS,
+            "owner settings readback is stale or predates current installation revision")
+    return record
+
+
+def authenticate_selection_receipt(api, proof, record, clock=now_utc):
+    """Verify independent founder authority using actual provider review identity.
+
+    The review certifies a private evidence digest, not key bytes or a token.
+    This is cold qualification, not a claim about unobserved future settings.
+    """
+    pr = api.pr(proof["pr"])
+    require(pr.get("number") == proof["pr"] and pr.get("base", {}).get("ref") == PILOT
+            and accounts.pr_account(pr.get("user", {})) == accounts.AGENT_LOGIN,
+            "installation witness is not anchored to an independent isolated pilot PR")
+    for ref in (pr["head"], pr["base"]):
+        require(ref.get("repo", {}).get("id") == REPO_ID and ref["repo"].get("full_name") == REPO,
+                "installation authority PR is outside canonical repository")
+    reviews = api.reviews(proof["pr"])
+    wanted = [r for r in reviews if r.get("id") == proof["review"]]
+    require(len(wanted) == 1, "authenticated installation receipt review absent")
+    review = wanted[0]
+    require(review.get("user", {}).get("login") == accounts.FOUNDER_LOGIN
+            and review.get("user", {}).get("id") == accounts.FOUNDER_ID
+            and review.get("state") == "COMMENTED"
+            and review.get("commit_id") == pr["head"]["sha"]
+            and review.get("html_url") == f"https://github.com/{REPO}/pull/{proof['pr']}#pullrequestreview-{proof['review']}"
+            and when(record["observed_at"]) <= when(review["submitted_at"]) <= clock(),
+            "independent founder settings receipt review differs")
+    expected = {"schema": INSTALLATION_ATTEST, "ticket": "WELL-571",
+                "decision": "exact_selected_newyou_only", "receipt_sha256": policy.digest(record)}
+    require(same(q.strict_json(review["body"]), expected),
+            "founder does not certify exact private owner settings receipt")
+    require(not any(r.get("user", {}).get("id") == accounts.FOUNDER_ID
+                    and r.get("id", 0) > proof["review"]
+                    and (r.get("state") in ("CHANGES_REQUESTED", "DISMISSED")
+                         or INSTALLATION_ATTEST in (r.get("body") or "")) for r in reviews),
+            "later founder opinion supersedes owner settings receipt")
+
+
+def read_private_selection(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as stream:
+        meta = os.fstat(stream.fileno())
+        require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                and not meta.st_mode & 0o077 and meta.st_nlink == 1
+                and 0 < meta.st_size <= 16384, "unsafe private owner settings receipt")
+        raw = stream.read(16385)
+    require(len(raw) == meta.st_size, "private owner settings receipt changed")
+    return q.strict_json(raw.decode())
+
+
+def enroll(identity, key_file, *, selection, jwt=jwt_for_key, transport=Transport, clock=now_utc):
     """Mint a repo-scoped installation token directly from the verified App.
 
     No personal token, credential fallback, broader installation scope or
@@ -205,6 +295,8 @@ def enroll(identity, key_file, *, jwt=jwt_for_key, transport=Transport, clock=no
     specific = app_auth.json(f"repos/{REPO}/installation")
     validate_installation(app, install, identity)
     validate_installation(app, specific, identity)
+    registered = validate_selection_receipt(selection, identity, install, clock)
+    validate_selection_receipt(selection, identity, specific, clock)
     raw = app_auth.json(f"app/installations/{identity['installation_id']}/access_tokens",
                         method="POST", payload={"repository_ids": [REPO_ID], "permissions": PERMISSIONS})
     validate_permissions(raw.get("permissions"))
@@ -218,6 +310,11 @@ def enroll(identity, key_file, *, jwt=jwt_for_key, transport=Transport, clock=no
             and repos["repositories"][0].get("id") == REPO_ID
             and repos["repositories"][0].get("full_name") == REPO,
             "installation token is not restricted to the canonical repository")
+    authenticate_selection_receipt(api, selection, registered, clock)
+    # Recheck the actual App installation revision after founder evidence.
+    reread = app_auth.json(f"app/installations/{identity['installation_id']}")
+    validate_installation(app, reread, identity)
+    validate_selection_receipt(selection, identity, reread, clock)
     return api
 
 
@@ -511,12 +608,46 @@ def collect_begin(api, event, identity):
                              "entries": [row for row, _ in pairs], "policy": certified}, app_id)
 
 
-def live_observation(api, binding, identity, completed, clock=now_utc):
+def recheck_member_reviews(api, rows, landed, start, observed, certified, app_id):
+    """Fresh exact hold/review reads near completion, after heavier tree work."""
+    for i, expected in enumerate(rows):
+        pr = api.pr(expected["pr"])
+        source, base = pr["head"], pr["base"]
+        require(pr.get("number") == expected["pr"] and pr.get("draft") is False
+                and source.get("sha") == expected["source_head"] and source.get("ref") == expected["source_ref"]
+                and base.get("ref") == PILOT and accounts.pr_account(pr.get("user", {})) == expected["author"]
+                and ((i < landed and pr.get("state") == "closed" and pr.get("merged") is True
+                      and pr.get("merge_commit_sha") == expected["candidate"])
+                     or (i >= landed and pr.get("state") == "open" and pr.get("merged") is False)),
+                "late actual pilot PR identity or state changed")
+        for repo in (source["repo"], base["repo"]):
+            require(repo.get("id") == REPO_ID and repo.get("full_name") == REPO,
+                    "late actual PR repository changed")
+        q.no_hold(pr)
+        reviews = api.reviews(expected["pr"])
+        approval = q.ci_attestation.verify_native_review(pr, reviews)
+        scope, plane, scope_sha, witness = q.scope_review_with_policy(
+            pr, reviews, expected, expected["path"], expected["blob"], approval, start, observed, SCOPE,
+            lambda w, o: verify_public(w, o, app_id))
+        require(approval["id"] == expected["approval_review"] and scope == expected["scope_review"]
+                and plane == expected["plane_decision"] and scope_sha == expected["scope_sha256"]
+                and same(witness, certified), "late actual review, hold or scope changed")
+
+
+def snapshot_age(started, monotonic_started, clock, monotonic):
+    """Reject a slow or clock-skewed snapshot, never label old reads fresh."""
+    elapsed, wall = monotonic() - monotonic_started, (clock() - started).total_seconds()
+    require(0 <= elapsed <= MAX_AUTHORITY_READ_SECONDS and 0 <= wall <= MAX_AUTHORITY_READ_SECONDS,
+            "whole native authority collection exceeded freshness budget")
+
+
+def live_observation(api, binding, identity, completed, clock=now_utc, monotonic=time.monotonic):
     """Actual live queue, reviews, immutable trees and fresh policy recheck.
 
     Returns real ordered active rows. Does not infer membership from event
     names, source PR numbers or stale initial transcripts.
     """
+    observed_start, mono_start = clock(), monotonic()
     app_id = identity["id"]
     validate_binding(binding, app_id)
     record = run_record(api, binding["run"], binding["sha"], completed)
@@ -565,18 +696,23 @@ def live_observation(api, binding, identity, completed, clock=now_utc):
         active.append({"entry_id": actual["id"], "pr": pr["number"], "position": actual["position"],
                        "source_head": pr["headRefOid"], "base": actual["baseCommit"]["oid"],
                        "candidate": actual["headCommit"]["oid"]})
-    verify_public(certified, api.rules(final["id"], app_id), app_id)
+    final_policy = api.rules(final["id"], app_id)
+    verify_public(certified, final_policy, app_id)
     require(api.ref("heads/" + PILOT) == current
             and api.ref(binding["group_ref"].removeprefix("refs/")) == binding["sha"],
             "native target/group ref moved during authority read")
     fresh = run_record(api, binding["run"], binding["sha"], completed)
     require(fresh["run_attempt"] == binding["attempt"] and fresh["run_started_at"] == record["run_started_at"],
             "actual latest native group changed during authority read")
+    recheck_member_reviews(api, rows, landed, start, final_policy, certified, app_id)
     prefix = [row["candidate"] for row in rows[:landed]]
     require(same(active, contract.active_members(binding, prefix)),
             "actual live active entries differ from immutable ordered membership")
+    snapshot_age(observed_start, mono_start, clock, monotonic)
+    # Timestamp oldest provider read, never the end of collection. The same
+    # authenticated worker TTL now includes real provider collection time.
     return {"binding": binding, "status": "verified", "current_base": current,
-            "landed_prefix": prefix}
+            "landed_prefix": prefix}, iso(observed_start)
 
 
 def witnessed_event(api, run, group, completed, clock=now_utc):
@@ -753,7 +889,7 @@ def verify_actual_pending(api, identity, event, clock=now_utc):
     return contract.verify_pending(row, identity, event, clock())
 
 
-def failure_update(api, identity, group, owned_row, clock=now_utc):
+def failure_update(api, identity, group, owned_row, clock=now_utc, *, custody):
     """Revoke only this actual exact App's owned check; never any other check.
 
     If a completed-success update is disallowed by the provider, fail closed:
@@ -761,7 +897,7 @@ def failure_update(api, identity, group, owned_row, clock=now_utc):
     """
     actual = sole_check(api, identity, group)
     require(actual["id"] == owned_row["id"], "authority check changed before revocation")
-    proof, _ = owned_authority(actual, identity, group)
+    proof = custody.known(actual)
     if actual["status"] == "completed" and actual["conclusion"] == "failure":
         return {"status": "already_non_green", "check_id": actual["id"]}
     authority = proof["authority"]
@@ -783,10 +919,11 @@ def failure_update(api, identity, group, owned_row, clock=now_utc):
     return {"status": "non_green", "check_id": after["id"]}
 
 
-def begin(api, identity, run, group, clock=now_utc):
+def begin(api, identity, run, group, clock=now_utc, *, custody):
     """Only actual event and fresh full native membership may create pending authority."""
     validate_app(identity)
     existing = sole_check(api, identity, group, optional=True)
+    custody.existing(existing, run)
     try:
         record, event, _ = witnessed_event(api, run, group, False, clock)
         if existing is not None:
@@ -796,17 +933,21 @@ def begin(api, identity, run, group, clock=now_utc):
                     and proof["authority"]["observation"]["sequence"] == 1,
                     "existing check is terminal or prior admission requires explicit saved custody")
             # Safe reconciliation of a lost create response; no duplicate POST.
-            heartbeat(api, identity, event, proof, clock=clock)
+            heartbeat(api, identity, event, proof, clock=clock, custody=custody)
             return proof, event
         binding = collect_begin(api, event, identity)
         contract.match_event(binding, event, identity)
-        receipt = live_observation(api, binding, identity, False, clock)
-        stamp = iso(clock())
+        receipt, stamp = live_observation(api, binding, identity, False, clock)
         authority = contract.make_authority(identity, binding, receipt, 1, stamp, stamp)
         contract.validate_authority(authority, identity, event, clock())
         require(sole_check(api, identity, group, optional=True) is None,
                 "authority appeared before create")
-        payload = {**check_payload(authority, event), "head_sha": group, "started_at": stamp}
+        payload = {**check_payload(authority, event), "head_sha": group, "started_at": iso(clock())}
+        intent = custody.intent(authority)
+        require(sole_check(api, identity, group, optional=True) is None,
+                "authority appeared after durable creation intent")
+        contract.validate_authority(authority, identity, event, clock())
+        custody.validate()
         try:
             result = api.create_check(payload)
         except (OSError, ValueError):
@@ -817,18 +958,22 @@ def begin(api, identity, run, group, clock=now_utc):
         actual = verify_actual_pending(api, identity, event, clock)
         require(actual["check_id"] == result["id"] and same(actual["authority"], authority),
                 "actual pending App response differs from immutable admission")
+        confirmed = sole_check(api, identity, group)
+        require(confirmed["id"] == actual["check_id"], "actual owned check changed before custody confirmation")
+        custody.confirmed(confirmed, intent)
         return actual, event
     except Exception:
         # Only revoke previously authenticated exact owned provider state.
         if existing is not None:
-            failure_update(api, identity, group, existing, clock)
+            failure_update(api, identity, group, existing, clock, custody=custody)
         raise
 
 
-def heartbeat(api, identity, event, pinned, *, completed=False, clock=now_utc):
+def heartbeat(api, identity, event, pinned, *, custody, completed=False, clock=now_utc):
     """Refresh the SAME owned pending check after actual new membership/reviews."""
     group = event["sha"]
     row = sole_check(api, identity, group)
+    custody.known(row)
     try:
         old, _ = owned_authority(row, identity, group)
         require(row["status"] == "in_progress", "authority not in progress")
@@ -838,8 +983,7 @@ def heartbeat(api, identity, event, pinned, *, completed=False, clock=now_utc):
         require(same(event, current_event) and record["run_attempt"] == event["attempt"],
                 "actual event changed while refreshing authority")
         binding = old["authority"]["binding"]
-        receipt = live_observation(api, binding, identity, completed, clock)
-        stamp = iso(clock())
+        receipt, stamp = live_observation(api, binding, identity, completed, clock)
         authority = contract.make_authority(identity, binding, receipt,
                                              old["authority"]["observation"]["sequence"] + 1,
                                              old["authority"]["admitted_at"], stamp)
@@ -852,6 +996,8 @@ def heartbeat(api, identity, event, pinned, *, completed=False, clock=now_utc):
         got, _ = owned_authority(again, identity, group)
         require(same(old, got) and again["status"] == "in_progress",
                 "authority observation changed before refresh")
+        require(same(custody.known(again), old), "durable check changed before refresh")
+        contract.validate_authority(authority, identity, event, clock())
         try:
             api.update_check(row["id"], check_payload(authority, event))
         except (OSError, ValueError):
@@ -860,20 +1006,21 @@ def heartbeat(api, identity, event, pinned, *, completed=False, clock=now_utc):
         require(same(actual, expected), "actual refreshed App response differs")
         return actual
     except Exception:
-        failure_update(api, identity, group, row, clock)
+        failure_update(api, identity, group, row, clock, custody=custody)
         raise
 
 
-def finish(api, identity, event, pinned, clock=now_utc):
+def finish(api, identity, event, pinned, clock=now_utc, *, custody):
     """No successful update until actual latest Foundation AND fresh native authority."""
     group = event["sha"]
     row = sole_check(api, identity, group)
+    custody.known(row)
     if row.get("status") == "completed":
         if row.get("conclusion") == "success":
             try:
                 return terminal_readback(api, identity, event["run"], group, row, clock)
             except Exception:
-                failure_update(api, identity, group, row, clock)
+                failure_update(api, identity, group, row, clock, custody=custody)
                 raise
         raise ValueError("prior authority is terminal non-green; no automatic retry")
     try:
@@ -886,22 +1033,17 @@ def finish(api, identity, event, pinned, clock=now_utc):
         # This live post-completion observation is STRICTLY newer than the
         # Foundation final receipt. It is a provider read under App token;
         # no replay of the worker's earlier observation.
-        current = heartbeat(api, identity, event, pinned, completed=True, clock=clock)
+        current = heartbeat(api, identity, event, pinned, completed=True, clock=clock, custody=custody)
         actual_latest = run_record(api, event["run"], group, True)
         require(same(latest, actual_latest), "Foundation superseded after fresh post-completion observation")
         fresh_check = api.get(f"check-runs/{foundation['id']}")
         require(same(fresh_check, foundation), "actual Foundation check changed before authority completion")
         decision = contract.authorize_completion(pinned, final_receipt, actual_latest, fresh_check, coverage,
                                                  current, expected_app=identity, event=event, now=clock())
-        stamp = iso(clock())
-        document = {"schema": FINAL_SCHEMA, "authority": current["authority"],
-                    "completion": decision, "foundation": {"run": latest["id"],
-                    "attempt": latest["run_attempt"], "check_id": foundation["id"],
-                    "coverage": coverage, "artifacts": artifacts}, "completed_at": stamp}
         actual = verify_actual_pending(api, identity, event, clock)
         require(same(current, actual), "pending App check changed before final success")
         # Final tight provider check before the one permitted green write.
-        final_live = live_observation(api, binding, identity, True, clock)
+        final_live, _ = live_observation(api, binding, identity, True, clock)
         final_observation = current["authority"]["observation"]
         require(final_live["current_base"] == final_observation["current_base"]
                 and same(final_live["landed_prefix"], final_observation["landed_prefix"])
@@ -914,6 +1056,14 @@ def finish(api, identity, event, pinned, clock=now_utc):
                 "actual Foundation result drifted at final authority write")
         actual = verify_actual_pending(api, identity, event, clock)
         require(same(actual, current), "exact authority check changed at final green write")
+        require(same(custody.known(sole_check(api, identity, group)), current),
+                "durable exact authority observation changed before green write")
+        contract.validate_authority(current["authority"], identity, event, clock())
+        stamp = iso(clock())
+        document = {"schema": FINAL_SCHEMA, "authority": current["authority"],
+                    "completion": decision, "foundation": {"run": latest["id"],
+                    "attempt": latest["run_attempt"], "check_id": foundation["id"],
+                    "coverage": coverage, "artifacts": artifacts}, "completed_at": stamp}
         payload = {"name": AUTHORITY, "status": "completed", "conclusion": "success",
                    "external_id": current["external_id"], "completed_at": stamp,
                    "output": output_for(document)}
@@ -930,36 +1080,191 @@ def finish(api, identity, event, pinned, clock=now_utc):
                 "group": group, "foundation_check_id": foundation["id"],
                 "binding_sha256": policy.digest(binding)}
     except Exception:
-        failure_update(api, identity, group, row, clock)
+        failure_update(api, identity, group, row, clock, custody=custody)
         raise
+
+
+def canonical_state_root():
+    """Resolve real account home, not caller-set HOME/XDG/CLI aliases."""
+    return Path(pwd.getpwuid(os.getuid()).pw_dir) / ".newyou-queue-authority-v1"
+
+
+class Custody:
+    """One App/group journal under the canonical locked private directory.
+
+    A durable create-intent is committed *before* any POST. Unknown creation
+    survives process restart; exact late readback is recorded but remains held
+    for independent operator reconciliation, never another POST or success.
+    """
+    def __init__(self, root, directory, lock, identity, group, lock_name):
+        self.root, self.directory, self.lock = root, directory, lock
+        self.identity, self.group, self.lock_name = identity, group, lock_name
+        self.name = f"authority-{identity['id']}-{group}.json"
+        self.active = True
+
+    def validate(self):
+        require(self.active and os.path.samestat(os.fstat(self.directory), self.root.lstat())
+                and os.path.samestat(os.fstat(self.lock),
+                    os.stat(self.lock_name, dir_fd=self.directory, follow_symlinks=False)),
+                "canonical authority custody inode changed or released")
+
+    def read(self):
+        self.validate()
+        try:
+            fd = os.open(self.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=self.directory)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb") as stream:
+            meta = os.fstat(stream.fileno())
+            require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                    and not meta.st_mode & 0o077 and meta.st_nlink == 1
+                    and 0 < meta.st_size <= 16384, "unsafe private creation custody journal")
+            raw = stream.read(16385)
+        require(len(raw) == meta.st_size, "private creation journal changed")
+        record = q.strict_json(raw.decode())
+        require(isinstance(record, dict) and set(record) == {
+            "schema", "app", "group", "state", "run", "attempt", "binding_sha256",
+            "initial_authority_sha256", "admitted_at", "external_id", "check_id"}
+            and record["schema"] == CUSTODY_SCHEMA and same(record["app"], self.identity)
+            and record["group"] == self.group and bounded_id(record["run"]) and bounded_id(record["attempt"])
+            and re.fullmatch(r"[0-9a-f]{64}", record["binding_sha256"])
+            and re.fullmatch(r"[0-9a-f]{64}", record["initial_authority_sha256"])
+            and policy.timestamp(record["admitted_at"]) == record["admitted_at"]
+            and record["external_id"] == EXTERNAL_PREFIX + record["binding_sha256"]
+            and ((record["state"] == "create_intent" and record["check_id"] is None)
+                 or (record["state"] in ("known", "late_readback_held") and bounded_id(record["check_id"]))),
+            "malformed or mismatched private creation custody")
+        return record
+
+    def store(self, value, previous):
+        self.validate()
+        require(same(self.read(), previous), "private authority custody changed")
+        suffix = secrets.token_hex(16)
+        temp = "." + self.name + "." + suffix
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600, dir_fd=self.directory)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(compact(value).encode())
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.validate()
+            require(same(self.read(), previous), "private journal changed before publication")
+            if previous is None:
+                # No overwrite of unexpected existing initial custody.
+                os.link(temp, self.name, src_dir_fd=self.directory, dst_dir_fd=self.directory,
+                        follow_symlinks=False)
+                os.unlink(temp, dir_fd=self.directory)
+            else:
+                os.replace(temp, self.name, src_dir_fd=self.directory, dst_dir_fd=self.directory)
+            os.fsync(self.directory)
+            require(same(self.read(), value), "durable creation journal readback differs")
+        finally:
+            try:
+                os.unlink(temp, dir_fd=self.directory)
+            except FileNotFoundError:
+                pass
+
+    def intent(self, authority):
+        binding = authority["binding"]
+        record = {"schema": CUSTODY_SCHEMA, "app": self.identity, "group": self.group,
+                  "state": "create_intent", "run": binding["run"], "attempt": binding["attempt"],
+                  "binding_sha256": policy.digest(binding), "initial_authority_sha256": policy.digest(authority),
+                  "admitted_at": authority["admitted_at"], "external_id": contract.external_id(binding),
+                  "check_id": None}
+        self.store(record, None)
+        return record
+
+    def matches(self, row, record, *, initial=False):
+        proof, _ = owned_authority(row, self.identity, self.group)
+        witness = proof["authority"]
+        binding = witness["binding"]
+        require(binding["run"] == record["run"] and binding["attempt"] == record["attempt"]
+                and policy.digest(binding) == record["binding_sha256"]
+                and witness["admitted_at"] == record["admitted_at"]
+                and proof["external_id"] == record["external_id"]
+                and (record["check_id"] is None or proof["check_id"] == record["check_id"])
+                and (not initial or (row["status"] == "in_progress"
+                    and policy.digest(witness) == record["initial_authority_sha256"])),
+                "actual authority check differs from durable original creation intent")
+        return proof
+
+    def confirmed(self, row, record):
+        self.matches(row, record, initial=True)
+        value = {**record, "state": "known", "check_id": row["id"]}
+        self.store(value, record)
+
+    def existing(self, row, run):
+        record = self.read()
+        if record is None:
+            require(row is None, "unmanaged actual authority check; no automatic adoption")
+            return
+        require(record["run"] == run, "actual group was reserved for a different run")
+        if record["state"] == "create_intent":
+            if row is not None:
+                self.matches(row, record, initial=True)
+                self.store({**record, "state": "late_readback_held", "check_id": row["id"]}, record)
+            raise ValueError("prior creation uncertain; exact private reconciliation required, no retry")
+        require(record["state"] == "known" and row is not None,
+                "prior held or missing authority cannot be recreated")
+        self.matches(row, record)
+
+    def known(self, row):
+        record = self.read()
+        require(record is not None and record["state"] == "known",
+                "authority mutation lacks confirmed private creation custody")
+        return self.matches(row, record)
 
 
 @contextmanager
 def single_writer(root, app, group):
-    """Private single-host lock; no distributed writer/credential claim."""
+    """Fixed owner-local single writer; not a distributed lock."""
+    validate_app(app)
     require(q.valid_sha(group), "invalid single-writer group")
-    root = Path(root)
-    root.mkdir(mode=0o700, parents=False, exist_ok=True)
-    meta = root.lstat()
-    require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid() and not meta.st_mode & 0o077,
-            "private broker state root is not owner-only")
-    path = root / f"authority-{app['id']}-{group}.lock"
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    canonical = canonical_state_root()
+    require(Path(root) == canonical and canonical.is_absolute(),
+            "alternate private authority state root forbidden")
+    parent = os.open(canonical.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        meta = os.fstat(fd)
-        require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
-                and not meta.st_mode & 0o077 and meta.st_nlink == 1,
-                "unsafe private broker lock")
+        meta = os.fstat(parent)
+        require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid() and not meta.st_mode & 0o022,
+                "unsafe canonical account state parent")
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise ValueError("another private broker operator owns this group") from exc
-        require(os.path.samestat(meta, os.stat(path, follow_symlinks=False)),
-                "private broker lock inode changed")
-        yield
+            os.mkdir(canonical.name, mode=0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
+        os.fsync(parent)
+        directory = os.open(canonical.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                            dir_fd=parent)
+        try:
+            meta = os.fstat(directory)
+            require(meta.st_uid == os.getuid() and not meta.st_mode & 0o077
+                    and os.path.samestat(meta, canonical.lstat()), "unsafe owner-only canonical authority root")
+            name = f"authority-{app['id']}-{group}.lock"
+            fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+                         0o600, dir_fd=directory)
+            try:
+                meta = os.fstat(fd)
+                require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                        and not meta.st_mode & 0o077 and meta.st_nlink == 1,
+                        "unsafe private broker lock")
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise ValueError("another private broker operator owns this group") from exc
+                os.fsync(directory)
+                custody = Custody(canonical, directory, fd, app, group, name)
+                custody.validate()
+                try:
+                    yield custody
+                finally:
+                    custody.active = False
+            finally:
+                os.close(fd)
+        finally:
+            os.close(directory)
     finally:
-        os.close(fd)
-
+        os.close(parent)
 
 def terminal_readback(api, identity, run, group, row, clock=now_utc):
     """Read exact already-completed prior authority, never create or green again."""
@@ -1002,19 +1307,20 @@ def terminal_readback(api, identity, run, group, row, clock=now_utc):
             "binding_sha256": policy.digest(binding)}
 
 
-def watch(api, identity, run, group, clock=now_utc, sleep=time.sleep, monotonic=time.monotonic):
+def watch(api, identity, run, group, clock=now_utc, sleep=time.sleep, monotonic=time.monotonic, *, custody):
     """Explicit bounded one-group operator; never automatically enqueue/retry."""
     started = monotonic()
     existing = sole_check(api, identity, group, optional=True)
+    custody.existing(existing, run)
     if existing is not None and existing.get("status") == "completed":
         if existing.get("conclusion") == "success":
             try:
                 return terminal_readback(api, identity, run, group, existing, clock)
             except Exception:
-                failure_update(api, identity, group, existing, clock)
+                failure_update(api, identity, group, existing, clock, custody=custody)
                 raise
         raise ValueError("prior exact authority is terminal non-green; no automatic retry")
-    pinned, event = begin(api, identity, run, group, clock)
+    pinned, event = begin(api, identity, run, group, clock, custody=custody)
     while monotonic() - started < MAX_WAIT_SECONDS:
         try:
             record = api.run(run)
@@ -1023,20 +1329,20 @@ def watch(api, identity, run, group, clock=now_utc, sleep=time.sleep, monotonic=
             external.latest_group_run(api, record)
             if record["status"] == "completed":
                 require(record["conclusion"] == "success", "actual Foundation did not succeed")
-                return finish(api, identity, event, pinned, clock)
+                return finish(api, identity, event, pinned, clock, custody=custody)
             require(record["status"] == "in_progress" and record["conclusion"] is None,
                     "actual native run is no longer eligible")
-            refreshed = heartbeat(api, identity, event, pinned, clock=clock)
+            refreshed = heartbeat(api, identity, event, pinned, clock=clock, custody=custody)
             observed = when(refreshed["authority"]["observation"]["observed_at"])
             # Avoid sleeping beyond the bounded heartbeat window after long
             # provider reads; the hosted verifier independently rejects stale.
             sleep(max(0, HEARTBEAT_SECONDS - (clock() - observed).total_seconds()))
         except Exception:
             row = sole_check(api, identity, group)
-            failure_update(api, identity, group, row, clock)
+            failure_update(api, identity, group, row, clock, custody=custody)
             raise
     row = sole_check(api, identity, group)
-    failure_update(api, identity, group, row, clock)
+    failure_update(api, identity, group, row, clock, custody=custody)
     raise ValueError("authority operator time limit reached; group remains non-green")
 
 
@@ -1048,17 +1354,20 @@ def main(argv=None, provider=None):
     parser.add_argument("--run", type=int, required=True)
     parser.add_argument("--group", required=True)
     parser.add_argument("--key-file", required=True, type=Path)
-    parser.add_argument("--private-state", required=True, type=Path)
+    parser.add_argument("--installation-selection-proof", required=True, type=Path,
+                        help="private independently authenticated founder settings receipt")
+    parser.add_argument("--private-state", type=Path, default=canonical_state_root(),
+                        help="only the fixed canonical owner-private root is accepted")
     args = parser.parse_args(argv)
     try:
         identity = app_identity(args.app_id, args.installation_id, args.app_slug)
         require(bounded_id(args.run) and q.valid_sha(args.group), "invalid exact native group selector")
         require(not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("RUNNER_ENVIRONMENT"),
                 "private broker is never a hosted workflow credential transport")
-        with single_writer(args.private_state, identity, args.group):
-            api = provider or enroll(identity, args.key_file)
+        with single_writer(args.private_state, identity, args.group) as custody:
+            api = provider or enroll(identity, args.key_file, selection=read_private_selection(args.installation_selection_proof))
             require(same(api.identity, identity), "actual provider owned App identity differs")
-            result = watch(api, identity, args.run, args.group)
+            result = watch(api, identity, args.run, args.group, custody=custody)
         print(compact(result))
         return 0
     except Exception:

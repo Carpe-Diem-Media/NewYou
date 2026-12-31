@@ -3,6 +3,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -37,6 +39,8 @@ class Fake:
         self.check_rows = []
         self.writes = []
         self.ambiguous_create = self.ambiguous_update = self.ambiguous_success = False
+        self.hide_created = False
+        self.late_check = None
         self.base_tree = "c"*40
         self.core.git_commits[B] = (B, self.base_tree, [])
         self.ordinary = {f"test/new_you/broker_ordinary_{i}_test.exs": f"{i:040x}" for i in range(11, 17)}
@@ -212,6 +216,9 @@ class Fake:
         row = {**deepcopy(payload), "id": 101, "conclusion": None, "completed_at": None,
                "app": {"id": APP["id"], "slug": APP["slug"],
                        "owner": {"login": b.ORG, "id": b.ORG_ID, "type": "Organization"}}}
+        if self.hide_created:
+            self.late_check = row
+            raise ValueError("mocked delayed ambiguous create result")
         self.check_rows.append(row)
         if self.ambiguous_create:
             self.ambiguous_create = False
@@ -230,9 +237,25 @@ class Fake:
 
 
 class BrokerTest(unittest.TestCase):
+    def open_custody(self, api):
+        if not hasattr(api, "state_root"):
+            temp = tempfile.TemporaryDirectory()
+            self.addCleanup(temp.cleanup)
+            api.state_root = Path(temp.name) / "canonical"
+        with patch.object(b, "canonical_state_root", return_value=api.state_root):
+            ctx = b.single_writer(api.state_root, APP, G2)
+            api.custody = ctx.__enter__()
+        owned = api.custody
+        def close():
+            if owned.active:
+                ctx.__exit__(None, None, None)
+        api.close_custody = close
+        self.addCleanup(close)
+        return api
+
     def start(self, api=None):
-        api = api or Fake()
-        pinned, event = b.begin(api, APP, 99, G2, clock=api.clock)
+        api = self.open_custody(api or Fake())
+        pinned, event = b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
         self.assertEqual(event, api.event)
         self.assertEqual(pinned["authority"]["binding"], api.binding)
         self.assertEqual(api.check_rows[0]["status"], "in_progress")
@@ -241,7 +264,7 @@ class BrokerTest(unittest.TestCase):
 
     def ready_final(self, api, pinned, event):
         api.clock.advance(20)
-        final = b.heartbeat(api, APP, event, pinned, clock=api.clock)
+        final = b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
         api.finalize_foundation(final)
         return final
 
@@ -252,7 +275,7 @@ class BrokerTest(unittest.TestCase):
         api.core.land_first()
         final = self.ready_final(api, pinned, event)
         self.assertEqual(final["authority"]["observation"]["landed_prefix"], [G1])
-        result = b.finish(api, APP, event, pinned, clock=api.clock)
+        result = b.finish(api, APP, event, pinned, clock=api.clock, custody=api.custody)
         self.assertEqual(result["status"], "actual_authority_completed")
         self.assertEqual(result["check_id"], 101)
         detail = json.loads(api.check_rows[0]["output"]["summary"])
@@ -263,7 +286,7 @@ class BrokerTest(unittest.TestCase):
         self.assertEqual([v.get("conclusion") for _, v in api.writes].count("success"), 1)
         prior = len(api.writes)
         # Readback is idempotent, never a new write or claim of live membership.
-        repeated = b.watch(api, APP, 99, G2, clock=api.clock)
+        repeated = b.watch(api, APP, 99, G2, clock=api.clock, custody=api.custody)
         self.assertEqual(repeated["status"], "already_completed_readback_only")
         self.assertEqual(len(api.writes), prior)
 
@@ -273,7 +296,7 @@ class BrokerTest(unittest.TestCase):
         api.ambiguous_update = True
         self.ready_final(api, pinned, event)
         api.ambiguous_success = True
-        result = b.finish(api, APP, event, pinned, clock=api.clock)
+        result = b.finish(api, APP, event, pinned, clock=api.clock, custody=api.custody)
         self.assertEqual(result["status"], "actual_authority_completed")
         self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
         self.assertEqual(sum(v.get("conclusion") == "success" for _, v in api.writes), 1)
@@ -289,15 +312,15 @@ class BrokerTest(unittest.TestCase):
             lambda a: a.core.review_rows[2][0].update(body="{}"),
         ):
             with self.subTest(mutation=mutate):
-                api=Fake(); mutate(api)
+                api=self.open_custody(Fake()); mutate(api)
                 with self.assertRaises((ValueError, KeyError)):
-                    b.begin(api, APP, 99, G2, clock=api.clock)
+                    b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
                 self.assertEqual(api.writes, [])
         api, pinned, event = self.start()
         api.check_rows[0]["app"]["id"] = 15368
         prior=len(api.writes)
         with self.assertRaises(ValueError):
-            b.heartbeat(api, APP, event, pinned, clock=api.clock)
+            b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
         self.assertEqual(len(api.writes), prior)
 
     def test_live_membership_review_revision_and_attempt_revocations_remain_non_green(self):
@@ -312,7 +335,7 @@ class BrokerTest(unittest.TestCase):
             with self.subTest(mutation=mutate):
                 api,pinned,event=self.start(); api.clock.advance(20);mutate(api)
                 with self.assertRaises((ValueError, KeyError)):
-                    b.heartbeat(api,APP,event,pinned,clock=api.clock)
+                    b.heartbeat(api,APP,event,pinned,clock=api.clock, custody=api.custody)
                 self.assertEqual(api.check_rows[0]["conclusion"],"failure")
                 self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
 
@@ -334,37 +357,37 @@ class BrokerTest(unittest.TestCase):
                     member_art=next(a for a in api.artifacts if a["name"]=="application-evidence-7-attempt-1")
                     member_art["digest"]="sha256:"+"0"*64
                 with self.assertRaises((ValueError, KeyError)):
-                    b.finish(api,APP,event,pinned,clock=api.clock)
+                    b.finish(api,APP,event,pinned,clock=api.clock, custody=api.custody)
                 self.assertEqual(api.check_rows[0]["conclusion"],"failure")
                 self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
 
     def test_repeat_begin_and_terminal_replay_never_create_or_green_again(self):
         api,pinned,event=self.start()
         api.clock.advance(5)
-        initial,event2=b.begin(api,APP,99,G2,clock=api.clock)
+        initial,event2=b.begin(api,APP,99,G2,clock=api.clock, custody=api.custody)
         self.assertEqual(initial,pinned)
         self.assertEqual(event2,event)
         self.assertEqual(sum(k=="create" for k,_ in api.writes),1)
         self.ready_final(api,pinned,event)
-        b.finish(api,APP,event,pinned,clock=api.clock)
+        b.finish(api,APP,event,pinned,clock=api.clock, custody=api.custody)
         prior=len(api.writes)
-        self.assertEqual(b.finish(api,APP,event,pinned,clock=api.clock)["status"],
+        self.assertEqual(b.finish(api,APP,event,pinned,clock=api.clock, custody=api.custody)["status"],
                          "already_completed_readback_only")
         self.assertEqual(len(api.writes),prior)
         api.core.run_record["run_attempt"]=2
         api.core.run_listing["workflow_runs"]=[deepcopy(api.core.run_record)]
         with self.assertRaises(ValueError):
-            b.watch(api,APP,99,G2,clock=api.clock)
+            b.watch(api,APP,99,G2,clock=api.clock, custody=api.custody)
         self.assertEqual(api.check_rows[0]["conclusion"],"failure")
         self.assertEqual(sum(v.get("conclusion")=="success" for _,v in api.writes),1)
 
     def test_existing_green_while_still_queued_is_revoked_on_policy_change(self):
         api,pinned,event=self.start()
         self.ready_final(api,pinned,event)
-        b.finish(api,APP,event,pinned,clock=api.clock)
+        b.finish(api,APP,event,pinned,clock=api.clock, custody=api.custody)
         api.rule_data["pilot_rule"].update(updated_at="2026-12-30T10:02:11Z")
         with self.assertRaises(ValueError):
-            b.watch(api,APP,99,G2,clock=api.clock)
+            b.watch(api,APP,99,G2,clock=api.clock, custody=api.custody)
         self.assertEqual(api.check_rows[0]["conclusion"],"failure")
         self.assertEqual(sum(v.get("conclusion")=="success" for _,v in api.writes),1)
 
@@ -373,7 +396,7 @@ class BrokerTest(unittest.TestCase):
         api.check_rows.append(deepcopy(api.check_rows[0]))
         before=len(api.writes)
         with self.assertRaises(ValueError):
-            b.heartbeat(api,APP,event,pinned,clock=api.clock)
+            b.heartbeat(api,APP,event,pinned,clock=api.clock, custody=api.custody)
         self.assertEqual(len(api.writes),before)
         api,pinned,event=self.start()
         self.ready_final(api,pinned,event)
@@ -387,21 +410,154 @@ class BrokerTest(unittest.TestCase):
             return original(*args,**kwargs)
         with patch.object(b,"live_observation",side_effect=changed_after_completion_observation):
             with self.assertRaises(ValueError):
-                b.finish(api,APP,event,pinned,clock=api.clock)
+                b.finish(api,APP,event,pinned,clock=api.clock, custody=api.custody)
         self.assertEqual(api.check_rows[0]["conclusion"],"failure")
         self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
+
+    def test_canonical_root_concurrency_and_disappeared_known_check_fail_closed(self):
+        api, pinned, event = self.start()
+        with patch.object(b, "canonical_state_root", return_value=api.state_root):
+            with self.assertRaisesRegex(ValueError, "another private broker"):
+                with b.single_writer(api.state_root, APP, G2):
+                    self.fail("concurrent lock acquired")
+            with self.assertRaisesRegex(ValueError, "alternate private authority"):
+                with b.single_writer(api.state_root.parent / "different", APP, G2):
+                    self.fail("alternate lock acquired")
+        self.assertEqual(api.custody.read()["state"], "known")
+        self.assertEqual(api.custody.read()["check_id"], pinned["check_id"])
+        api.close_custody()
+        self.open_custody(api)
+        api.check_rows.clear()
+        with self.assertRaisesRegex(ValueError, "missing authority"):
+            b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+        self.assertEqual(api.custody.read()["state"], "known")
+
+    def test_ambiguous_delayed_create_never_reposts_or_greens_after_restart(self):
+        api = self.open_custody(Fake())
+        api.hide_created = True
+        with self.assertRaises(ValueError):
+            b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        intent = api.custody.read()
+        self.assertEqual(intent["state"], "create_intent")
+        self.assertIsNone(intent["check_id"])
+        api.close_custody()
+        self.open_custody(api)
+        # Actual provider immediately absent even on a fresh invocation.
+        with self.assertRaisesRegex(ValueError, "creation uncertain"):
+            b.watch(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        self.assertEqual(api.custody.read(), intent)
+        # A genuinely matching late provider check becomes visible.
+        api.check_rows.append(api.late_check)
+        with self.assertRaisesRegex(ValueError, "creation uncertain"):
+            b.watch(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        held = api.custody.read()
+        self.assertEqual(held["state"], "late_readback_held")
+        self.assertEqual(held["check_id"], 101)
+        api.close_custody()
+        self.open_custody(api)
+        with self.assertRaises(ValueError):
+            b.watch(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        self.assertEqual(api.custody.read(), held)
+        self.assertEqual([kind for kind, _ in api.writes], ["create"])
+        self.assertEqual(api.check_rows[0]["status"], "in_progress")
+
+    def test_unmanaged_check_and_durable_intent_never_auto_adopt(self):
+        first, pinned, event = self.start()
+        second = self.open_custody(Fake())
+        second.check_rows = deepcopy(first.check_rows)
+        with self.assertRaisesRegex(ValueError, "unmanaged"):
+            b.watch(second, APP, 99, G2, clock=second.clock, custody=second.custody)
+        self.assertIsNone(second.custody.read())
+        self.assertEqual(second.writes, [])
+        # Corrupt owner journal is not absence and cannot authorize POST.
+        with (second.state_root / second.custody.name).open("w") as stream:
+            stream.write("{}")
+        with self.assertRaises(ValueError):
+            b.begin(second, APP, 99, G2, clock=second.clock, custody=second.custody)
+        self.assertEqual(second.writes, [])
+
+    def test_whole_snapshot_age_bound_and_oldest_timestamp(self):
+        api = self.open_custody(Fake())
+        original = api.pr
+        calls = 0
+        def slow(number):
+            nonlocal calls
+            calls += 1
+            # Leave first collector healthy; slow actual fresh authority read.
+            if calls == 3:
+                api.clock.advance(b.MAX_AUTHORITY_READ_SECONDS + 1)
+            return original(number)
+        with patch.object(api, "pr", side_effect=slow):
+            with self.assertRaisesRegex(ValueError, "collection exceeded"):
+                b.begin(api, APP, 99, G2, clock=api.clock, custody=api.custody)
+        self.assertEqual(api.writes, [])
+        self.assertIsNone(api.custody.read())
+        api = Fake()
+        before = b.iso(api.clock())
+        original = api.pr
+        def brief(number):
+            api.clock.advance(1)
+            return original(number)
+        with patch.object(api, "pr", side_effect=brief):
+            _, observed = b.live_observation(api, api.binding, APP, False, api.clock)
+        self.assertEqual(observed, before)
+        self.assertGreater(api.clock(), b.when(observed))
+        with self.assertRaisesRegex(ValueError, "collection exceeded"):
+            b.live_observation(api, api.binding, APP, False, api.clock,
+                               monotonic=iter([1, b.MAX_AUTHORITY_READ_SECONDS + 2]).__next__)
+
+    def test_late_founder_hold_after_full_member_read_blocks_success(self):
+        api, pinned, event = self.start()
+        self.ready_final(api, pinned, event)
+        original = api.pr
+        reads = 0
+        def late(number):
+            nonlocal reads
+            if number == 2:
+                reads += 1
+                if reads == 4:
+                    api.core.prs[2]["title"] = "DO NOT MERGE"
+            return original(number)
+        with patch.object(api, "pr", side_effect=late):
+            with self.assertRaises(ValueError):
+                b.finish(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        self.assertGreaterEqual(reads, 4)
+        self.assertFalse(any(v.get("conclusion") == "success" for _, v in api.writes))
+        self.assertEqual(api.check_rows[0]["conclusion"], "failure")
 
     def test_private_app_enrollment_mints_only_exact_repo_minimum_permissions(self):
         calls=[]
         org={"login": b.ORG, "id": b.ORG_ID, "type": "Organization"}
         install={"id":APP["installation_id"],"app_id":APP["id"],"app_slug":APP["slug"],
                  "target_id":b.ORG_ID,"target_type":"Organization","repository_selection":"selected",
-                 "suspended_at":None,"account":org,"permissions":b.PERMISSIONS}
+                 "suspended_at":None,"account":org,"permissions":b.PERMISSIONS,
+                 "updated_at":"2026-12-30T10:00:00Z"}
         app={"id":APP["id"],"slug":APP["slug"],"owner":org,"permissions":b.PERMISSIONS}
         clock=Clock()
+        record={"schema":b.INSTALLATION_SCHEMA,"app":deepcopy(APP),
+                "organization":{"login":b.ORG,"id":b.ORG_ID},
+                "observer":{"login":b.accounts.FOUNDER_LOGIN,"id":b.accounts.FOUNDER_ID},
+                "source":"authenticated_owner_installation_settings","repository_selection":"selected",
+                "selected_repositories":[{"id":b.REPO_ID,"full_name":b.REPO}],
+                "permissions":deepcopy(b.PERMISSIONS),
+                "installation_updated_at":b.policy.timestamp(install["updated_at"]),
+                "observed_at":b.iso(clock()-timedelta(seconds=5)), "evidence_sha256":"e"*64}
+        selection={"receipt":record,"pr":1,"review":90}
+        pr=Fake().pr(1)
+        review={"id":90,"user":{"id":b.accounts.FOUNDER_ID,"login":b.accounts.FOUNDER_LOGIN},
+                "state":"COMMENTED","commit_id":pr["head"]["sha"],
+                "html_url":f"https://github.com/{b.REPO}/pull/1#pullrequestreview-90",
+                "submitted_at":b.iso(clock()-timedelta(seconds=1)),
+                "body":b.compact({"schema":b.INSTALLATION_ATTEST,"ticket":"WELL-571",
+                         "decision":"exact_selected_newyou_only","receipt_sha256":b.policy.digest(record)})}
         class MockTransport:
             def __init__(self, token):
                 self.token=token  # fake local fixture only
+            def raw(self,*args,**kwargs):
+                if args[-1] == f"repos/{b.REPO}/pulls/1/reviews?per_page=100":
+                    return b.compact([[review]]).encode()
+                raise AssertionError(args)
             def json(self,path,*,method="GET",payload=None):
                 calls.append((path,method,deepcopy(payload)))
                 if path=="app":return deepcopy(app)
@@ -412,22 +568,42 @@ class BrokerTest(unittest.TestCase):
                             "expires_at":b.iso(clock()+timedelta(minutes=60))}
                 if path=="installation/repositories?per_page=100":
                     return {"total_count":1,"repositories":[{"id":b.REPO_ID,"full_name":b.REPO}]}
+                if path==f"repos/{b.REPO}/pulls/1":
+                    return deepcopy(pr)
                 raise AssertionError(path)
-        api=b.enroll(APP,"unused synthetic path",jwt=lambda *_:"synthetic-jwt-not-real-credential",
+        api=b.enroll(APP,"unused synthetic path",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",
                      transport=MockTransport,clock=clock)
         self.assertEqual(api.identity,APP)
         posts=[c for c in calls if c[1]=="POST"]
         self.assertEqual(posts,[(f"app/installations/{APP['installation_id']}/access_tokens","POST",
                                  {"repository_ids":[b.REPO_ID],"permissions":b.PERMISSIONS})])
+        for mutate in (
+            lambda v: v["selected_repositories"].append({"id":999,"full_name":"other"}),
+            lambda v: v.update(installation_updated_at=b.iso(clock()-timedelta(seconds=99))),
+            lambda v: v.update(observed_at=b.iso(clock()-timedelta(seconds=301))),
+            lambda v: v.update(observer={"login":"other","id":1}),
+        ):
+            bad=deepcopy(selection); mutate(bad["receipt"]); calls.clear()
+            with self.assertRaises(ValueError):
+                b.enroll(APP,"unused",selection=bad,jwt=lambda *_:"synthetic-jwt-not-real-credential",
+                         transport=MockTransport,clock=clock)
+            self.assertFalse(any(c[1]=="POST" for c in calls))
+        prior_review=deepcopy(review)
+        for change in ({"user":{"id":1,"login":"other"}}, {"body":"{}"}, {"state":"DISMISSED"}):
+            review.clear(); review.update({**prior_review,**change})
+            with self.assertRaises(ValueError):
+                b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",
+                         transport=MockTransport,clock=clock)
+        review.clear(); review.update(prior_review)
         install["repository_selection"]="all"
         calls.clear()
         with self.assertRaises(ValueError):
-            b.enroll(APP,"unused",jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
         self.assertFalse(any(c[1]=="POST" for c in calls))
         install["repository_selection"]="selected"
         app["permissions"]={**b.PERMISSIONS,"administration":"write"}
         with self.assertRaises(ValueError):
-            b.enroll(APP,"unused",jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
 
 
 if __name__ == "__main__":
