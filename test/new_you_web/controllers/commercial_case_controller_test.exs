@@ -598,7 +598,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                      status_of(closed, "case-commercial-status")
 
             CommercialCurrencyMarker.assert_hidden!(support_body)
-
+            assert_rendered_marker_controls(support_body)
 
             for hidden <- ["Accepted allocation", "Correction decisions", "case-propose"] do
               refute support_body =~ hidden
@@ -759,7 +759,6 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         assert support_body =~ "Support view"
 
         CommercialCurrencyMarker.assert_hidden!(support_body)
-
 
         for hidden <- ["Accepted allocation", "Correction decisions", "case-propose"] do
           refute support_body =~ hidden
@@ -2533,6 +2532,84 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   end
 
   defp decision(id), do: Ash.get!(FixtureCommercialDecision, id, authorize?: false)
+
+  # Exercise the actual renderer without changing the response or submitting
+  # a credential. Replacements exist only in inert comparison copies; the
+  # original response and all later operations/assertions remain untouched.
+  defp assert_rendered_marker_controls(body) do
+    document = LazyHTML.from_document(body)
+
+    Enum.each(rendered_marker_specs(), fn spec ->
+      assert_rendered_marker_control(body, document, spec)
+    end)
+  end
+
+  defp rendered_marker_specs do
+    [
+      {:csrf, "head > meta[name=csrf-token]", "content", ~s(name="csrf-token" content="), 1},
+      {:csrf,
+       "form#case-refresh > input[name=_csrf_token], form#case-language > input[name=_csrf_token]",
+       "value", ~s(name="_csrf_token" type="hidden" hidden value="), 2},
+      {:state, "form#case-refresh > input[name=state], form#case-language > input[name=state]",
+       "value", ~s(type="hidden" name="state" value="), 2}
+    ]
+  end
+
+  defp assert_rendered_marker_control(body, document, {kind, selector, attr, prefix, count}) do
+    values = document |> LazyHTML.query(selector) |> LazyHTML.attribute(attr)
+
+    unless length(values) == count and Enum.all?(values, &rendered_opaque_shape?(kind, &1)) do
+      flunk("expected exact rendered opaque marker control fields are unavailable")
+    end
+
+    copy = replace_rendered_control_values(body, values, prefix, inert_marker_value(kind))
+
+    unless String.contains?(copy, "ZAR") and not CommercialCurrencyMarker.present?(copy) do
+      flunk("rendered opaque marker comparison control did not distinguish the inert value")
+    end
+
+    assert_nonopaque_marker_controls(copy)
+  end
+
+  defp inert_marker_value(:csrf), do: "ZAR" <> String.duplicate("A", 53)
+  defp inert_marker_value(:state), do: "XCP.ZAR" <> String.duplicate("A", 57)
+
+  defp assert_nonopaque_marker_controls(copy) do
+    for extra <- ["<p>ZAR</p>", ~s(<p data-diagnostic="ZAR">status</p>)] do
+      negative = String.replace(copy, "</body>", extra <> "</body>", global: false)
+
+      unless negative != copy and CommercialCurrencyMarker.present?(negative) do
+        flunk("rendered marker comparison control accepted a nonopaque occurrence")
+      end
+    end
+  end
+
+  defp replace_rendered_control_values(body, values, prefix, synthetic) do
+    Enum.reduce(Enum.frequencies(values), body, fn {value, count}, copy ->
+      original = prefix <> value <> ~s(")
+      replacement = prefix <> synthetic <> ~s(")
+
+      unless length(:binary.matches(copy, original)) == count do
+        flunk("exact serialized marker control field inventory did not match")
+      end
+
+      String.replace(copy, original, replacement)
+    end)
+  end
+
+  defp rendered_opaque_shape?(:csrf, value), do: Regex.match?(~r/\A[A-Za-z0-9_-]{56}\z/, value)
+
+  defp rendered_opaque_shape?(:state, "XCP." <> encoded) do
+    case Base.url_decode64(encoded, padding: false) do
+      {:ok, bytes} when byte_size(bytes) > 40 ->
+        Base.url_encode64(bytes, padding: false) == encoded
+
+      _ ->
+        false
+    end
+  end
+
+  defp rendered_opaque_shape?(_, _), do: false
 
   defp disclosure_records(case_id) do
     EvidenceObligation
