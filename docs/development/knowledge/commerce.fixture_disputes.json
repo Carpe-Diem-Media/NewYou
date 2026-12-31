@@ -6,8 +6,8 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "2cfa7eb4f95ef53995062b9931a36b71451bbddf",
-    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
+    "git_sha": "16d566525059e8c9c8a7600ea414c84afdf3ba26",
+    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-571 isolated pilot v3 refreshes the shared hosted workflow source pin for the explicit public App identity used only by the native merge-group TEST gate. The original PR execution, Commerce test lanes, database isolation, production exclusions and business claims remain unchanged. This source refresh establishes no actual native group, installation, Commerce runtime or main cutover evidence."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -1437,7 +1437,7 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "815a74277bfad76893540c21225e431e138ff8a5e1aa0e76edba9012d49b66c2"
+      "sha256": "54596aebb4660296a05c6046fbc8a3f24d8e187ef605c9771f640f6f5a31b56b"
     },
     {
       "id": "receipt_restart_test",

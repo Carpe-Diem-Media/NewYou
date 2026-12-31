@@ -9,8 +9,8 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "2cfa7eb4f95ef53995062b9931a36b71451bbddf",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
+    "git_sha": "16d566525059e8c9c8a7600ea414c84afdf3ba26",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable. WELL-571 isolated pilot v3 refreshes the shared hosted workflow source pin for the explicit public App identity used only by the native merge-group TEST gate. The original PR execution, Commerce test lanes, database isolation, production exclusions and business claims remain unchanged. This source refresh establishes no actual native group, installation, Commerce runtime or main cutover evidence."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -617,7 +617,7 @@
       "id": "dev_proof_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "name: Paystack fast proof",
-      "sha256": "815a74277bfad76893540c21225e431e138ff8a5e1aa0e76edba9012d49b66c2"
+      "sha256": "54596aebb4660296a05c6046fbc8a3f24d8e187ef605c9771f640f6f5a31b56b"
     },
     {
       "id": "checkout",
