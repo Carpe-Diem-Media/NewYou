@@ -117,6 +117,15 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual("application", classify_path(path))
 
+    def test_dual_lease_tool_routes_required_application_and_hex_checks(self):
+        path = "tools/dual_verification_lease.py"
+        self.assertEqual("application", classify_path(path))
+        self.assertEqual({"application_changes": True}, _route([path]))
+        self.assertTrue(classify_hex_audit_changes([path]))
+        self.assertFalse(classify_deep_application_changes([path]))
+        with self.assertRaises(ValueError):
+            _route(["tools/dual_verification_lease_unknown.py"])
+
     def test_ex_dna_config_routes_like_credo_config(self):
         path = ".ex_dna.exs"
         self.assertEqual("application", classify_path(path))

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from contextlib import ExitStack, contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from tools import ci_attestation, full_verification_lease, hosted_verification, local_verification, newyou_attest, parallel_admission
+from tools import ci_pair, dual_verification_lease as dual
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -140,6 +142,9 @@ def require_local(state, binding):
     results = state.get('local')
     require(isinstance(results, list) and results and all(r.get('exit_code') == 0 for r in results),
             'local verification failed or is missing')
+    if 'dual_lease' in state:
+        require_dual_local(state,binding)
+        return
     for result in results:
         argv = result.get('command', [])
         effective = full_verification_lease.guarded_shared_command(argv)
@@ -504,8 +509,7 @@ def run_disposable(argv, output, **options):
 def validate_disposable_port(verification, disposable_port):
     """Reject shared and retained DEV endpoints before any local work."""
     if disposable_port is not None:
-        require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433, 55438),
+        require(verification == 'serial' and full_verification_lease.valid_disposable_port(disposable_port),
                 'select an unreserved serial disposable TEST port')
 
 
@@ -535,8 +539,8 @@ def local(state_path, binding, paths, focused, deep=False, *,
         return state
 
 
-def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *, verification):
-    """Invalidate old receipts first; record only observed successful local runs."""
+def invalidate_local(state_path):
+    """Preserve OCR history and remove old receipt before actual verification."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
     if not state_path.exists() and history_path.exists():
@@ -558,6 +562,206 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     if prior:
         write_state(history_path, dict(attempts=prior))
     state_path.unlink(missing_ok=True)
+    return prior
+
+
+def require_focused_log(kind,log):
+    report=log.read_text()
+    if kind=='python-test':
+        ran=re.search(r'(?m)^Ran ([1-9][0-9]*) tests? in ',report)
+        status=re.fullmatch(r'OK(?: \(([^)\n]+)\))?',report.strip().splitlines()[-1] if report.strip() else '')
+        details=status[1].split(', ') if status and status[1] else []
+        known=all(re.fullmatch(r'(?:skipped|expected failures)=[0-9]+',detail) for detail in details)
+        omitted=sum(int(detail.split('=')[1]) for detail in details) if known else 0
+        require(ran and status and known and int(ran[1])>omitted,
+                'dual focused Python command reported no actual passing tests')
+
+
+def dual_handoff_directory():
+    return Path(command('git','rev-parse','--path-format=absolute','--git-path','agent-handoff'))
+
+
+def launch_dual_local(state_path,binding,lane,workers):
+    root=dual.directory(dual.state_root())
+    dual.mode_record(root)
+    lease_id=uuid4().hex
+    with dual.file_lock(root/dual.COMMON,shared=True) as common_fd, handoff_directory(state_path.parent) as handoff_fd:
+        mode=dual.mode_record(root)
+        owner=full_verification_lease.identity(os.getpid())
+        require(full_verification_lease.valid_identity(owner),'outer dual launcher identity unavailable')
+        launch_path=state_path.parent/f'dual-launch-{lease_id}.json'
+        pending_path=state_path.parent/f'dual-pending-{lease_id}.json'
+        require(not launch_path.exists() and not pending_path.exists(),'dual outer launch evidence already exists')
+        launch=dict(schema=1,mode=mode['mode'],lease=lease_id,lane=lane,requested=workers,
+                    binding=binding,checkout=str(ROOT),owner=owner,common_fd=common_fd,handoff_fd=handoff_fd)
+        dual.write_json(launch_path,launch)
+        status=dual.launch_scope(lane,workers,[str(Path(__file__).resolve()),*sys.argv[1:]],ROOT,lease_id)
+        require(status==0,'dual scope deferred or failed; no canonical receipt')
+        pending=dual.read_json(pending_path)
+        require(isinstance(pending,dict) and pending.get('binding')==binding
+                and pending.get('dual_lease',{}).get('lease')==lease_id
+                and 'dual_outer' not in pending,'missing exact pending dual scope result')
+        # A zero exit from systemd-run alone is not sufficient. The actual
+        # scope/supervisor must no longer own processes or the lane charge.
+        # Preserve the old scope cleanup proof without probing ports which
+        # may already belong to a later legitimate reservation.
+        snapshot=pending['dual_lease']
+        require(full_verification_lease.identity(snapshot['owner'][1])!=snapshot['owner'],
+                'dual scope owner has not exited')
+        dual.scope_absent(snapshot)
+        require(dual.mode_record(root)==mode and dual.read_json(launch_path)==launch,
+                'dual outer authority changed before final receipt')
+        dual.held_descriptor(root/dual.COMMON,owner[1],common_fd,shared=True)
+        dual.held_descriptor(state_path.parent/'lock',owner[1],handoff_fd,shared=False)
+        pending['dual_outer']=dict(schema=1,lease=lease_id,launch_sha256=hashlib.sha256(
+            dual.read_bytes(launch_path)).hexdigest(),pending_sha256=hashlib.sha256(
+            dual.read_bytes(pending_path)).hexdigest(),scope_absent=True)
+        require(worktree()[0]==binding,'dual exact candidate changed after scope exit')
+        verify_base(binding)
+        require_dual_local(pending,binding)
+        dual.write_json(state_path,pending)
+        return 0
+
+
+def verify_dual_outer_launch(state_path,binding,lane,lease_id,workers):
+    root=dual.state_root()
+    mode=dual.mode_record(root)
+    launch_path=state_path.parent/f'dual-launch-{lease_id}.json'
+    launch=dual.read_json(launch_path)
+    require(isinstance(launch,dict) and set(launch)=={'schema','mode','lease','lane','requested','binding',
+            'checkout','owner','common_fd','handoff_fd'} and type(launch['schema']) is int and launch['schema']==1
+            and launch['mode']==mode['mode'] and launch['lease']==lease_id and launch['lane']==lane
+            and type(launch['requested']) is int and launch['requested']==workers and launch['binding']==binding
+            and launch['checkout']==str(ROOT) and full_verification_lease.valid_identity(launch['owner'])
+            and launch['owner']!=full_verification_lease.identity(os.getpid())
+            and full_verification_lease.ancestor(launch['owner'],os.getpid()),
+            'dual scope lacks exact live outer launcher custody')
+    dual.held_descriptor(root/dual.COMMON,launch['owner'][1],launch['common_fd'],shared=True)
+    dual.held_descriptor(state_path.parent/'lock',launch['owner'][1],launch['handoff_fd'],shared=False)
+    require(dual.read_json(launch_path)==launch,'dual outer launch changed')
+    return launch
+
+
+def require_dual_local(state,binding):
+    snapshot=state['dual_lease']
+    require(isinstance(snapshot,dict) and snapshot.get('binding')==binding and snapshot.get('status')=='clean'
+            and snapshot.get('drained') is True and isinstance(snapshot.get('operation'),dict)
+            and snapshot['operation'].get('kind')=='engine' and snapshot['operation'].get('phase')=='clean',
+            'missing exact terminal dual lease receipt')
+    mode=dual.mode_record(dual.state_root())
+    dual.validate_row(snapshot,mode,snapshot['lane'])
+    require(full_verification_lease.identity(snapshot['owner'][1])!=snapshot['owner'],
+            'dual scope supervisor still live; pending result is not a receipt')
+    dual.scope_absent(snapshot)
+    outer=state.get('dual_outer')
+    require(isinstance(outer,dict) and set(outer)=={'schema','lease','launch_sha256','pending_sha256','scope_absent'}
+            and type(outer['schema']) is int and outer['schema']==1 and outer['lease']==snapshot['lease']
+            and outer['scope_absent'] is True,'missing exact outer scope release receipt')
+    directory=dual_handoff_directory()
+    launch_path=directory/f"dual-launch-{snapshot['lease']}.json"
+    pending_path=directory/f"dual-pending-{snapshot['lease']}.json"
+    launch_bytes=dual.read_bytes(launch_path)
+    pending_bytes=dual.read_bytes(pending_path)
+    require(hashlib.sha256(launch_bytes).hexdigest()==outer['launch_sha256']
+            and hashlib.sha256(pending_bytes).hexdigest()==outer['pending_sha256'],
+            'dual outer release evidence changed')
+    launch=dual.read_json(launch_path)
+    pending=dual.read_json(pending_path)
+    require(launch.get('lease')==snapshot['lease'] and launch.get('mode')==snapshot['mode']
+            and launch.get('binding')==binding and launch.get('checkout')==snapshot['checkout']
+            and launch.get('lane')==snapshot['lane'] and launch.get('requested')==snapshot['requested']
+            and ci_pair.same_json(pending.get('dual_lease'),snapshot) and ci_pair.same_json(pending.get('local'),state.get('local'))
+            and pending.get('binding')==binding,'dual sealed pending evidence differs')
+    results=state['local']
+    require(len(results)==len(snapshot['focus'])+1 and
+            [entry.get('command') for entry in results[:-1]]==snapshot['focus'],
+            'dual focused command inventory differs')
+    result=results[-1]
+    generation=snapshot['operation']['generation']
+    require(full_verification_lease.identifier(generation),'missing exact dual engine generation')
+    run=dual.engine_registry_root()/('run-'+generation)
+    record,verdict=local_verification.dual_evidence(run)
+    evidence=local_verification.dual_receipt(record,verdict,snapshot,run)
+    require(ci_pair.same_json(result.get('parallel'),dict(evidence,evidence=str(run))),
+            'dual canonical receipt differs from exact registry and verdict')
+    by_index={entry['index']:entry for entry in evidence['focused']}
+    for index,entry in enumerate(results[:-1]):
+        kind=focused_kind(entry['command'])
+        if kind=='mix-test':
+            require(entry.get('dual_focus')==by_index.get(index) and index in by_index
+                    and entry.get('log')==str(run/'evidence'/f'focus-{index}'/'diagnostic.log'),
+                    'missing exact owned dual Mix focused result')
+        else:
+            expected_log=directory/f'dual-focus-{index}.log'
+            require('dual_focus' not in entry and entry.get('log')==str(expected_log)
+                    and entry.get('log_sha256')==dual.evidence_sha256(expected_log),
+                    'ordinary scoped log path or exact digest differs')
+            require_focused_log(kind,expected_log)
+
+
+def local_dual(state_path,binding,paths,focused,deep,seed,*,lane,lease_id,workers):
+    require(focused,'at least one ticket-scoped --focused command is required')
+    commands=[shlex.split(c) for c in focused]
+    kinds=[focused_kind(c) for c in commands]
+    require(any(kind.endswith('-test') for kind in kinds),'dual verification needs explicit focused tests')
+    deep=deep or classify_deep_application_changes(paths)
+    seed=17 if seed is None else seed
+    verify_dual_outer_launch(state_path,binding,lane,lease_id,workers)
+    # The verified outer launcher owns the same worktree lock through scope
+    # exit and final publication. Inner owns actual dual lane reservation.
+    with ExitStack():
+        with dual.acquire(lane,lease_id,workers,binding,ROOT,seed,deep,commands) as lease:
+            prior=invalidate_local(state_path)
+            results=[None]*len(commands)
+            # Python/check scope runs in the same hard capped owner. Mix
+            # scope runs only in the engine’s exact isolated disposable DB
+            # after genuine admission/durable launch, never shared TEST.
+            for index,(argv,kind) in enumerate(zip(commands,kinds)):
+                if kind=='mix-test':
+                    continue
+                log=state_path.parent/f'dual-focus-{index}.log'
+                with private_output(log) as output:
+                    lease.begin('focused')
+                    status=lease.launch(argv,cwd=ROOT,stdout=output)
+                require(status==0,'dual focused verification failed; no retry or receipt')
+                lease.complete(status)
+                require_focused_log(kind,log)
+                require(worktree()[0]==binding,'dual worktree changed during focused verification')
+                results[index]=dict(command=argv,exit_code=0,log=str(log),log_sha256=dual.evidence_sha256(log))
+            verify_base(binding)
+            verify=[dual.executable(lease.mode['pin']),'verify','--adapter',local_verification.ADAPTER,
+                    '--seed',str(seed),'--wait','1','--dual-lane',lane,'--lane-lease',lease_id,'--workers',str(workers)]
+            if deep:verify.append('--deep')
+            log=state_path.parent/'dual-canonical.log'
+            with private_output(log) as output:
+                lease.begin('engine')
+                status=lease.launch(verify,cwd=ROOT,stdout=output)
+            require(status==0,'dual engine failed or deferred; no retry or receipt')
+            run,record,verdict=local_verification.dual_evidence_directory(
+                dual.read_bytes(log,limit=64*1024*1024).decode(),ROOT)
+            receipt=local_verification.dual_receipt(record,verdict,lease.load(),run)
+            for proof in receipt['focused']:
+                index=proof['index']
+                require(kinds[index]=='mix-test' and results[index] is None,'unexpected dual Mix focused result')
+                results[index]=dict(command=commands[index],exit_code=0,dual_focus=proof,
+                                    log=str(run/'evidence'/f'focus-{index}'/'diagnostic.log'))
+            require(all(entry is not None for entry in results),'missing exact dual focus')
+            require(worktree()[0]==binding,'dual candidate changed')
+            verify_base(binding)
+            lease.complete(status,engine_proof=run)
+            results.append(dict(command=verify,exit_code=0,log=str(log),parallel=dict(receipt,evidence=str(run))))
+            lease.expect_success()
+        verify_dual_outer_launch(state_path,binding,lane,lease_id,workers)
+        state=dict(binding=binding,local=results,ocr_history=prior,dual_lease=lease.row)
+        pending=state_path.parent/f'dual-pending-{lease_id}.json'
+        require(not pending.exists(),'dual pending evidence already exists')
+        dual.write_json(pending,state)
+        return state
+
+
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *, verification):
+    """Invalidate old receipts first; record only observed successful local runs."""
+    prior = invalidate_local(state_path)
     require(focused, 'at least one ticket-scoped --focused command is required')
     commands = [shlex.split(c) for c in focused]
     kinds = [focused_kind(c) for c in commands]
@@ -782,9 +986,21 @@ def handoff_directory(directory):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise GateError('another handoff command owns this worktree') from exc
-        yield
+        yield fd
     finally:
         os.close(fd)
+
+
+def dual_selection(args,migrated):
+    if args.dual_lane is None and args.dual_scope_lease is None and not migrated:
+        return None
+    require(migrated and args.verification=='parallel' and args.approve_parallel
+            and args.disposable_port is None and args.workers in (None,2)
+            and not (args.four_or_two and args.workers is not None),
+            'dual mode requires explicit approved parallel verification, two or four workers')
+    lane=args.dual_lane or 'shared'
+    workers=4 if args.four_or_two or (args.dual_lane is not None and args.workers is None) else 2
+    return lane,workers
 
 
 def main():
@@ -801,6 +1017,8 @@ def main():
                         help='Kubuntu qualification only: request four workers, accept two or defer')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
+    parser.add_argument('--dual-lane',choices=('dot','shared'),help='approved migrated dual-four lane')
+    parser.add_argument('--dual-scope-lease',help=argparse.SUPPRESS)
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
     parser.add_argument('--pr', type=int, help='optional disambiguation; ordinarily discovered from the worktree')
     parser.add_argument('--budget', type=int, default=DEFAULT_BUDGET, help='soft aggregate OCR token budget')
@@ -816,6 +1034,8 @@ def main():
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
         require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        require((args.dual_lane is None and args.dual_scope_lease is None) or args.stage=='local',
+                'dual lane selection requires local verification')
         require(args.scope_review is None or args.stage == 'hosted-finish', '--scope-review requires hosted-finish')
         if args.stage == 'hosted-finish':
             require(args.ticket and re.fullmatch(r'WELL-[1-9][0-9]*', args.ticket)
@@ -863,10 +1083,19 @@ def main():
             # evidence writes and work commands are inside local's common lease.
             verify_base(binding)
             require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
-            local(state_path, binding, paths, args.focused, args.deep,
-                  verification=args.verification, seed=args.seed, workers=args.workers,
-                  parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
-                  four_or_two=args.four_or_two, lock_evidence=True)
+            selection=dual_selection(args,dual.migrated_mode_present())
+            if selection is not None:
+                lane,workers=selection
+                if args.dual_scope_lease is None:
+                    return launch_dual_local(state_path,binding,lane,workers)
+                require(full_verification_lease.identifier(args.dual_scope_lease),'invalid actual dual scope lease')
+                local_dual(state_path,binding,paths,args.focused,args.deep,args.seed,
+                           lane=lane,lease_id=args.dual_scope_lease,workers=workers)
+            else:
+                local(state_path, binding, paths, args.focused, args.deep,
+                      verification=args.verification, seed=args.seed, workers=args.workers,
+                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                      four_or_two=args.four_or_two, lock_evidence=True)
             return 0
         with handoff_directory(directory):
             state = decode(state_path.read_text()) if state_path.exists() else {}

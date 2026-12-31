@@ -15,7 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from tools import exunit_ci as ci
-from tools import parallel_admission
+from tools import parallel_admission, dual_verification_lease as dual
 
 ADAPTER = ".devcore/verify"
 VERSION = "1.3.1"
@@ -44,20 +44,61 @@ def executable():
     return path
 
 
-def database_environment(allocation):
+def database_environment(allocation, *, dual_binding=None):
     value = {name: os.environ.get("DEVCORE_VERIFY_DB_" + name)
              for name in ("HOST", "PORT", "ROLE", "NAME", "PASSWORD", "ID")}
-    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in set(map(str, PORTS))
+    ports=PORTS
+    if dual_binding is not None:
+        row,state,profile=dual_binding
+        expected=[a for a in dual.registered_allocations(state) if a["identity"]==allocation]
+        ci.require(len(expected)==1 and expected[0].get("creation")=="verified"
+                   and isinstance(expected[0].get("pg_scope"),dict) and not expected[0].get("cleanup_intent",False)
+                   and value["PORT"]==str(expected[0]["port"]),
+                   "dual database endpoint is not the exact owned live allocation")
+        ports=profile["ports"]
+    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in set(map(str, ports))
                and value["ROLE"] == value["NAME"] == DATABASE and value["PASSWORD"]
                and value["ID"] == allocation and ALLOCATION.fullmatch(allocation or ""),
                "invalid DevCore disposable database allocation")
     os.environ.update(TEST_DATABASE_HOST=value["HOST"], TEST_DATABASE_PORT=value["PORT"],
                       TEST_DATABASE_USERNAME=value["ROLE"], TEST_DATABASE_NAME=value["NAME"],
                       TEST_DATABASE_PASSWORD=value["PASSWORD"], NEWYOU_DISPOSABLE_TEST_ID=allocation)
+    if dual_binding is not None:
+        ci.require(not any(os.environ.get(key) for key in ("NEWYOU_DOT_DB_RECORD","NEWYOU_DOT_DB_RECORD_SHA256",
+                   "NEWYOU_CAMPAIGN_BINDING","PHX_SERVER","NEW_YOU_PORT")),
+                   "dual canonical database cannot share persistent/campaign/server context")
+        os.environ.update(NEWYOU_EXECUTION_LANE=row["lane"],NEWYOU_DUAL_LANE_LEASE=row["lease"],
+                          NEWYOU_DUAL_GENERATION=state["generation"])
+    else:
+        ci.require(not any(os.environ.get(key) for key in
+                   ("NEWYOU_EXECUTION_LANE","NEWYOU_DUAL_LANE_LEASE","NEWYOU_DUAL_GENERATION")),
+                   "ordinary database cannot use a dual marker")
 
 
 def response(evidence, phase):
     return json.loads((evidence / phase / "output.json").read_text())
+
+
+def dual_response(evidence, phase):
+    """Read a dual phase only through bounded, private exact evidence."""
+    dual.directory(evidence)
+    return dual.evidence_json(evidence / phase / "output.json")[0]
+
+
+def dual_evidence(run):
+    registry=dual.directory(dual.engine_registry_root())
+    ci.require(isinstance(run,Path) and run.parent==registry and run.resolve()==run
+               and re.fullmatch("run-[0-9a-f]{32}",run.name),"unexpected exact dual evidence location")
+    dual.directory(run)
+    record,_=dual.evidence_json(run/"state.json")
+    ci.require(isinstance(record,dict) and run.name=="run-"+str(record.get("generation")),
+               "dual evidence generation differs")
+    return record,dual_response(run/"evidence","verify")
+
+
+def require_dual_ordinals(results):
+    ci.require(all(isinstance(result,dict) and type(result.get("shard")) is int for result in results),
+               "invalid retained dual shard ordinal type")
 
 
 def verify_inventory(discovery, shards, allocations, units, results, source, generation, seed):
@@ -103,6 +144,105 @@ def validate_receipt(record, verdict, source, base, seed, deep):
                "NewYou verification evidence missing or stale")
     return {"generation": generation, "workers": len(allocations), "tests": verdict["tests"],
             "seed": seed, "deep": deep, "devcore_release": RELEASE, "devcore_sha256": SHA256}
+
+
+def retained_unit_blobs(checkout,source,units):
+    work=Path(checkout)
+    ci.require(work.resolve()==work and dual.git_identity(work)==source,"retained dual source checkout differs")
+    entries={}
+    lines=subprocess.check_output(["/usr/bin/git","ls-tree","-r",source["head"],"--","test"],cwd=work,
+                                  env=dual.git_environment(),text=True,timeout=20).splitlines()
+    for line in lines:
+        meta,path=line.split("\t",1)
+        mode,kind,blob=meta.split()
+        if path in units and kind=="blob" and mode in ("100644","100755"):
+            entries[path]=blob
+    ci.require(entries==units,"retained dual discovered file blobs differ from actual source")
+
+
+def dual_receipt(record,verdict,row,run):
+    """Reconstruct the exact completed receipt from retained private source
+    artifacts, not from a mutable positive summary. Hash every consumed file.
+    """
+    registry=dual.directory(dual.engine_registry_root())
+    ci.require(isinstance(run,Path) and run.parent==registry and run.resolve()==run
+               and run.name=="run-"+str(record.get("generation")),"unexpected exact dual evidence location")
+    dual.directory(run)
+    actual,state_sha=dual.evidence_json(run/"state.json")
+    ci.require(ci.ci_pair.same_json(actual,record),"canonical dual registry changed")
+    profile=dual.validate_engine_record(actual,row,terminal=True)
+    source=actual["source"];generation=actual["generation"];seed=row["seed"]
+    evidence=dual.directory(run/"evidence")
+    hashes={"state.json":state_sha}
+    common=common_request(actual,profile,evidence)
+    described=phase_artifacts(evidence,"describe",common,hashes)
+    ci.require(described.get("focus_indices")==dual.expected_focus_indices(row)
+               and all(type(index) is int for index in described["focus_indices"]),
+               "retained descriptor omitted exact focused inventory")
+    ci.require(actual.get("cache") in ("hit","miss","cold"),"missing exact cache disposition")
+    if actual["cache"]!="hit":
+        prepared=phase_artifacts(evidence,"prepare",common,hashes)
+        ci.require(prepared.get("status")=="prepared","retained preparation failed")
+    else:
+        ci.require(dual.legacy.strict_stat(evidence/"prepare") is None,"unexpected cache-hit preparation artifact")
+    focused=replay_focus(row,actual,profile,evidence,hashes)
+    capacity=phase_artifacts(evidence,"capacity-before-canonical-db",dict(common,stage="before-canonical-db"),hashes)
+    ci.require(capacity.get("status")=="accepted","canonical whole-operation capacity evidence missing")
+    plan,plan_sha=dual.evidence_json(evidence/"plan.json")
+    hashes["plan.json"]=plan_sha
+    ci.require(isinstance(plan,dict) and set(plan)=={"source","shards","weights_us","allocations"}
+               and plan["source"]==source,"wrong retained canonical plan")
+    allocations=actual["allocations"]
+    keys=("identity","id","port","name","pg_scope","start_intent")
+    ci.require(isinstance(plan["allocations"],list) and len(plan["allocations"])==len(allocations)
+               and all(p.get("creation")=="verified" and all(p.get(k)==a.get(k) for k in keys)
+                       for p,a in zip(plan["allocations"],allocations)),"canonical allocation plan differs")
+    ids=[a["identity"] for a in allocations]
+    discovery=phase_artifacts(evidence,"discover",dict(common,allocation=ids[0]),hashes)
+    ci.require(discovery.get("allocation")==ids[0],"retained discovery allocation differs")
+    units=discovery.get("units")
+    ci.require(isinstance(units,dict) and units and all(ci.test_file(file) and isinstance(blob,str)
+               and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",blob) for file,blob in units.items()),
+               "invalid retained discovered units")
+    retained_unit_blobs(row["checkout"],source,units)
+    shards=plan["shards"];weights=plan["weights_us"]
+    ci.require(isinstance(weights,dict) and set(weights)==set(units)
+               and all(type(value) is int and value>0 for value in weights.values())
+               and isinstance(shards,list) and len(shards)==profile["workers"]
+               and all(isinstance(shard,list) and all(ci.test_file(file) for file in shard)
+                       for shard in shards)
+               and ci.allocate(weights,profile["workers"])[0]==shards,
+               "retained canonical test plan/shard assignment differs")
+    gates=phase_artifacts(evidence,"gates",dict(common,allocation=ids[0]),hashes)
+    ci.require(gates.get("status")=="passed" and gates.get("base")==row["binding"]["base"]
+               and gates.get("allocation")==ids[0] and "focused" not in gates,"retained canonical gates differ")
+    results=[phase_artifacts(evidence,f"shard-{index}",dict(common,shard=index,allocation=aid,units=files),hashes)
+             for index,(aid,files) in enumerate(zip(ids,shards),1)]
+    require_dual_ordinals(results)
+    count,durations=verify_inventory(discovery["events"],shards,ids,units,results,source,generation,seed)
+    ci.require(all(type(proof["events"][-1].get("seed")) is int for proof in [discovery,*results]),
+               "invalid retained ExUnit suite seed type")
+    request=dict(common,units=units,shards=shards,allocations=ids,focus_allocations=focus_request_rows(actual))
+    verified=phase_artifacts(evidence,"verify",request,hashes)
+    ci.require(ci.ci_pair.same_json(verified,verdict) and verified.get("status")=="complete"
+               and verified.get("base")==row["binding"]["base"] and verified.get("allocations")==ids
+               and type(verified.get("tests")) is int and verified["tests"]==count and count>0
+               and ci.ci_pair.same_json(verified.get("durations_us"),durations) and ci.ci_pair.same_json(verified.get("focused"),focused),
+               "canonical verdict differs from exact retained identity/coverage replay")
+    return dict(generation=generation,workers=profile["workers"],tests=count,seed=seed,deep=row["deep"],
+                devcore_release=actual["engine_pin"]["release"],devcore_sha256=actual["engine_pin"]["sha256"],
+                execution_profile=profile,consumer_mode=actual["consumer_mode"],focused=focused,
+                artifact_sha256=hashes)
+
+
+
+def dual_evidence_directory(log,checkout):
+    matches=re.findall(r"(?m)^Verification completed with [24] worker\(s\)\. Evidence: (.+)$",log)
+    ci.require(len(matches)==1,"DevCore did not report exactly one completed dual execution")
+    run=Path(matches[0])
+    record,verdict=dual_evidence(run)
+    ci.require(record.get("checkout")==str(checkout),"dual evidence belongs to a different invocation")
+    return run,record,verdict
 
 
 def evidence_directory(log, checkout):
@@ -194,28 +334,195 @@ def events(mode, seed, units=()):
     return ci.read_events(output)
 
 
+DUAL_FOCUSED_PREFIX=["mise","exec","--","devcore-project","run","test","--","mix","test"]
+
+
+def dual_mix_focus(row):
+    scoped=[]
+    for index,argv in enumerate(row["focus"]):
+        if argv[:len(DUAL_FOCUSED_PREFIX)]!=DUAL_FOCUSED_PREFIX:
+            continue
+        targets=argv[len(DUAL_FOCUSED_PREFIX):]
+        ci.require(targets and all(re.fullmatch(r"test/[^\s:]+_test\.exs(?::[1-9][0-9]*)*",target)
+                   and Path(target.split(":",1)[0]).resolve().is_relative_to(Path("test").resolve())
+                   and Path(target.split(":",1)[0]).is_file() for target in targets),
+                   "invalid dual ticket-focused Mix target")
+        scoped.append((index,argv,targets))
+    return scoped
+
+
+def observe_focus(rows,targets,seed):
+    """Replay actual ExUnit declared/run identities, including only explicit
+    file:line selection exclusions. Never infer coverage from CLI wording.
+    """
+    files={target.split(":",1)[0] for target in targets}
+    unrestricted={target for target in targets if ":" not in target}
+    filtered=files-unrestricted
+    ci.require(rows and rows[-1].get("kind")=="suite" and rows[-1].get("mode")=="execute"
+               and type(rows[-1].get("seed")) is int and rows[-1]["seed"]==seed
+               and type(rows[-1].get("max_cases")) is int and rows[-1]["max_cases"]>0,
+               "missing scoped ExUnit completion or wrong seed")
+    declared=Counter();finished=Counter();passed=Counter();excluded=Counter();modules=set()
+    for event in rows[:-1]:
+        kind=event.get("kind")
+        if kind=="declared":
+            key=ci.identity(event)
+            ci.require(key[0] in files,"wrong declared focused file")
+            declared[key]+=1
+            continue
+        ci.require(kind in ("finished","module") and type(event.get("us")) is int and event["us"]>=0,
+                   "invalid focused ExUnit event")
+        file=ci.identity(event)[0] if kind=="finished" else event.get("file")
+        status=event.get("status")
+        ci.require(file in files and (status=="passed" or (status=="excluded" and file in filtered)),
+                   "failed, skipped, invalid or unintended excluded focused test")
+        if kind=="finished":
+            key=ci.identity(event);finished[key]+=1
+            (passed if status=="passed" else excluded)[file]+=1
+        else:
+            modules.add(file)
+    ci.require(declared and all(value==1 for value in declared.values()) and finished==declared
+               and {key[0] for key in declared}==files and set(passed)==files and modules==files,
+               "incomplete or duplicate focused identities, empty selected file or unfinished module")
+    return sum(passed.values()),sum(excluded.values())
+
+
+def execute_dual_focus(row,index,seed):
+    selected=[value for value in dual_mix_focus(row) if value[0]==index]
+    ci.require(len(selected)==1,"missing exact focused command")
+    _,argv,targets=selected[0]
+    output=Path(os.environ["TMPDIR"])/"focused-exunit-events.jsonl"
+    args,env=ci.event_command(output,"execute",seed,targets)
+    mix(args,env)
+    payload=dual.read_bytes(output,limit=16*1024*1024)
+    rows=[json.loads(line,object_pairs_hook=dual.legacy.unique) for line in payload.splitlines()]
+    count,excluded=observe_focus(rows,targets,seed)
+    return dict(index=index,command=argv,seed=seed,tests=count,excluded=excluded,status="passed"),rows
+
+
+def validate_dual_focus(row,receipts):
+    expected=dual_mix_focus(row)
+    ci.require(isinstance(receipts,list) and len(receipts)==len(expected),
+               "dual ticket-focused inventory differs")
+    for receipt,(index,argv,targets) in zip(receipts,expected):
+        ci.require(isinstance(receipt,dict) and set(receipt)=={"index","command","seed","tests","excluded","status"}
+                   and type(receipt["index"]) is int and receipt["index"]==index and receipt["command"]==argv
+                   and receipt["status"]=="passed" and type(receipt["tests"]) is int and receipt["tests"]>0
+                   and type(receipt["seed"]) is int and receipt["seed"]==row["seed"]
+                   and type(receipt["excluded"]) is int and receipt["excluded"]>=0
+                   and (receipt["excluded"]==0 or any(":" in target for target in targets)),
+                   "dual focused result missing or differs")
+    return receipts
+
+
+def same_fields(observed,expected,message):
+    ci.require(isinstance(observed,dict) and all(ci.ci_pair.same_json(observed.get(key),value) and type(observed.get(key)) is type(value)
+               for key,value in expected.items()),message)
+
+
+def exact_profile_ack(observed,common):
+    same_fields(observed,common,"wrong exact dual phase attribution")
+    profile=observed["execution_profile"]
+    ci.require(set(profile)==set(common["execution_profile"])
+               and all(type(profile[key]) is type(value) for key,value in common["execution_profile"].items())
+               and all(type(port) is int for port in profile["ports"]),"invalid typed dual profile")
+
+
+def phase_artifacts(evidence,name,request,hashes):
+    directory=dual.directory(evidence/name)
+    expected,request_sha=dual.evidence_json(directory/"request.json")
+    ci.require(set(expected)==set(request),"dual phase request fields differ")
+    same_fields(expected,request,"dual exact phase request differs")
+    exact_profile_ack(expected,{key:request[key] for key in ("protocol","source","generation","seed","deep","execution_profile")})
+    output,output_sha=dual.evidence_json(directory/"output.json")
+    exact_profile_ack(output,{key:request[key] for key in ("protocol","source","generation","seed","deep","execution_profile")})
+    hashes[name+"/request.json"]=request_sha
+    hashes[name+"/output.json"]=output_sha
+    hashes[name+"/diagnostic.log"]=dual.evidence_sha256(directory/"diagnostic.log")
+    return output
+
+
+def common_request(state,profile,evidence):
+    return dict(protocol=PROTOCOL,source=state["source"],generation=state["generation"],seed=state["seed"],
+                deep=state["deep"],evidence=str(evidence),execution_profile=profile)
+
+
+def focus_request_rows(state):
+    return [dict(index=a["focus_index"],identity=a["identity"],receipt_sha256=a["focus_receipt_sha256"])
+            for a in state["focus_allocations"]]
+
+
+def replay_focus(row,state,profile,evidence,hashes):
+    expected=dual_mix_focus(row)
+    common=common_request(state,profile,evidence)
+    receipts=[]
+    for allocation,(index,argv,targets) in zip(state["focus_allocations"],expected):
+        for stage in (f"before-focus-{index}",f"before-focus-db-{index}"):
+            capacity=phase_artifacts(evidence,"capacity-"+stage,dict(common,stage=stage),hashes)
+            ci.require(capacity.get("status")=="accepted","focus whole-operation capacity evidence missing")
+        name=f"focus-{index}"
+        observed=phase_artifacts(evidence,name,dict(common,focus_index=index,allocation=allocation["identity"]),hashes)
+        ci.require(allocation["focus_clean"] is True and allocation["creation"]=="absent"
+                   and hashes[name+"/output.json"]==allocation["focus_receipt_sha256"]
+                   and observed.get("status")=="passed" and type(observed.get("focus_index")) is int
+                   and observed["focus_index"]==index and observed.get("allocation")==allocation["identity"],
+                   "focus allocation cleanup, digest or attribution differs")
+        count,excluded=observe_focus(observed["focus_events"],targets,row["seed"])
+        summary=dict(index=index,command=argv,seed=row["seed"],tests=count,excluded=excluded,status="passed")
+        ci.require(ci.ci_pair.same_json(observed.get("focused"),summary),"focused execution summary differs from retained events")
+        receipts.append(summary)
+    return validate_dual_focus(row,receipts)
+
+
+
 def adapter(phase, request):
     source, generation, seed, evidence = (request[k] for k in ("source", "generation", "seed", "evidence"))
     evidence = Path(evidence)
-    ci.require(request.get("protocol") == PROTOCOL and os.environ.get("DEVCORE_VERIFY_GENERATION") == generation
-               and request["source"] == dict(head=ci.git("rev-parse", "HEAD"), tree=ci.git("rev-parse", "HEAD^{tree}")),
-               "wrong DevCore protocol or candidate")
-    result = {"protocol": PROTOCOL}
-    if phase in ("discover", "gates", "shard"):
-        database_environment(request["allocation"])
+    ci.require(type(request.get("protocol")) is int and request["protocol"]==PROTOCOL
+               and os.environ.get("DEVCORE_VERIFY_GENERATION")==generation,
+               "wrong DevCore protocol or generation")
+    result={"protocol":PROTOCOL}
+    dual_binding=None
+    if "execution_profile" in request:
+        dual_binding=dual.adapter_authority(request,phase)
+        dual_row,dual_state,profile=dual_binding
+        if phase!="verify":
+            root=dual.state_root()
+            dual.recheck_capacity(root,dual.mode_record(root),dual_row)
+        result.update(execution_profile=profile,source=source,generation=generation,seed=seed,deep=request["deep"])
+    else:
+        ci.require(request["source"]==dict(head=ci.git("rev-parse","HEAD"),tree=ci.git("rev-parse","HEAD^{tree}")),
+                   "wrong ordinary DevCore candidate")
+    if phase in ("discover","gates","shard","focus"):
+        ci.require(phase!="focus" or dual_binding is not None,"focus allocation requires dual mode")
+        database_environment(request["allocation"],dual_binding=dual_binding)
     if phase == "describe":
-        try:
-            parallel_admission.authorize_execution_start(request)
-        except parallel_admission.CapacityDeferred as error:
-            print(error, file=sys.stderr)
-            raise SystemExit(os.EX_TEMPFAIL) from error
-        result.update(cache_paths=["deps", "_build"], cache_inputs=[ADAPTER,
-                      "tools/local_verification.py", "assets"], role=DATABASE, database=DATABASE,
+        if dual_binding is None:
+            try:
+                parallel_admission.authorize_execution_start(request)
+            except parallel_admission.CapacityDeferred as error:
+                print(error, file=sys.stderr)
+                raise SystemExit(os.EX_TEMPFAIL) from error
+        inputs=[ADAPTER,"tools/local_verification.py","assets"]
+        if dual_binding is not None:
+            inputs.append("tools/dual_verification_lease.py")
+            result["focus_indices"]=dual.expected_focus_indices(dual_row)
+        result.update(cache_paths=["deps", "_build"], cache_inputs=inputs, role=DATABASE, database=DATABASE,
                       marker="newyou-disposable")
     elif phase == "prepare":
         install_tailwind()
         mix(["do", "deps.get", "--check-locked", "+", "deps.compile", "--warnings-as-errors", "+", "assets.setup"])
         result["status"] = "prepared"
+    elif phase=="capacity":
+        ci.require(dual_binding is not None and (request.get("stage")=="before-canonical-db"
+                   or re.fullmatch(r"before-focus(?:-db)?-[0-9]{1,2}",request.get("stage",""))),
+                   "invalid exact whole-operation capacity stage")
+        result.update(status="accepted")
+    elif phase=="focus":
+        mix(["assets.build"])
+        summary,focus_events=execute_dual_focus(dual_row,request["focus_index"],seed)
+        result.update(status="passed",focus_index=request["focus_index"],allocation=request["allocation"],
+                      focused=summary,focus_events=focus_events)
     elif phase == "discover":
         mix(["assets.build"])
         rows = events("discover", seed)
@@ -224,6 +531,10 @@ def adapter(phase, request):
                       allocation=request["allocation"], source=source, generation=generation)
     elif phase == "gates":
         current_base = base()
+        if dual_binding is not None:
+            ci.require(current_base==dual_row["binding"]["base"],"dual canonical gates base differs")
+            ci.require(all(item["focus_clean"] for item in dual_state["focus_allocations"]),
+                       "canonical gates before isolated focus cleanup")
         checks = ["do", "check.static"]
         if request["deep"]:
             checks.extend(("+", "check.deep"))
@@ -239,14 +550,26 @@ def adapter(phase, request):
         result.update(status="executed", events=rows)
     elif phase == "verify":
         units, shards, allocations = (request[k] for k in ("units", "shards", "allocations"))
-        discovery, gates = (response(evidence, name) for name in ("discover", "gates"))
+        read_response=dual_response if dual_binding is not None else response
+        discovery, gates = (read_response(evidence, name) for name in ("discover", "gates"))
         current_base = base()
         common = dict(protocol=PROTOCOL, source=source, generation=generation, allocation=allocations[0])
         for proof, expected in ((discovery, dict(common, seed=seed, units=units)),
                                 (gates, dict(common, status="passed", base=current_base, deep=request["deep"]))):
             ci.require(all(proof.get(key) == value for key, value in expected.items()),
                        "discovery or gate evidence is stale")
-        results = [response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
+        results = [read_response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
+        if dual_binding is not None:
+            require_dual_ordinals(results)
+            ci.require(current_base==dual_row["binding"]["base"],"dual verify base differs")
+            for observed in (discovery,gates,*results):
+                expected={"source":source,"generation":generation,"seed":seed,"deep":request["deep"],
+                          "execution_profile":profile}
+                ci.require(all(observed.get(key)==value and type(observed.get(key)) is type(value)
+                               for key,value in expected.items()),"wrong dual phase attribution")
+            ci.require("focused" not in gates and request.get("focus_allocations")==focus_request_rows(dual_state),
+                       "canonical gates attempted focused result or focus allocation binding differs")
+            result["focused"]=replay_focus(dual_row,dual_state,profile,evidence,{})
         count, durations = verify_inventory(discovery["events"], shards, allocations, units, results,
                                             source, generation, seed)
         result.update(status="complete", source=source, base=current_base, generation=generation,
