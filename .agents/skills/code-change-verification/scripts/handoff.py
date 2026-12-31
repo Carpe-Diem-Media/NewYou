@@ -669,6 +669,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
                     if workers == 4:
                         parallel_admission.observe(samples, coexistence=True)
+                        if 'settlement' in preflight_context:
+                            parallel_admission.check_window(samples, coexistence=True, transient=False)
                     else:
                         parallel_admission.observe(samples)
                     # Preserve the cumulative hard swap-out budget across
@@ -698,10 +700,10 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     recheck_options['coexistence'] = True
                 immediate = parallel_admission.recheck(samples, **recheck_options)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                cooling = workers == 4 and parallel_admission.cooling_window(samples)
+                cooling = workers == 4 and parallel_admission.cooling_io_window(samples)
                 launch_options = {'cooling_io': True} if cooling else {}
-                if workers == 4 and parallel_admission.expanded_memory_window(samples):
-                    launch_options['expanded_memory'] = True
+                if workers == 4 and parallel_admission.high_headroom_extension_used(samples):
+                    launch_options['high_headroom_extension'] = True
                 parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4, **launch_options)
             except (ValueError, OSError) as exc:

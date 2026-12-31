@@ -1078,6 +1078,56 @@ class HandoffTests(unittest.TestCase):
                                                       BASE, 17, False)
 
     @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_binds_early_peak_even_without_expanded_memory_spread(self, _host):
+        from tests.test_devcore_verification import ParallelAdmissionTests
+        rows = ParallelAdmissionTests().bounded_cooling_trace(spread=gate.parallel_admission.MAX_MEMORY_SPREAD)
+        focused = "python3 -m unittest tests.test_devcore_verification"
+        events = []
+
+        def observation(samples, **options):
+            self.assertEqual(options, {"coexistence": True})
+            samples.extend(rows)
+            gate.parallel_admission.check_window(samples, **options)
+            events.append("observation")
+
+        def run(argv, *, cwd, stdout, stderr, **options):
+            if argv[0] == "/reviewed/devcore-project":
+                self.assertEqual(argv[-2:], ["--workers", "4"])
+                events.append("engine")
+            else:
+                self.assertEqual(argv, focused.split())
+                stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                events.append("focus")
+            return SimpleNamespace(returncode=0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            immediate = dict(rows[-1], at=121)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                 patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                 patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=observation), \
+                 patch.object(gate.parallel_admission, "observe_settle") as settle, \
+                 patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
+                 patch.object(gate.parallel_admission, "sample", return_value=immediate), \
+                 patch.object(gate.parallel_admission, "bind_launch") as bind, \
+                 patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                 patch.object(gate.local_verification, "evidence_directory", return_value=(root/"owned", {})), \
+                 patch.object(gate.local_verification, "response", return_value={}), \
+                 patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 4}), \
+                 patch.object(gate, "run_owned", side_effect=run):
+                gate.local(state, BINDING, [], [focused], verification="parallel",
+                           parallel_approved=True, four_or_two=True)
+            settle.assert_not_called()
+            self.assertEqual(events, ["observation", "focus", "engine"])
+            self.assertFalse(gate.parallel_admission.expanded_memory_window(rows))
+            self.assertTrue(bind.call_args.kwargs["high_headroom_extension"])
+            self.assertTrue(bind.call_args.kwargs["cooling_io"])
+            self.assertEqual(bind.call_args.args[4:6], (rows[0], immediate))
+            self.assertTrue(state.exists())
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
     def test_guarded_four_settlement_is_one_no_launch_wait_before_any_focus(self, _host):
         from tests.test_devcore_verification import ParallelAdmissionTests
         helper = ParallelAdmissionTests()
@@ -1159,7 +1209,7 @@ class HandoffTests(unittest.TestCase):
                         self.assertEqual(events, ["first", "settle", "fresh", "focus", "engine"])
                         self.assertEqual(bind.call_args.args[4], fresh[0])
                         self.assertTrue(bind.call_args.kwargs["cooling_io"])
-                        self.assertEqual(bind.call_args.kwargs.get("expanded_memory", False), outcome == "success")
+                        self.assertEqual(bind.call_args.kwargs.get("high_headroom_extension", False), outcome == "success")
                         self.assertEqual(evidence["settlement"]["status"], "fresh_window_qualified")
                 self.assertEqual(state.exists(), outcome == "success")
                 if outcome not in ("success", "engine"):
