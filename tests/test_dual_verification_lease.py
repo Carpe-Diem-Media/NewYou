@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from tools import dual_verification_lease as dual, full_verification_lease as legacy
 from tools import local_verification
@@ -972,11 +972,13 @@ class DualLeaseTests(TestCase):
             before=dual.row_path(root,"shared").read_bytes()
             with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
                   patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
-                  patch.object(dual,"scope_absent"),patch.object(dual,"engine_operation_lock",return_value=nullcontext())):
+                  patch.object(dual,"scope_absent"),patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                  patch.object(dual,"prove_focused_release_absent") as automatic):
                 with self.assertRaisesRegex(ValueError,"same-boot unknown"):
                     dual.recover_lane("dot",dot["lease"])
                 dot["drained"]=True;dual.write_row(root,current,dot)
                 dual.recover_lane("dot",dot["lease"])
+                automatic.assert_not_called()
                 self.assertEqual(dual.read_row(root,current,"dot")["status"],"clean")
                 self.assertEqual(dual.row_path(root,"shared").read_bytes(),before)
 
@@ -1126,6 +1128,11 @@ class DualLeaseTests(TestCase):
         cases={
             "engine":("release-only",True,True),
             "focused":("release-only",True,True),
+            "focused-launch-record":("unverified",True,False),
+            "focused-lease-record":("unverified",True,False),
+            "focused-unknown-registry":("unverified",True,False),
+            "focused-malformed-registry":("unverified",True,False),
+            "focused-occupied-port":("unverified",True,False),
             "already-clean":("no-release-needed",False,True),
             "no-row":("no-current-owned-reservation",False,False),
             "wrong-uuid":("no-current-owned-reservation",False,False),
@@ -1170,9 +1177,37 @@ class DualLeaseTests(TestCase):
                     dot=row("dot",owner=inner,status="quarantined",drained=True)
                     record=engine_record(dot)
                     record.update(state="failed",allocations=[])
-                    if case=="focused":
+                    if case.startswith("focused"):
                         dot["operation"]=dict(id="8"*32,kind="focused",phase="launched",
                                               launch=record["owner"],generation=None)
+                        if case in ("focused-launch-record","focused-lease-record"):
+                            # Matching either exact launch or exact lease is
+                            # sufficient to forbid the automatic release.
+                            foreign=dict(record)
+                            if case=="focused-launch-record":
+                                foreign["lane_lease"]="4"*32
+                            else:
+                                foreign["owner"]=[BOOT,876,"44"]
+                            run=registry/("run-"+foreign["generation"]);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",foreign)
+                            observed["record"]=(run/"state.json",dual.read_bytes(run/"state.json"))
+                        elif case=="focused-unknown-registry":
+                            run=registry/("run-"+"7"*32);run.mkdir(mode=0o700)
+                            dual.atomic_write(run/"unexpected",b"unknown")
+                        elif case=="focused-malformed-registry":
+                            run=registry/("run-"+"7"*32);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",dict(record,lane_lease=None))
+                        elif case=="focused":
+                            # A genuine other-lane live row has a different
+                            # lease and launch; never touch its resources.
+                            peer_record=engine_record(deepcopy(other),generation="9"*32)
+                            peer_record.update(owner=[BOOT,654,"44"],state="running",cleanup="pending")
+                            run=registry/("run-"+peer_record["generation"]);run.mkdir(mode=0o700)
+                            dual.write_json(run/"state.json",peer_record)
+                            observed["record"]=(run/"state.json",dual.read_bytes(run/"state.json"))
+                            # Canonical state is published before allocations;
+                            # an empty private planned directory is not a row.
+                            (registry/("run-"+"a"*32)).mkdir(mode=0o700)
                     else:
                         if case!="missing-generation":
                             run=registry/("run-"+record["generation"]);run.mkdir(mode=0o700)
@@ -1209,6 +1244,11 @@ class DualLeaseTests(TestCase):
                     if case=="live-launch" and pid==321:return [BOOT,321,"888"]
                     return None
                 original_write=dual.write_json
+                probe=MagicMock()
+                if case=="focused-occupied-port":
+                    probe.bind.side_effect=OSError("exact own port occupied")
+                sock=MagicMock()
+                sock.__enter__.return_value=probe
                 def write(path,value):
                     if ((case=="failed-diagnostic-write" and path.name.startswith("dual-failed-"))
                             or (case=="release-diagnostic-write" and path.name.startswith("dual-release-"))):
@@ -1224,7 +1264,7 @@ class DualLeaseTests(TestCase):
                       patch.object(dual,"executable",return_value="/synthetic/engine",
                                    side_effect=ValueError("wrong installed pin") if case=="wrong-installed-pin" else None),
                       patch.object(legacy,"docker_absent",return_value=case!="physical-absence-failed") as absent,
-                      patch.object(dual.socket,"socket",side_effect=AssertionError("no actual host probes")),
+                      patch.object(dual.socket,"socket",return_value=sock) as socket_factory,
                       patch.object(dual,"recover_lane",wraps=dual.recover_lane) as recovery,
                       patch.object(dual,"write_json",side_effect=write),
                       patch.object(dual,"launch_scope",side_effect=launched) as scope,
@@ -1246,6 +1286,15 @@ class DualLeaseTests(TestCase):
                         absent.assert_called_once_with("label=io.devcore.verify.generation="+"7"*32)
                     else:
                         absent.assert_not_called()
+                    if case=="focused":
+                        self.assertEqual(probe.bind.call_args_list,
+                                         [call(("127.0.0.1",port)) for port in dual.pool("dot",4)])
+                        self.assertEqual(socket_factory.call_count,4)
+                    elif case=="focused-occupied-port":
+                        probe.bind.assert_called_once_with(("127.0.0.1",55800))
+                        socket_factory.assert_called_once()
+                    else:
+                        socket_factory.assert_not_called()
                 fail=directory/f"dual-failed-{lease}.json"
                 result=directory/f"dual-release-{lease}.json"
                 if case in ("failed-diagnostic-write","signaled","unknown-exit"):
@@ -1278,6 +1327,25 @@ class DualLeaseTests(TestCase):
                 pending=directory/f"dual-pending-{lease}.json"
                 self.assertEqual(pending.exists(),case=="contradictory-pending")
 
+    def test_automatic_focused_absence_never_probes_unrequested_or_peer_port(self):
+        with TemporaryDirectory() as temporary:
+            registry=Path(temporary)
+            focused=row("shared",2,status="quarantined",drained=True,
+                        operation=dict(id="8"*32,kind="focused",phase="launched",
+                                       launch=[BOOT,321,"8"],generation=None))
+            sock=MagicMock();probe=sock.__enter__.return_value
+            with (patch.object(dual,"engine_registry_root",return_value=registry),
+                  patch.object(dual.socket,"socket",return_value=sock) as factory,
+                  patch.object(legacy,"docker_absent") as docker):
+                dual.prove_focused_release_absent(focused)
+                self.assertEqual(probe.bind.call_args_list,
+                                 [call(("127.0.0.1",55810)),call(("127.0.0.1",55811))])
+                for port in (55800,55812,55434,5432):
+                    with self.assertRaisesRegex(ValueError,"unexpected own dual reserved port"):
+                        dual.prove_own_loopback_absent(focused,port)
+                self.assertEqual(factory.call_count,2)
+                docker.assert_not_called()
+
     def test_failed_outer_scope_recovery_rejects_same_lease_snapshot_rebound(self):
         from contextlib import nullcontext
         with TemporaryDirectory() as temporary:
@@ -1294,21 +1362,26 @@ class DualLeaseTests(TestCase):
                   patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
                   patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
                   patch.object(dual,"executable") as executable,
-                  patch.object(dual,"scope_absent") as scope):
+                  patch.object(dual,"scope_absent") as scope,
+                  patch.object(dual,"prove_focused_release_absent") as focused_absence):
                 with self.assertRaisesRegex(ValueError,"recovery authority changed or is uncertain"):
                     dual.recover_lane("dot",dot["lease"],expected_row=dot)
-                executable.assert_not_called();scope.assert_not_called()
+                executable.assert_not_called();scope.assert_not_called();focused_absence.assert_not_called()
             self.assertEqual(dual.read_bytes(dual.row_path(root,"dot")),before)
             # Even a same-lease change after the initial exact lock-bound
             # check cannot be silently released by the final journal write.
             dual.write_row(root,current,dot)
+            observed=[]
             with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
                   patch.object(legacy,"identity",return_value=None),patch.object(legacy,"boot_identity",return_value=BOOT),
                   patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
                   patch.object(dual,"executable",return_value="/synthetic/engine"),
-                  patch.object(dual,"scope_absent",side_effect=lambda _:dual.write_row(root,current,rebound))):
+                  patch.object(dual,"scope_absent",side_effect=lambda _:dual.write_row(root,current,rebound)),
+                  patch.object(dual,"prove_focused_release_absent",side_effect=lambda value:observed.append(deepcopy(value))) as focused_absence):
                 with self.assertRaisesRegex(ValueError,"recovery changed before release"):
                     dual.recover_lane("dot",dot["lease"],expected_row=dot)
+                focused_absence.assert_called_once()
+                self.assertEqual(observed,[dot])
             self.assertEqual(dual.read_bytes(dual.row_path(root,"dot")),before)
 
     def test_existing_t3_four_or_two_maps_to_shared_only_after_real_mode(self):

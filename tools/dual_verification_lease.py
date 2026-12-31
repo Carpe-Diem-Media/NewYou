@@ -1245,6 +1245,49 @@ def adapter_authority(request,phase, *, effective_work=None):
     return row,state,expected
 
 
+def prove_own_loopback_absent(row,port):
+    """One already-authorized exact owned port, never a peer pool probe."""
+    require(type(port) is int and port in pool(row["lane"],row["requested"]),
+            "unexpected own dual reserved port")
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        probe.bind(("127.0.0.1",port));probe.listen(1)
+
+
+def prove_focused_release_absent(row):
+    """Additional absence proof for the automatic focused failure route.
+
+    A focused command has no authorized canonical engine operation. Do not
+    infer that merely from its dead application scope: require no registry
+    record bound to its exact launch or lane lease, and check only its own
+    requested reserved ports. An independently active peer's registry row
+    is evidence of a different reservation, not a target for these checks.
+    """
+    op=row["operation"]
+    require(op is not None and op["kind"]=="focused" and op["phase"]=="launched"
+            and op["generation"] is None,"focused release has uncertain engine authority")
+    registry=directory(engine_registry_root())
+    for run in sorted(path for path in registry.iterdir() if path.name.startswith("run-")):
+        directory(run)
+        require(legacy.identifier(run.name.removeprefix("run-")),"unknown focused release registry identity")
+        state=read_json(run/"state.json",missing=True)
+        if state is None:
+            # The engine publishes its private state before any allocation.
+            require(not list(run.iterdir()),"unknown engine registry publication")
+            continue
+        require(isinstance(state,dict) and state.get("generation")==run.name.removeprefix("run-")
+                and legacy.valid_identity(state.get("owner")),"unknown focused release engine custody")
+        profile,other,lease=(state.get(k) for k in ("profile","lane","lane_lease"))
+        require(profile is None or isinstance(profile,str),"unknown focused release engine profile")
+        if lease is not None or other is not None or (profile or "").startswith("dual-four-"):
+            require(other in LANES and profile=="dual-four-"+other and legacy.identifier(lease),
+                    "unknown focused release lane custody")
+        require(state["owner"]!=op["launch"] and lease!=row["lease"],
+                "focused operation has an exact canonical engine record")
+    for port in pool(row["lane"],row["requested"]):
+        prove_own_loopback_absent(row,port)
+
+
 def prove_engine_clean(row,run, *, release_only=False):
     generation=run.name.removeprefix("run-")
     registry=directory(engine_registry_root())
@@ -1293,9 +1336,7 @@ def prove_engine_clean(row,run, *, release_only=False):
                     require(fields[19]!=birth,"exact owned PostgreSQL process remains")
         # Only the exact occupied lane's recorded allocated pool is probed.
         require(port in profile["ports"],"unexpected dual allocation port")
-        with socket.socket() as probe:
-            probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-            probe.bind(("127.0.0.1",port));probe.listen(1)
+        prove_own_loopback_absent(row,port)
     require(legacy.docker_absent("label=io.devcore.verify.generation="+generation),
             "dual engine generation still owns resources")
     require(read_json(run/"state.json")==state,"dual engine receipt changed during cleanup")
@@ -1352,6 +1393,10 @@ def recover_lane(lane,lease_id, *, expected_row=None):
                     generation=prove_engine_clean(row,matches[0],release_only=True)
                     require(op["generation"] in (None,generation),"abandoned generation differs")
                     op["generation"]=generation
+                elif expected_row is not None:
+                    # Preserve existing explicit manual focused recovery; the
+                    # new automatic route requires additional owned absence.
+                    prove_focused_release_absent(row)
                 op["phase"]="clean"
             row["status"]="clean";row["drained"]=True
             with file_lock(root/SUBDIR/"admission.lock",wait=1):
