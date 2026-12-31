@@ -494,6 +494,13 @@
       "repository_path": "docs/delivery/feature-contracts/fp-008/STUDIO_LESSON_DRAFT_v0.1.0.md",
       "sha256": "2072424eb8024061ae9437a06982d4343327dee43dab60ca98c984888ddcb434",
       "contract_type": "feature_contract"
+    },
+    {
+      "document_id": "WELL573_STUDIO_LESSON_DRAFT_PROOF",
+      "canonical_filename": "STUDIO_LESSON_DRAFT_PROOF_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/STUDIO_LESSON_DRAFT_PROOF_v0.1.0.md",
+      "sha256": "372db8fc88714ae1f4a0d37ea433c1704d8b083942bf9d2bcdab87ae30346422",
+      "contract_type": "proof"
     }
   ]
 }
