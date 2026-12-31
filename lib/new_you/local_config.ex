@@ -48,9 +48,7 @@ defmodule NewYou.LocalConfig do
   end
 
   def repo(env, get_env \\ &System.get_env/1) when env in [:dev, :test] do
-    if env == :dev and Enum.any?(@dual_markers, &get_env.(&1)) do
-      reject_disposable_test!()
-    end
+    reject_dual_dev!(env, get_env)
 
     if env == :test and get_env.("MIX_TEST_PARTITION") not in [nil, ""] do
       raise ArgumentError, "MIX_TEST_PARTITION is unsupported while TEST has NOCREATEDB"
@@ -86,6 +84,12 @@ defmodule NewYou.LocalConfig do
 
     [hostname: "127.0.0.1", port: port, username: name, database: name, password: password]
   end
+
+  defp reject_dual_dev!(:dev, get_env) do
+    if Enum.any?(@dual_markers, &get_env.(&1)), do: reject_disposable_test!()
+  end
+
+  defp reject_dual_dev!(:test, _get_env), do: :ok
 
   @doc false
   def verify_disposable_test!(configuration) do
