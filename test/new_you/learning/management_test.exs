@@ -144,6 +144,85 @@ defmodule NewYou.Learning.ManagementTest do
     refute html =~ "private note"
   end
 
+  test "repeated edition and feedback forms associate errors only with the originating target" do
+    course = course()
+    [lesson] = Course.lessons(course)
+    [photo, _private] = hd(lesson["topics"])["blocks"]
+
+    edition = %{
+      "id" => "ed-a",
+      "course" => course,
+      "members" => ["one"],
+      "version" => 1,
+      "name" => "First",
+      "start" => "2026-12-28",
+      "access_days" => 0
+    }
+
+    attempt = %{
+      "id" => "a",
+      "edition_id" => "ed-a",
+      "person_id" => "one",
+      "responses" => %{photo["id"] => "data:image/png;base64,iVBORw0KGgo="},
+      "feedback" => %{},
+      "done" => [],
+      "completed" => nil,
+      "started" => edition["start"],
+      "current" => lesson["id"],
+      "bookmarks" => []
+    }
+
+    data = %{
+      @data
+      | "people" => [@person, %{"id" => "two", "name" => "Second", "email" => "two@example.test"}],
+        "editions" => [edition, %{edition | "id" => "ed-b", "name" => "Second"}],
+        "attempts" => [attempt, %{attempt | "id" => "b", "edition_id" => "ed-b"}]
+    }
+
+    for lang <- ~w(en af) do
+      for {event, params, reason, selector, field} <- [
+            {"manage-enrol", %{"edition" => "ed-a"}, "Check the selected item and try again.",
+             "#manage-edition-ed-a form[phx-submit=manage-enrol]", ~s(input[name="members[]"])},
+            {"manage-feedback", %{"attempt" => "a", "block" => photo["id"]},
+             "Choose a submitted image and enter feedback.", "#review-a-#{photo["id"]}",
+             "textarea[name=feedback]"}
+          ] do
+        context =
+          event
+          |> NewYouWeb.LearningValidation.context(params)
+          |> NewYouWeb.LearningValidation.management(reason)
+
+        doc =
+          render_component(&LearningManagement.manage/1,
+            data: data,
+            ui: %{},
+            person: @person,
+            today: @today,
+            lang: lang,
+            error: LearningManagement.error_message(lang, reason),
+            error_context: context
+          )
+          |> LazyHTML.from_fragment()
+
+        assert LazyHTML.query(doc, "#learning-error[role=alert]")
+               |> LazyHTML.attribute("id") == ["learning-error"]
+
+        assert LazyHTML.query(doc, selector) |> LazyHTML.attribute("aria-describedby") == [
+                 "learning-error"
+               ]
+
+        assert LazyHTML.query(doc, "#{selector} #{field}")
+               |> LazyHTML.attribute("aria-describedby") == ["learning-error"]
+
+        assert LazyHTML.query(doc, "#manage-edition-ed-b [aria-describedby=learning-error]")
+               |> Enum.to_list() == []
+
+        assert LazyHTML.query(doc, "form[phx-submit=manage-add][aria-describedby=learning-error]")
+               |> Enum.to_list() == []
+      end
+    end
+  end
+
   test "publishing rejects impossible quizzes, missing media and unreachable release days" do
     params = %{
       "name" => "Demo",

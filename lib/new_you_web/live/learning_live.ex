@@ -4,7 +4,7 @@ defmodule NewYouWeb.LearningLive do
   import NewYouWeb.CoreComponents, only: [icon: 1]
   alias NewYou.Learning
   alias NewYou.Learning.{Course, Editor, Examples, Management, Progress, SubmissionImage}
-  alias NewYouWeb.{LearningStudio, LearningManagement, LearningPlayer}
+  alias NewYouWeb.{LearningStudio, LearningManagement, LearningPlayer, LearningValidation}
   import NewYou.Learning.Text, only: [t: 3, learner_label: 1, edition_label: 2]
 
   @sections ~w(home library resources certificates progress studio manage)
@@ -25,6 +25,7 @@ defmodule NewYouWeb.LearningLive do
             lang: data["language"] || "en",
             today: today,
             error: nil,
+            error_context: nil,
             notice: nil,
             person: find(data["people"], data["active"]) || hd(data["people"]),
             course: nil,
@@ -66,7 +67,14 @@ defmodule NewYouWeb.LearningLive do
   def handle_event(_, _, %{assigns: %{screen: "unavailable"}} = socket), do: {:noreply, socket}
 
   def handle_event(event, params, socket) do
-    socket = assign(socket, today: today(), error: nil, notice: nil)
+    socket =
+      assign(socket,
+        today: today(),
+        error: nil,
+        error_context: LearningValidation.context(event, params),
+        notice: nil
+      )
+
     result = change(event, params, socket.assigns, socket)
 
     if socket.assigns.screen == "player" and
@@ -127,8 +135,11 @@ defmodule NewYouWeb.LearningLive do
         add_course(socket, course)
 
       _ ->
-        error(
-          socket,
+        socket
+        |> assign(
+          error_context: LearningValidation.link(error_context(socket), ["json"], ["json"])
+        )
+        |> error(
           "Check the course JSON and component fields.",
           "Gaan die kursus se JSON en velde na."
         )
@@ -168,13 +179,20 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change("editor-" <> _ = event, params, %{screen: "editor"} = a, socket) do
+    context = LearningValidation.context(event, params)
+    socket = assign(socket, error_context: context)
+
     case Editor.change(a.course, a.ui, event, params) do
       {:ok, course, ui} ->
         data = Map.update!(a.data, "courses", fn courses -> replace(courses, course) end)
         persist(socket, data, course: course, ui: Map.delete(ui, "pending"))
 
       {:error, msg} ->
-        assign(socket, error: LearningStudio.error_message(a.lang, msg))
+        assign(socket,
+          error: LearningStudio.error_message(a.lang, msg),
+          error_context:
+            if(event == "editor-save", do: LearningValidation.studio(context, msg), else: context)
+        )
     end
   end
 
@@ -197,7 +215,10 @@ defmodule NewYouWeb.LearningLive do
         persist(socket, data, ui: ui, notice: notice)
 
       {:error, msg} ->
-        assign(socket, error: LearningManagement.error_message(a.lang, msg))
+        assign(socket,
+          error: LearningManagement.error_message(a.lang, msg),
+          error_context: LearningValidation.management(a.error_context, msg)
+        )
     end
   end
 
@@ -285,7 +306,7 @@ defmodule NewYouWeb.LearningLive do
     if Enum.any?(a.uploads.submission.entries, &(not &1.valid?)) do
       socket
       |> clear_uploads()
-      |> error("Choose one JPEG or PNG up to 1.5 MB.", "Kies een JPEG of PNG tot 1.5 MB.")
+      |> upload_error("Choose one JPEG or PNG up to 1.5 MB.", "Kies een JPEG of PNG tot 1.5 MB.")
     else
       socket
     end
@@ -301,7 +322,7 @@ defmodule NewYouWeb.LearningLive do
           store_attempt(socket, replace_submission(a.attempt, id, url), [])
 
         _ ->
-          error(
+          upload_error(
             socket,
             "Choose a readable JPEG or PNG up to 1.5 MB and 16 megapixels.",
             "Kies ’n leesbare JPEG of PNG van hoogstens 1.5 MB en 16 megapiksels."
@@ -378,6 +399,7 @@ defmodule NewYouWeb.LearningLive do
       {:error, missing} when is_list(missing) ->
         store_attempt(socket, attempt,
           ui: Map.put(a.ui, "incorrect", missing),
+          error_context: LearningValidation.link(a.error_context, ["required"]),
           error:
             t(
               a.lang,
@@ -412,6 +434,14 @@ defmodule NewYouWeb.LearningLive do
 
   defp page(socket, screen), do: assign(socket, screen: screen, preview: false, ui: %{})
   defp error(socket, en, af), do: assign(socket, error: t(socket.assigns.lang, en, af))
+
+  defp error_context(socket), do: socket.assigns.error_context
+
+  defp upload_error(socket, en, af) do
+    socket
+    |> assign(error_context: LearningValidation.link(error_context(socket), ["image"], ["image"]))
+    |> error(en, af)
+  end
 
   defp unavailable(socket),
     do: error(socket, "That item is unavailable.", "Daardie item is nie beskikbaar nie.")

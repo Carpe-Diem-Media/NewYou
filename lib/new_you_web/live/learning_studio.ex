@@ -1,6 +1,7 @@
 defmodule NewYouWeb.LearningStudio do
   use NewYouWeb, :html
   alias NewYou.Learning.Editor
+  alias NewYouWeb.LearningValidation
   import NewYou.Learning.Text, only: [t: 3]
 
   @labels %{
@@ -75,7 +76,7 @@ defmodule NewYouWeb.LearningStudio do
     {item, kind, topic} = Editor.selection(assigns.course, assigns.ui)
 
     assigns =
-      assign(assigns,
+      assign(assign_new(assigns, :error_context, fn -> nil end),
         item: item,
         kind: kind,
         topic: topic,
@@ -162,12 +163,14 @@ defmodule NewYouWeb.LearningStudio do
               phx-change="editor-input"
               phx-submit="editor-save"
               class="learn-stack"
+              {LearningValidation.form_attrs(@error, @error_context, "editor-save")}
             >
               <input type="hidden" name="item_id" value={@item["id"]} />
               <input type="hidden" name="editor_generation" value={@ui["reset"] || 0} />
               <label class="learn-field">{t(@lang, "Title", "Titel")}<input
                 required
                 name="title"
+                {LearningValidation.field_attrs(@error, @error_context, "editor-save", "title")}
                 value={@fields["title"]}
               /></label>
               <%= case @kind do %>
@@ -179,6 +182,7 @@ defmodule NewYouWeb.LearningStudio do
                   <label class="learn-field">{t(@lang, "Cover image URL", "Voorbladbeeld se URL")}<input
                     required
                     name="cover"
+                    {LearningValidation.field_attrs(@error, @error_context, "editor-save", "cover")}
                     value={@fields["cover"]}
                   /></label>
                   <.choice
@@ -194,6 +198,7 @@ defmodule NewYouWeb.LearningStudio do
                     inputmode="numeric"
                     pattern="[0-9]+"
                     name="duration"
+                    {LearningValidation.field_attrs(@error, @error_context, "editor-save", "duration")}
                     value={@fields["duration"]}
                   /></label>
                   <label><input
@@ -216,10 +221,16 @@ defmodule NewYouWeb.LearningStudio do
                     inputmode="numeric"
                     pattern="[0-9]+"
                     name="day"
+                    {LearningValidation.field_attrs(@error, @error_context, "editor-save", "day")}
                     value={@fields["day"]}
                   /></label>
                 <% "blocks" -> %>
-                  <.block_fields item={@fields} lang={@lang} />
+                  <.block_fields
+                    item={@fields}
+                    lang={@lang}
+                    error={@error}
+                    error_context={@error_context}
+                  />
                 <% _ -> %>
               <% end %>
               <div class="studio-bar">
@@ -361,21 +372,37 @@ defmodule NewYouWeb.LearningStudio do
     ~H"""
     <label :if={@item["type"] in ~w(image video audio download)} class="learn-field">
       {t(@lang, "Media URL (HTTPS or /images/guide/)", "Media-URL (HTTPS of /images/guide/)")}
-      <input required name="url" value={@item["url"]} />
+      <input
+        required
+        name="url"
+        value={@item["url"]}
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "url")}
+      />
     </label>
     <label class="learn-field">
       {body_label(@lang, @item["type"])}
-      <textarea required name="body" rows="5">{@item["body"]}</textarea>
+      <textarea
+        required
+        name="body"
+        rows="5"
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "body")}
+      >{@item["body"]}</textarea>
     </label>
     <label :if={@item["type"] == "form"} class="learn-field">
       {t(@lang, "Required field labels, one per line", "Vereiste veldname, een per reël")}
-      <textarea name="options" required rows="4">{@item["options"]}</textarea>
+      <textarea
+        name="options"
+        required
+        rows="4"
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "options")}
+      >{@item["options"]}</textarea>
     </label>
     <div :if={@item["type"] == "quiz"} class="learn-stack">
       <label class="learn-field">{t(@lang, "Choices, one per line", "Keuses, een per reël")}<textarea
         required
         name="options"
         rows="4"
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "options")}
       >{@item["options"]}</textarea></label>
       <label class="learn-field">{t(@lang, "Correct choice number", "Nommer van die regte keuse")}<input
         required
@@ -384,8 +411,13 @@ defmodule NewYouWeb.LearningStudio do
         pattern="[0-9]+"
         name="answer"
         value={@item["answer"]}
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "answer")}
       /></label>
-      <label class="learn-field">{t(@lang, "Feedback", "Terugvoer")}<textarea required name="feedback">{@item["feedback"]}</textarea></label>
+      <label class="learn-field">{t(@lang, "Feedback", "Terugvoer")}<textarea
+        required
+        name="feedback"
+        {LearningValidation.field_attrs(@error, @error_context, "editor-save", "feedback")}
+      >{@item["feedback"]}</textarea></label>
     </div>
     """
   end

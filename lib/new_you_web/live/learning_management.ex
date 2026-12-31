@@ -2,11 +2,16 @@ defmodule NewYouWeb.LearningManagement do
   @moduledoc false
   use NewYouWeb, :html
   alias NewYou.Learning.{Management, Progress}
+  alias NewYouWeb.LearningValidation
   import NewYou.Learning.Text, only: [t: 3, learner_label: 1]
 
   def manage(assigns) do
     course = Enum.find(assigns.data["courses"], &(&1["id"] == assigns.ui["publish"]))
-    assigns = assign(assigns, :draft, course)
+
+    assigns =
+      assigns
+      |> assign(:draft, course)
+      |> assign_new(:error_context, fn -> nil end)
 
     ~H"""
     <div class="learn-stack learn-management" id="learning-management">
@@ -14,7 +19,7 @@ defmodule NewYouWeb.LearningManagement do
         <p class="learn-kicker">{t(@lang, "Administration", "Administrasie")}</p>
         <h1>{t(@lang, "Editions and learners", "Uitgawes en leerders")}</h1>
       </header>
-      <p :if={@error} class="learn-error" role="alert">{@error}</p>
+      <p :if={@error} id="learning-error" class="learn-error" role="alert">{@error}</p>
       <.publication
         :if={@draft}
         draft={@draft}
@@ -22,11 +27,14 @@ defmodule NewYouWeb.LearningManagement do
         person={@person}
         today={@today}
         lang={@lang}
+        error={@error}
+        error_context={@error_context}
       />
       <form
         :if={!@draft && @data["courses"] != []}
         class="learn-card learn-row"
         phx-submit="manage-publish"
+        {LearningValidation.form_attrs(@error, @error_context, "manage-publish")}
       >
         <label class="learn-field">
           {t(@lang, "Course draft", "Kursuskonsep")}
@@ -36,7 +44,13 @@ defmodule NewYouWeb.LearningManagement do
         </label>
         <button class="learn-btn">{t(@lang, "New edition", "Nuwe uitgawe")}</button>
       </form>
-      <.roster people={@data["people"]} preview={@ui["preview"]} lang={@lang} />
+      <.roster
+        people={@data["people"]}
+        preview={@ui["preview"]}
+        lang={@lang}
+        error={@error}
+        error_context={@error_context}
+      />
       <h2>{t(@lang, "Progress and submissions", "Vordering en indienings")}</h2>
       <p :if={@data["editions"] == []} class="learn-muted">
         {t(
@@ -45,7 +59,14 @@ defmodule NewYouWeb.LearningManagement do
           "Publiseer ’n uitgawe om leerders se vordering hier te sien."
         )}
       </p>
-      <.report :for={edition <- @data["editions"]} edition={edition} data={@data} lang={@lang} />
+      <.report
+        :for={edition <- @data["editions"]}
+        edition={edition}
+        data={@data}
+        lang={@lang}
+        error={@error}
+        error_context={@error_context}
+      />
     </div>
     """
   end
@@ -86,6 +107,7 @@ defmodule NewYouWeb.LearningManagement do
       id={"manage-create-#{@draft["id"]}"}
       class="learn-card learn-stack"
       phx-submit="manage-create"
+      {LearningValidation.form_attrs(@error, @error_context, "manage-create")}
     >
       <div>
         <p class="learn-kicker">{t(@lang, "New edition", "Nuwe uitgawe")}</p>
@@ -101,18 +123,37 @@ defmodule NewYouWeb.LearningManagement do
       <div class="learn-manage-fields">
         <label class="learn-field">
           {t(@lang, "Edition name", "Uitgawenaam")}
-          <input name="name" maxlength="100" required value={@draft["title"]} />
+          <input
+            name="name"
+            maxlength="100"
+            required
+            value={@draft["title"]}
+            {LearningValidation.field_attrs(@error, @error_context, "manage-create", "name")}
+          />
         </label>
         <label class="learn-field">
           {t(@lang, "Start date", "Begindatum")}
-          <input type="date" name="start" value={Date.to_iso8601(@today)} required />
+          <input
+            type="date"
+            name="start"
+            value={Date.to_iso8601(@today)}
+            required
+            {LearningValidation.field_attrs(@error, @error_context, "manage-create", "start")}
+          />
         </label>
         <label class="learn-field">
           {t(@lang, "Access days (0 for unlimited)", "Toegangsdae (0 vir onbeperk)")}
-          <input type="number" name="access_days" min="0" value="0" required />
+          <input
+            type="number"
+            name="access_days"
+            min="0"
+            value="0"
+            required
+            {LearningValidation.field_attrs(@error, @error_context, "manage-create", "access_days")}
+          />
         </label>
       </div>
-      <fieldset>
+      <fieldset {LearningValidation.field_attrs(@error, @error_context, "manage-create", "members")}>
         <legend>{t(@lang, "Select learners", "Kies leerders")}</legend>
         <div class="learn-manage-fields">
           <label :for={person <- @people} class="learn-manage-member">
@@ -121,6 +162,7 @@ defmodule NewYouWeb.LearningManagement do
               name="members[]"
               value={person["id"]}
               checked={person["id"] == @person["id"]}
+              {LearningValidation.field_attrs(@error, @error_context, "manage-create", "members")}
             />
             <span>{person["name"]}<small>{person["email"]}</small></span>
           </label>
@@ -157,17 +199,20 @@ defmodule NewYouWeb.LearningManagement do
         phx-submit="manage-add"
         id={"manage-add-#{length(@people)}"}
         autocomplete="off"
+        {LearningValidation.form_attrs(@error, @error_context, "manage-add")}
       >
         <label class="learn-field">{t(@lang, "Name", "Naam")}<input
           name="name"
           required
           maxlength="80"
+          {LearningValidation.field_attrs(@error, @error_context, "manage-add", "name")}
         /></label>
         <label class="learn-field">{t(@lang, "Demo email", "Demo-e-pos")}<input
           type="email"
           name="email"
           placeholder="demo@example.test"
           required
+          {LearningValidation.field_attrs(@error, @error_context, "manage-add", "email")}
         /></label>
         <button class="learn-secondary">{t(@lang, "Add learner", "Voeg leerder by")}</button>
       </form>
@@ -177,7 +222,12 @@ defmodule NewYouWeb.LearningManagement do
           <li :for={person <- @people}>{person["name"]} · {person["email"]}</li>
         </ul>
       </details>
-      <form :if={!@preview} class="learn-stack" phx-submit="manage-preview">
+      <form
+        :if={!@preview}
+        class="learn-stack"
+        phx-submit="manage-preview"
+        {LearningValidation.form_attrs(@error, @error_context, "manage-preview")}
+      >
         <label class="learn-field">
           {t(
             @lang,
@@ -189,6 +239,7 @@ defmodule NewYouWeb.LearningManagement do
             rows="3"
             required
             placeholder={"Alex,alex@example.test\nSam,sam@example.test"}
+            {LearningValidation.field_attrs(@error, @error_context, "manage-preview", "rows")}
           ></textarea>
         </label>
         <div>
@@ -207,6 +258,7 @@ defmodule NewYouWeb.LearningManagement do
           <button
             class="learn-btn"
             phx-click="manage-confirm"
+            {LearningValidation.form_attrs(@error, @error_context, "manage-confirm")}
             disabled={!Enum.any?(@preview, &(&1["status"] == "ready"))}
           >
             {t(@lang, "Add new learners", "Voeg nuwe leerders by")} ({Enum.count(
@@ -275,10 +327,19 @@ defmodule NewYouWeb.LearningManagement do
       </div>
       <details :if={@available != []}>
         <summary>{t(@lang, "Enrol more learners", "Skryf nog leerders in")}</summary>
-        <form class="learn-stack" phx-submit="manage-enrol">
+        <form
+          class="learn-stack"
+          phx-submit="manage-enrol"
+          {LearningValidation.form_attrs(@error, @error_context, "manage-enrol", @edition["id"])}
+        >
           <input type="hidden" name="edition" value={@edition["id"]} />
           <label :for={p <- @available} class="learn-choice">
-            <input type="checkbox" name="members[]" value={p["id"]} /> {learner_label(p)}
+            <input
+              type="checkbox"
+              name="members[]"
+              value={p["id"]}
+              {LearningValidation.field_attrs(@error, @error_context, "manage-enrol", "members", @edition["id"])}
+            /> {learner_label(p)}
           </label>
           <button class="learn-btn">{t(@lang, "Enrol selected learners", "Skryf gekose leerders in")}</button>
         </form>
@@ -290,6 +351,8 @@ defmodule NewYouWeb.LearningManagement do
         attempt={@attempts[person["id"]]}
         edition={@edition}
         lang={@lang}
+        error={@error}
+        error_context={@error_context}
       />
     </article>
     """
@@ -321,6 +384,7 @@ defmodule NewYouWeb.LearningManagement do
         class="learn-manage-review"
         phx-submit="manage-feedback"
         id={"review-#{@attempt["id"]}-#{image.id}"}
+        {LearningValidation.form_attrs(@error, @error_context, "manage-feedback", {@attempt["id"], image.id})}
       >
         <input type="hidden" name="attempt" value={@attempt["id"]} />
         <input type="hidden" name="block" value={image.id} />
@@ -333,7 +397,12 @@ defmodule NewYouWeb.LearningManagement do
           <strong>{image.lesson} · {image.title}</strong>
           <label class="learn-field">
             {t(@lang, "Feedback for ", "Terugvoer vir ")}{learner_label(@person)}
-            <textarea name="feedback" required maxlength="1000">{image.feedback}</textarea>
+            <textarea
+              name="feedback"
+              required
+              maxlength="1000"
+              {LearningValidation.field_attrs(@error, @error_context, "manage-feedback", "feedback", {@attempt["id"], image.id})}
+            >{image.feedback}</textarea>
           </label>
           <div>
             <button class="learn-secondary">{if image.feedback,

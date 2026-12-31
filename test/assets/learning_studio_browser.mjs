@@ -18,10 +18,17 @@ try {
   page.setDefaultTimeout(5000)
   await page.goto(`${base}/dev/learn`)
   await page.waitForSelector(".phx-connected")
+  const assertMainLandmark = async current => assert.equal(await current.evaluate(() =>
+    document.querySelectorAll("main, [role=main]").length === 1 &&
+    document.querySelector("main#learning-main") !== null &&
+    document.querySelector("main main") === null), true, "Learning has one unnested main landmark")
+  await assertMainLandmark(page)
   await page.click('nav [phx-value-screen="studio"]')
   await page.waitForSelector("#learn-create")
+  await assertMainLandmark(page)
   await page.click("#learn-create")
   await page.waitForSelector("#learn-editor")
+  await assertMainLandmark(page)
 
   const editorForm = '#learn-editor form[phx-submit="editor-save"]'
   const actionButton = action => `#learn-editor button[name="intent"][value="${action}"]`
@@ -106,6 +113,21 @@ try {
         assert.deepEqual(outcome, {editor: true, alert: true, player: false, manage: false},
           `${lang} ${action} must reject the actual invalid ${name}`)
         assert.equal(await page.$eval(errorSelector, el => el.textContent.trim()), error)
+        const accessibility = await page.$eval(input, field => {
+          const alert = document.getElementById("learning-error")
+          return {
+            uniqueAlert: Boolean(alert?.getAttribute("role") === "alert" &&
+              document.querySelectorAll("#learning-error").length === 1),
+            associatedLabel: [...(field.labels || [])].some(label => label.control === field),
+            fieldLinked: field.getAttribute("aria-describedby") === alert?.id,
+            formLinked: field.form?.getAttribute("aria-describedby") === alert?.id,
+            groupInvalid: field.form?.getAttribute("aria-invalid") === "true",
+            individualInvalid: field.getAttribute("aria-invalid") === "true"
+          }
+        })
+        console.log("Studio accessibility witness", JSON.stringify({lang, field: name, action, accessibility}))
+        assert.deepEqual(accessibility, {uniqueAlert: true, associatedLabel: true, fieldLinked: true,
+          formLinked: true, groupInvalid: true, individualInvalid: name === "title"})
         assert.equal(await page.$eval(input, el => el.value), edit)
         await page.click("[phx-click=editor-discard]")
         await page.waitForFunction((selector, id, alert) => {
@@ -132,6 +154,7 @@ try {
     await replaceInput("title", previewTitle)
     await assertEditorAction("preview")
     await page.waitForSelector(playerSelector)
+    await assertMainLandmark(page)
     assert.equal(await page.$eval(".learn-player-path h2", el => el.textContent.trim()), previewTitle)
     await page.click('[phx-click="edit"]')
     await page.waitForSelector(editorForm)
@@ -140,6 +163,7 @@ try {
     await replaceInput("title", publishTitle)
     await assertEditorAction("publish")
     await page.waitForSelector(manageSelector)
+    await assertMainLandmark(page)
     assert.equal(await page.$eval(`${manageSelector} h2`, el => el.textContent.trim()), publishTitle)
   }
   console.log("Studio preserved incomplete numbers and blank covers on Preview and Publish")
@@ -149,6 +173,7 @@ try {
     await activateManageTab(current, "navigate-management")
     await current.click('nav [phx-value-screen="manage"]')
     await current.waitForSelector("#learning-management")
+    await assertMainLandmark(current)
   }
   const addForm = 'form[phx-submit="manage-add"]'
   const rosterRow = '#learning-management form[phx-submit="manage-add"] + details li'
@@ -263,6 +288,36 @@ try {
       {row: false, emailCount: 0, unlocked: true, formChanged: false, error: expected},
       `Manage ${stage} must reach the exact expected acknowledged roster/error state`)
     assert.equal(waitFailed, false, `Manage ${stage} must reach its result before the existing timeout`)
+
+    const accessibility = await current.$eval(addForm, form => {
+      const error = document.getElementById("learning-error")
+      const fields = ["name", "email"].map(name => {
+        const input = form.elements.namedItem(name)
+        return {
+          label: [...(input.labels || [])].some(label => label.control === input),
+          linked: Boolean(error && input.getAttribute("aria-describedby") === error.id),
+          invalid: input.getAttribute("aria-invalid") === "true"
+        }
+      })
+      return {
+        uniqueAlert: Boolean(error?.getAttribute("role") === "alert" &&
+          document.querySelectorAll("#learning-error").length === 1),
+        formLinked: Boolean(error && form.getAttribute("aria-describedby") === error.id),
+        groupInvalid: form.getAttribute("aria-invalid") === "true",
+        fields
+      }
+    })
+    console.log("Manage accessibility witness", JSON.stringify({stage, accessibility}))
+    const invalidGroup = expected === "invalid"
+    assert.deepEqual(accessibility, {
+      uniqueAlert: expected !== "added",
+      formLinked: expected !== "added",
+      groupInvalid: invalidGroup,
+      fields: [
+        {label: true, linked: invalidGroup, invalid: false},
+        {label: true, linked: invalidGroup, invalid: false}
+      ]
+    })
   }
 
   await navigateManage(page)

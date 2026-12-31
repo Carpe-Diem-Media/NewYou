@@ -3,6 +3,34 @@ defmodule NewYouWeb.LearningLiveTest do
   import Phoenix.LiveViewTest
   alias NewYou.Learning.Course
 
+  test "every meaningful learning screen has one unnested main landmark in both languages" do
+    for lang <- ~w(en af) do
+      {:ok, view, _} = live(build_conn(), "/dev/learn")
+      if lang == "af", do: render_click(view, "language")
+
+      for screen <- ~w(home library resources certificates progress studio manage) do
+        render_click(view, "navigate", %{"screen" => screen})
+        assert_main_landmark(view)
+      end
+
+      render_click(view, "navigate", %{"screen" => "studio"})
+      view |> element("#learn-create") |> render_click()
+      assert has_element?(view, "#learn-editor")
+      assert_main_landmark(view)
+      studio_action(view, "preview")
+      assert has_element?(view, "#learn-player")
+      assert_main_landmark(view)
+
+      draft = draft_with([%{Course.block("text") | "body" => "Read this"}])
+      open_image_lesson(view, draft)
+      assert has_element?(view, "#learn-player")
+      assert_main_landmark(view)
+      view |> form("form[phx-submit=complete]") |> render_submit()
+      assert has_element?(view, "#learn-print")
+      assert_main_landmark(view)
+    end
+  end
+
   test "an imported draft without a cover cannot create an edition until corrected", %{conn: conn} do
     draft = draft_with([%{Course.block("text") | "body" => "Read this"}])
     {:ok, view, _} = live(conn, "/dev/learn")
@@ -86,8 +114,35 @@ defmodule NewYouWeb.LearningLiveTest do
 
       for invalid <- ["bad", "2026-02-30"] do
         render_submit(view, "manage-create", Map.put(params, "start", invalid))
-        assert has_element?(view, "#learning-management [role=alert]", error)
-        assert has_element?(view, "form[phx-submit=manage-create]")
+        assert has_element?(view, "#learning-management #learning-error[role=alert]", error)
+
+        assert has_element?(
+                 view,
+                 ~s(form[phx-submit=manage-create][aria-describedby=learning-error][aria-invalid=true])
+               )
+
+        for field <- ~w(name start access_days) do
+          assert has_element?(
+                   view,
+                   ~s(form[phx-submit=manage-create] label input[name="#{field}"][aria-describedby=learning-error])
+                 )
+
+          refute has_element?(
+                   view,
+                   ~s(form[phx-submit=manage-create] input[name="#{field}"][aria-invalid=true])
+                 )
+        end
+
+        assert has_element?(
+                 view,
+                 ~s(form[phx-submit=manage-create] fieldset[aria-describedby=learning-error])
+               )
+
+        refute has_element?(
+                 view,
+                 ~s(form[phx-submit=manage-add][aria-describedby=learning-error])
+               )
+
         refute has_element?(view, "article[id^=manage-edition] h3", "Invalid start date")
       end
 
@@ -159,12 +214,45 @@ defmodule NewYouWeb.LearningLiveTest do
       assert has_element?(winner, ~s(.learn-shell[lang="#{lang}"]))
 
       add_learner(winner, "Invalid address", "sample@example.invalid")
-      assert has_element?(winner, "#learning-management [role=alert]", invalid)
+      assert has_element?(winner, "#learning-management #learning-error[role=alert]", invalid)
+
+      assert has_element?(
+               winner,
+               "form[phx-submit=manage-add][aria-describedby=learning-error][aria-invalid=true]"
+             )
+
+      for field <- ~w(name email) do
+        assert has_element?(
+                 winner,
+                 ~s(form[phx-submit=manage-add] label input[name="#{field}"][aria-describedby=learning-error])
+               )
+
+        refute has_element?(
+                 winner,
+                 ~s(form[phx-submit=manage-add] input[name="#{field}"][aria-invalid=true])
+               )
+      end
+
+      refute has_element?(
+               winner,
+               "form[phx-submit=manage-preview][aria-describedby=learning-error]"
+             )
 
       add_learner(winner, "Before", "before@example.test")
       refute has_element?(winner, "#learning-management [role=alert]")
+      refute has_element?(winner, "[aria-describedby=learning-error]")
       add_learner(winner, "Before again", "before@example.test")
-      assert has_element?(winner, "#learning-management [role=alert]", duplicate)
+      assert has_element?(winner, "#learning-management #learning-error[role=alert]", duplicate)
+
+      assert has_element?(
+               winner,
+               "form[phx-submit=manage-add] input[name=email][aria-describedby=learning-error][aria-invalid=true]"
+             )
+
+      refute has_element?(
+               winner,
+               "form[phx-submit=manage-add] input[name=name][aria-describedby=learning-error]"
+             )
 
       {:ok, stale, _} = live(recycle(first), "/dev/learn")
       render_click(stale, "navigate", %{"screen" => "manage"})
@@ -173,7 +261,16 @@ defmodule NewYouWeb.LearningLiveTest do
       assert has_element?(winner, "#learning-management li", "winner@example.test")
 
       add_learner(stale, "Stale change", "stale@example.test")
-      assert has_element?(stale, "#learning-management [role=alert]", recovery)
+      assert has_element?(stale, "#learning-management #learning-error[role=alert]", recovery)
+      assert has_element?(stale, "form[phx-submit=manage-add][aria-describedby=learning-error]")
+      refute has_element?(stale, "form[phx-submit=manage-add][aria-invalid=true]")
+      refute has_element?(stale, "form[phx-submit=manage-add] input[aria-invalid=true]")
+
+      refute has_element?(
+               stale,
+               "form[phx-submit=manage-preview][aria-describedby=learning-error]"
+             )
+
       refute has_element?(stale, "#learning-management li", "stale@example.test")
 
       {:ok, refreshed, _} = live(recycle(first), "/dev/learn")
@@ -183,6 +280,7 @@ defmodule NewYouWeb.LearningLiveTest do
       add_learner(refreshed, "Retried change", "stale@example.test")
       assert has_element?(refreshed, "#learning-management li", "stale@example.test")
       refute has_element?(refreshed, "#learning-management [role=alert]")
+      refute has_element?(refreshed, "[aria-describedby=learning-error]")
     end
   end
 
@@ -234,7 +332,10 @@ defmodule NewYouWeb.LearningLiveTest do
         studio_action(view, action, [{field, value}])
         assert has_element?(view, ~s(#learn-editor input[name=#{field}][value="#{value}"]))
         assert_editor_error(view, error)
+        assert_editor_links(view, if(field == :title, do: :title, else: :course))
         view |> element("[phx-click=editor-discard]") |> render_click()
+        refute has_element?(view, "#learning-error")
+        refute has_element?(view, "[aria-describedby=learning-error]")
       end
 
       studio_action(view, "preview", title: "Corrected #{lang}")
@@ -319,7 +420,9 @@ defmodule NewYouWeb.LearningLiveTest do
         view |> element(".studio-select", item) |> render_click()
         studio_action(view, action, fields)
         assert_editor_error(view, NewYouWeb.LearningStudio.error_message(lang, reason))
+        assert_editor_links(view, reason)
         view |> element("[phx-click=editor-discard]") |> render_click()
+        refute has_element?(view, "[aria-describedby=learning-error]")
       end
 
       view |> element(".studio-outline .studio-select", "Untitled topic") |> render_click()
@@ -429,10 +532,20 @@ defmodule NewYouWeb.LearningLiveTest do
           {"broken.jpg", "image/jpeg", <<255, 216, 255, 0, 255, 217>>}
         ] do
       attach(view, name, type, bytes)
-      assert has_element?(view, ".learn-error[role=alert]", "JPEG or PNG")
+      assert has_element?(view, "#learning-error[role=alert]", "JPEG or PNG")
+      assert has_element?(view, "form[phx-submit=attach][aria-describedby=learning-error]")
+
+      assert has_element?(
+               view,
+               "input[type=file][aria-describedby=learning-error][aria-invalid=true]"
+             )
+
       refute has_element?(view, ".learn-submitted-image")
       view |> form("form[phx-submit=complete]") |> render_submit()
-      assert has_element?(view, "[role=alert]", "required activities")
+      assert has_element?(view, "#learning-error[role=alert]", "required activities")
+      assert has_element?(view, "form[phx-submit=attach][aria-describedby=learning-error]")
+      assert has_element?(view, "input[type=file][aria-describedby=learning-error]")
+      refute has_element?(view, "input[type=file][aria-invalid=true]")
       refute has_element?(view, "#learn-print")
     end
 
@@ -503,6 +616,50 @@ defmodule NewYouWeb.LearningLiveTest do
     view
     |> form("#learn-editor form[phx-submit=editor-save]", fields)
     |> render_submit(%{"intent" => intent})
+  end
+
+  defp assert_main_landmark(view) do
+    doc = render(view) |> LazyHTML.from_fragment()
+    assert [main] = doc |> LazyHTML.query("main, [role=main]") |> Enum.to_list()
+    assert LazyHTML.attribute(main, "id") == ["learning-main"]
+    refute has_element?(view, "main main")
+  end
+
+  defp assert_editor_links(view, reason) do
+    {fields, invalid} =
+      case reason do
+        :title -> {["title"], ["title"]}
+        :day -> {["day"], ["day"]}
+        :content -> {["body"], ["body"]}
+        :course -> {~w(duration cover), []}
+        :form -> {~w(body options), []}
+        :quiz -> {~w(body options answer feedback), []}
+        :media -> {~w(body url), []}
+      end
+
+    assert has_element?(view, "#learning-error[role=alert]")
+
+    assert has_element?(
+             view,
+             "#learn-editor form[aria-describedby=learning-error][aria-invalid=true]"
+           )
+
+    for field <- fields do
+      assert has_element?(
+               view,
+               ~s(#learn-editor form label [name="#{field}"][aria-describedby=learning-error])
+             )
+
+      assert has_element?(view, ~s(#learn-editor form [name="#{field}"][aria-invalid=true])) ==
+               field in invalid
+    end
+
+    for field <- ~w(title summary duration cover day body options answer feedback url) -- fields do
+      refute has_element?(
+               view,
+               ~s(#learn-editor form [name="#{field}"][aria-describedby=learning-error])
+             )
+    end
   end
 
   defp assert_editor_error(view, error) do

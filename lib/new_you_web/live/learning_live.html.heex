@@ -4,9 +4,11 @@
   data-live-url="/dev/learn"
   class="learn"
 >
-  <div :if={@screen == "unavailable"} role="alert" class="learn-card">
-    Unable to open your practice workspace. <a href="/dev/learn">Reload</a>
-  </div>
+  <main :if={@screen == "unavailable"} id="learning-main">
+    <div role="alert" class="learn-card">
+      Unable to open your practice workspace. <a href="/dev/learn">Reload</a>
+    </div>
+  </main>
   <%= if @screen != "unavailable" do %>
     <% courses = journeys(@data, @person, @today) %>
     <div class="learn-shell" lang={@lang}>
@@ -83,9 +85,14 @@
             </p>
           </div>
         </header>
-        <div class="learn-content">
+        <main id="learning-main" class="learn-content">
           <p :if={@notice} class="learn-notice learn-no-print" role="status">{@notice}</p>
-          <p :if={@error && @screen not in ["player", "manage"]} class="learn-error" role="alert">
+          <p
+            :if={@error && @screen not in ["player", "manage"]}
+            id="learning-error"
+            class="learn-error"
+            role="alert"
+          >
             {@error}
           </p>
           <%= case @screen do %>
@@ -295,8 +302,17 @@
               </div>
               <details class="learn-card">
                 <summary>{t(@lang, "Import a course draft", "Voer ’n kursuskonsep in")}</summary>
-                <form phx-submit="import" class="learn-stack">
-                  <label class="learn-field">JSON<textarea required name="json" rows="6"></textarea></label>
+                <form
+                  phx-submit="import"
+                  class="learn-stack"
+                  {LearningValidation.form_attrs(@error, @error_context, "import")}
+                >
+                  <label class="learn-field">JSON<textarea
+                    required
+                    name="json"
+                    rows="6"
+                    {LearningValidation.field_attrs(@error, @error_context, "import", "json")}
+                  ></textarea></label>
                   <button class="learn-btn">{t(@lang, "Import draft", "Voer konsep in")}</button>
                 </form>
               </details>
@@ -306,6 +322,7 @@
                 ui={@ui}
                 lang={@lang}
                 error={@error}
+                error_context={@error_context}
                 uploads={@uploads}
               />
             <% "manage" -> %>
@@ -316,6 +333,7 @@
                 lang={@lang}
                 person={@person}
                 error={@error}
+                error_context={@error_context}
               />
             <% "player" -> %>
               <div id="learn-player">
@@ -329,6 +347,7 @@
                   uploads={@uploads}
                   ui={@ui}
                   error={@error}
+                  error_context={@error_context}
                   preview={@preview}
                 />
               </div>
@@ -340,7 +359,7 @@
                 attempt={@attempt}
               />
           <% end %>
-        </div>
+        </main>
       </div>
     </div>
   <% end %>
