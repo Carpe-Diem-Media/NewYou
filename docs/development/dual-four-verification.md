@@ -1,12 +1,22 @@
 # WELL-579 coordinated dual-four verification
 
-Status: source implementation under independent review, **not enabled**.
-The candidate DevCore 1.5.0 SHA recorded in
-`tools/dual_verification_lease.py` is a source identity, **not** an approved
-released pin. `APPROVED_RELEASE` deliberately remains unset. Do not fill
-it from a draft or local binary, bypass the old journal, replace the common
-lock inode, or install or run this profile without the independently reviewed
-release and current owner-authorized cutover.
+Status: **released qualification pin only, not enabled or qualified for daily use**.
+The independently verified opt-in DevCore [v1.5.0 prerelease](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.5.0)
+is release `505261397`, with signed annotated tag
+`8419f2e35f00ca1cd2bb40a1cbb99f13b677f2b5` peeling to the reviewed merged
+commit `38e58d9a2f029deafd9687c1fa834e72c0e2a970`. The downloaded
+`devcore-project` asset `977600178` (259097 bytes) SHA-256 is
+`759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6`;
+checksum companion `977600175` (82 bytes) SHA-256 is
+`ed771ab51007c2d5bdce0923a3e8ecd7d2779ffba19fca135a02f1a553710999`.
+Both authenticated downloads and the checksum manifest agree. GitHub reports
+this prerelease as mutable, so the consumer pins the exact signed peeled
+commit and verified executable bytes, never the tag name alone. The earlier
+`ENGINE_SOURCE` identity remains candidate provenance, not the release
+commit. Stable latest and the legacy v1.3.1 consumer pin remain unchanged.
+Do not bypass the old journal, replace the common lock inode, install or
+run this profile before the reviewed pin lands and the separate current
+owner-authorized cutover prerequisites are met.
 
 The supported future local invocation is the existing canonical handoff,
 with explicit opt-in parallel approval and `--four-or-two --dual-lane dot`
@@ -70,11 +80,14 @@ exact terminal engine resources absent. It never clears peer records,
 claims a test passed, or guesses a missing generation. Unknown start or
 kernel ownership requires separately governed exact recovery.
 
-Remaining before any activation: independent review of this source and
-its hosted checks; verify the upstream release/artifact/pin after approved
-publication; explicit old-mode drain and rollback proof; actual scope/FD
-and effective app proof; actual two independent overlapping 2+2, 4+2, and
-4+4 candidates with separately bound canonical receipts, full cleanup and
-resource telemetry under representative T3 Code activity. An eight-shard
-single run or simulation is not evidence of two simultaneous independent
-four-worker operations.
+Remaining before rollout: independent review and exact current local/hosted
+verification of this release-pin change under the unchanged legacy mode;
+protected merge; separate owner-authorized old-mode drain, actual artifact
+recheck at installation, activation and rollback proof; real scope/FD and
+effective app proof; actual two independent overlapping 2+2, 4+2, and 4+4
+candidates with separately bound canonical receipts, full cleanup and
+resource telemetry under representative T3 Code activity. The pin itself
+neither installs nor activates anything, and a successful legacy run on
+this change is not dual qualification. An eight-shard single run or
+simulation is not evidence of two simultaneous independent four-worker
+operations.
