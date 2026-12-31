@@ -6,8 +6,8 @@
     "WELL-465"
   ],
   "implementation_revision": {
-    "git_sha": "63e3e556de84acfac4283482609af8bc254360ab",
-    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction, plus actual Manage browser harness/current input and explicit intended-tab foreground visibility, before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+    "git_sha": "5ec2b1646a2586ce0bba747622af79bab158f05a",
+    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -738,6 +738,21 @@
         "snapshot",
         "resource"
       ]
+    },
+    {
+      "summary": "Existing validation and persistence results drive a transient event/form and exact report-target context. The single rendered alert is described by its implicated actual controls and form/group; only individually identified failures are marked invalid. Stale or general recovery is associated at its originating form without marking valid controls invalid. Quiz feedback is uniquely associated by block; required activity and upload errors remain linked to their actual control groups. No new focus stealing, validation rule, storage, business or production authority. One outer main landmark spans each meaningful workspace screen, without nesting a player main.",
+      "source_ids": [
+        "validation_ui",
+        "live",
+        "template",
+        "studio",
+        "manage_ui",
+        "player",
+        "live_test",
+        "management_test",
+        "player_test",
+        "browser_test"
+      ]
     }
   ],
   "tests": [
@@ -792,14 +807,17 @@
         "editions preserve snapshots and validate dates, access and membership",
         "publication cannot snapshot an imported quiz until its feedback is corrected",
         "review uses the member's published submission, keeping reflections and notes private",
-        "relative drip starts on enrolment even if the first lesson opens later"
+        "relative drip starts on enrolment even if the first lesson opens later",
+        "repeated edition and feedback forms associate errors only with the originating target"
       ],
-      "proves": "Versioned publish, date validation, synthetic roster and scoped review.",
+      "proves": "Versioned publish, date validation, synthetic roster, scoped review and exact originating repeated-form error association.",
       "limits": "No real roster/provider/role approval.",
       "source_ids": [
         "management_test",
         "management",
-        "course"
+        "course",
+        "validation_ui",
+        "manage_ui"
       ]
     },
     {
@@ -860,16 +878,19 @@
         "an invalid pending change blocks navigation and can be discarded in Afrikaans",
         "form actions validate the selected editor item and reject stale or unknown submissions",
         "form-associated actions validate selected lesson and block fields in both languages",
-        "form action preserves current fields when a stale workspace save fails"
+        "form action preserves current fields when a stale workspace save fails",
+        "every meaningful learning screen has one unnested main landmark in both languages"
       ],
-      "proves": "Source-linked regression witnesses for UI event, direct selected-current-form actions and localized validation without prior change acknowledgement, failed save/reload, publication, independent browser scope, recovery, named controls and image/certificate behavior.",
+      "proves": "Source-linked regression witnesses for UI event, direct selected-current-form actions and localized validation without prior change acknowledgement, failed save/reload, publication, independent browser scope, recovery, named controls and image/certificate behavior. Bilingual semantic checks cover the single main landmark, explicit error-summary/control and group association, unrelated/cleared/stale negatives and image-upload accessibility.",
       "limits": "Current revision runtime and human accessibility verification remain pending; LiveView automation is not actual human acceptance.",
       "source_ids": [
         "live_test",
         "live",
         "player",
         "manage_ui",
-        "studio"
+        "studio",
+        "validation_ui",
+        "template"
       ]
     },
     {
@@ -893,13 +914,15 @@
         "preview is read only and allows draft navigation",
         "outline numbers continue across modules independently of release days",
         "preview and playback keep one video and transcript in topic order in each layout",
-        "certificate identifies learner and course and offers printing"
+        "certificate identifies learner and course and offers printing",
+        "quiz and required activity errors link to their own controls in both languages"
       ],
-      "proves": "Preview, ordered layout and certificate presentation.",
+      "proves": "Preview, ordered layout, certificate presentation and exact bilingual quiz/required-activity error association with unrelated and corrected-state negatives.",
       "limits": "Component contract only; no manual accessibility or real certificate authority.",
       "source_ids": [
         "player_test",
-        "player"
+        "player",
+        "validation_ui"
       ]
     },
     {
@@ -940,15 +963,20 @@
         "Manage input witness",
         "Manage submit witness",
         "Manage stale substep",
-        "Manage tab visibility"
+        "Manage tab visibility",
+        "Studio accessibility witness",
+        "Manage accessibility witness",
+        "Learning has one unnested main landmark"
       ],
-      "proves": "Sandboxed loopback Chrome regression script checks actual edited Studio fields and real submitter intent, immediate Preview/Publish without pending-change wait, implicit Save and exclusive resulting screen/error; Manage verifies explicit intended-tab foreground visibility, prior unlock, exact entered fields/native validity, actual submitter, exact acknowledged roster/error and email multiplicity across invalid/valid/winner/stale/reload/retry, with distinct navigation/substep evidence.",
-      "limits": "Current exact successor execution pending. Earlier invalid-cover browser failure cause remains unproven; later private Studio and AF invalid/valid Manage stages passed but full stale browser proof remained red before winner submission. Synthetic same-Chrome hidden transitional polling was demonstrated, not historical specific transport causation. No source change or mock/synthetic check replaces actual current browser or human keyboard/screen-reader proof.",
+      "proves": "Sandboxed loopback Chrome regression script checks actual edited Studio fields and real submitter intent, immediate Preview/Publish without pending-change wait, implicit Save and exclusive resulting screen/error; Manage verifies explicit intended-tab foreground visibility, prior unlock, exact entered fields/native validity, actual submitter, exact acknowledged roster/error and email multiplicity across invalid/valid/winner/stale/reload/retry, with distinct navigation/substep evidence. Actual DOM witnesses additionally check native associated labels, one nonnested main, unique alert ID, exact control/form links and group versus individual invalid state.",
+      "limits": "Current exact accessibility successor execution pending; prior private 310a09f4 full targeted browser journey passed but cannot transfer after source changes. Historical cover/Manage/protocol causes remain unproven. Automated DOM witnesses do not replace actual human keyboard/screen-reader/interaction proof.",
       "source_ids": [
         "browser_test",
         "live",
         "studio",
-        "manage_ui"
+        "manage_ui",
+        "validation_ui",
+        "template"
       ]
     }
   ],
@@ -1024,7 +1052,7 @@
     }
   ],
   "proof_limitations": [
-    "This map is descriptive source and test-locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending; predecessor local proof cannot transfer. Earlier invalid-cover browser failure cause remains unproven; a later private Studio stage passed but Manage retry/stale browser proof remained red. No runtime result claimed by authoring this map.",
+    "Descriptive source and test locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending. Previous 310a09f4 targeted real browser and other predecessor receipts cannot transfer after accessibility source changes. Historical exact application or CDP causes remain unproven. No runtime result claimed by authoring this map.",
     "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-466 is separate and held until resulting-main base proof.",
     "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
     "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
@@ -1134,31 +1162,31 @@
       "id": "live",
       "path": "lib/new_you_web/live/learning_live.ex",
       "symbol": "defmodule NewYouWeb.LearningLive do",
-      "sha256": "d322b01552b6a291781d3f6ed3b0557b9792c930870a6376b16114cf99e93e32"
+      "sha256": "29b546de8b2473ab7ede7949a442e65254a42254047f3c06fc73eaa56f092ef0"
     },
     {
       "id": "template",
       "path": "lib/new_you_web/live/learning_live.html.heex",
       "symbol": "id=\"learning\"",
-      "sha256": "230df60146be9fdcc494b73e9f16679ed41399b5ac36f0d62173401ee944a8d5"
+      "sha256": "feb6e9f86a81b529bb7ca311af266a23d6038363d1801c2c821405017c1729ec"
     },
     {
       "id": "studio",
       "path": "lib/new_you_web/live/learning_studio.ex",
       "symbol": "def editor(assigns) do",
-      "sha256": "13a8f09f1b1ae4f16199271563a729ddef56831c4b9ef3f2eadc16f612811dd5"
+      "sha256": "80bc284728673f71390998c00d01dcdfad378f54ab1c6f9e1819d631a4685d49"
     },
     {
       "id": "manage_ui",
       "path": "lib/new_you_web/live/learning_management.ex",
       "symbol": "def error_message(lang, message) do",
-      "sha256": "bc2f48bbcd41624b2964fdd44f51103564ea89a88290391a7d90e6ed45a6113f"
+      "sha256": "b97e10deed355c39168ef4e38d5267a0f4ed9a473be309f423414f70c77cfc2a"
     },
     {
       "id": "player",
       "path": "lib/new_you_web/live/learning_player.ex",
       "symbol": "defmodule NewYouWeb.LearningPlayer do",
-      "sha256": "8749a8bd9ba68dbb8281d88b3292b285309de1359c789614d7f3d4bfeeaa24ca"
+      "sha256": "ddfc80dbef69f32221faa519790cbeb9e322172ac0239dc794bf84faafbd4b0e"
     },
     {
       "id": "workspace_test",
@@ -1182,7 +1210,7 @@
       "id": "management_test",
       "path": "test/new_you/learning/management_test.exs",
       "symbol": "publication cannot snapshot an imported quiz until its feedback is corrected",
-      "sha256": "0965f080b0c2ce42e6e56114ce6f590da5173af612bddc6e42ace8189292f557"
+      "sha256": "51ca41620534bf0383d86267591e42a68773266702c54cfccd4800cbea819b90"
     },
     {
       "id": "progress_test",
@@ -1206,7 +1234,7 @@
       "id": "live_test",
       "path": "test/new_you_web/live/learning_live_test.exs",
       "symbol": "Manage validation and stale workspace recovery keep their precise EN/AF messages",
-      "sha256": "d833ee285050d04ec49c99ee8e90db7530a4b8d5307d54e3c89cf1844d6d6c86"
+      "sha256": "0048be3ae7c8b8c228a5d6f5f9c9cc0924242105be5142b07cadec4044ef46ad"
     },
     {
       "id": "labels_test",
@@ -1218,7 +1246,7 @@
       "id": "player_test",
       "path": "test/new_you_web/live/learning_player_test.exs",
       "symbol": "preview is read only and allows draft navigation",
-      "sha256": "4211c45ef56967cd8edfd5b88d9c8e2017ac447e4a0417d732e55179392bff73"
+      "sha256": "5a05057e52761e29ec186fb55ceae11558f3edd55df1b4979bf4795ee4bc169a"
     },
     {
       "id": "privacy_test",
@@ -1236,7 +1264,13 @@
       "id": "browser_test",
       "path": "test/assets/learning_studio_browser.mjs",
       "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-      "sha256": "f08133a22f1c17ea4d79bb66c3db6d30172027f467edc246cb25ea45e5f51518"
+      "sha256": "fc796aca06fe5988d4663d600794409eb62444e585d265585d2277ba85dfda6e"
+    },
+    {
+      "id": "validation_ui",
+      "path": "lib/new_you_web/live/learning_validation.ex",
+      "symbol": "defmodule NewYouWeb.LearningValidation do",
+      "sha256": "425d7a84e4fb4f99e821e876a2c9b79e742182ea3127725ce1583b83ec2b574f"
     }
   ]
 }
