@@ -37,8 +37,12 @@ if Mix.env() == :test do
            {:ok, {^login, ^locale, id, request}} <-
              Phoenix.Token.decrypt(Endpoint, @intent, token, max_age: 300) do
         case Programmes.rename(credentials, id, %{working_name: name}, request) do
-          {:ok, %{working_name: ^name}} -> :changed
-          _ -> :failed
+          # The receipt binds the original bytes. Ash trims only the stored name.
+          {:ok, %{working_name: stored}} ->
+            if stored == String.trim(name), do: :changed, else: :failed
+
+          _ ->
+            :failed
         end
       else
         _ -> :failed

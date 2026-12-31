@@ -51,13 +51,14 @@ try {
   await fit()
   assert.equal(await page.$eval("label", el => el.textContent.trim()), locale === "af" ? "Privaat werknaam" : "Private working name")
   await tab("#working-name")
-  await page.keyboard.type("Synthetic A")
+  await page.keyboard.type("Synthetic A ")
   await tab("[data-studio-rename] button")
   stage = "rename"
   await Promise.all([page.waitForNavigation(), page.keyboard.press("Enter")])
   await ready()
   assert((await page.$eval(row(a), el => el.textContent)).includes("Synthetic A"))
-  assert(await page.$eval("[role=status]", el => el.textContent.trim().length > 0))
+  assert.equal(await page.$eval("[role=status]", el => el.textContent.trim()),
+    locale === "af" ? "Privaat werknaam verander." : "Private working name changed.")
   await page.click(row(a))
   await page.waitForSelector("[data-studio-rename]")
   stage = "revocation"
@@ -76,6 +77,12 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("locale"), locale)
   assert.equal(await page.$("[data-studio-rename]"), null)
   assert.equal(await page.$(row(b)), null)
+  stage = "sessionless preview after revocation"
+  await page.goto(base + "/dev/operations")
+  await page.waitForSelector(".phx-connected #dashboard-preview")
+  assert.equal(await page.$eval("#dashboard-preview h1", el => el.textContent.trim()), "Command centre")
+  assert.equal(await page.$('a[href="/operations/studio"]'), null)
+  assert(!(await page.content()).includes("Synthetic A"))
   stage = "recovery"
   console.log("renew")
   assert.equal((await lines.next()).value, "ok")

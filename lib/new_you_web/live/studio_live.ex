@@ -89,7 +89,8 @@ if Mix.env() == :test do
           show(socket, copy, [], nil, nil)
 
         _ ->
-          assign(socket,
+          socket
+          |> assign(
             display: StudioTransport.seal([]),
             selected_id: nil,
             request: nil,
@@ -97,6 +98,7 @@ if Mix.env() == :test do
             copy: nil,
             links: []
           )
+          |> redirect(to: StudioTransport.return_path(socket.assigns.locale))
       end
     end
 

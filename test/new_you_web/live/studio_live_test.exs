@@ -45,6 +45,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "direct Studio entry without staff authority returns to the sessionless preview", %{
       conn: conn
     } do
+      {:ok, preview, _} = live(conn, "/dev/operations")
+      assert has_element?(preview, "#dashboard-preview", "Command centre")
+      refute has_element?(preview, "a[href='/operations/studio']")
+
       assert {:error, {:redirect, %{to: "/dev/operations"}}} =
                live(conn, "/operations/studio")
     end
@@ -97,6 +101,24 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       refute render(recovered) =~ a
     end
 
+    test "private name confirmation respects trimming and the original receipt", %{conn: conn} do
+      writer = P813HoldFixture.factor_member()
+      {:ok, :ok} = elevate(writer, :studio_authoring)
+      {id, _} = assign_programme(writer)
+      conn = signed_in(conn, writer, "en")
+      {:ok, view, _} = live(conn, "/operations/studio")
+      render_click(view, "select", %{"id" => id})
+      request = intent(view)
+      assert submit(conn, request, "Draft ") =~ "Private working name changed."
+      assert {:ok, %{working_name: "Draft"}} = Programmes.read_assigned(writer.credentials, id)
+      assert submit(conn, request, "Draft ") =~ "Private working name changed."
+      assert submit(conn, request, "Draft") =~ "Check the private working name."
+      render_click(view, "select", %{"id" => id})
+      assert submit(conn, intent(view), "Later") =~ "Private working name changed."
+      assert submit(conn, request, "Draft ") =~ "Check the private working name."
+      assert {:ok, %{working_name: "Later"}} = Programmes.read_assigned(writer.credentials, id)
+    end
+
     test "copy withdrawal, restricted returns and disablement close outstanding requests", %{
       conn: conn
     } do
@@ -104,16 +126,17 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       {:ok, :ok} = elevate(writer, :studio_authoring)
       {id, _} = assign_programme(writer)
       conn = signed_in(conn, writer, "af")
-      {:ok, view, _} = live(conn, "/operations/studio")
-      render_click(view, "select", %{"id" => id})
-      request = intent(view)
-      assert render(view) =~ "Privaat werknaam"
 
       for {key, value} <- [
             studio_copy: nil,
             restricted_account_entries: [],
             studio_proof_enabled: false
           ] do
+        {:ok, view, _} = live(conn, "/operations/studio")
+        render_click(view, "select", %{"id" => id})
+        request = intent(view)
+        assert render(view) =~ "Privaat werknaam"
+
         previous = Application.fetch_env(:new_you, key)
 
         try do
@@ -125,8 +148,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
             assert get(conn, path).status in [302, 404]
           end
 
-          render_click(view, "select", %{"id" => id})
-          refute has_element?(view, "[data-studio-rename]")
+          if key == :studio_copy do
+            assert {:error, {:redirect, %{to: "/login?locale=af"}}} =
+                     render_click(view, "select", %{"id" => id})
+          else
+            render_click(view, "select", %{"id" => id})
+            refute has_element?(view, "[data-studio-rename]")
+          end
         after
           case previous do
             {:ok, old} -> Application.put_env(:new_you, key, old)
