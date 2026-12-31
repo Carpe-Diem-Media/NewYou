@@ -1,0 +1,434 @@
+"""Pure provider/check lifecycle regressions; no actual App/key/API/action."""
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import unittest
+from unittest.mock import patch
+
+from tools import merge_group_broker as b, merge_group_broker_contract as contract
+from tools import merge_group_attestation as e, merge_group_policy as p, exunit_ci as ci
+from tests.test_merge_group_broker_contract import APP, candidate, broker_data
+from tests.test_merge_group_ci import B, G1, G2, H1, H2, T1, T2, S1, S2, L1, L2, PATHS
+from tests.test_merge_group_policy import public_fixture
+from tests.test_merge_group_attestation import pack
+from tests.test_studio_hosted_proof import events as studio_events
+
+
+class Clock:
+    def __init__(self):
+        self.value = datetime(2026, 12, 30, 10, 1, 10, tzinfo=timezone.utc)
+
+    def __call__(self):
+        return self.value
+
+    def advance(self, seconds):
+        self.value += timedelta(seconds=seconds)
+
+
+class Fake:
+    """Actual collector exercises typed REST/GraphQL/artifact mocks, not a fake pass."""
+
+    def __init__(self):
+        self.core, self.event, self.binding = candidate()
+        self.identity = deepcopy(APP)
+        self.clock = Clock()
+        self.rule_data = public_fixture(broker_data())
+        self.check_rows = []
+        self.writes = []
+        self.ambiguous_create = self.ambiguous_update = self.ambiguous_success = False
+        self.base_tree = "c"*40
+        self.core.git_commits[B] = (B, self.base_tree, [])
+        self.ordinary = {f"test/new_you/broker_ordinary_{i}_test.exs": f"{i:040x}" for i in range(11, 17)}
+        base = {**self.ordinary, ci.STUDIO_FILE: "d"*40}
+        alpha, beta = {PATHS[0]: L1}, {PATHS[1]: L2}
+        self.trees = {self.base_tree: base, S1: {**base, **alpha}, S2: {**base, **beta},
+                      T1: {**base, **alpha}, T2: {**base, **alpha, **beta}}
+        self.fileset = {**self.ordinary, **alpha, **beta}
+        self.archives = {}
+        self.artifacts = []
+        self.jobs = {e.ROUTE: self.job(e.ROUTE, 300, False)}
+        self.artifact("queue-event-99-1", {"event.json": self.event}, "2026-12-30T10:01:05Z")
+
+    def job(self, name, ident, terminal):
+        steps = {
+            e.ROUTE: ["Bind current named refs to the immutable integration checkout",
+                      b.ROUTE_UPLOAD, e.ROUTE_UPLOAD],
+            e.FOUNDATION: ["Recheck named refs before reporting a current pair", e.FINAL_UPLOAD],
+            ci.CAPACITY + "Static application checks": ["Run canonical static obligations",
+                                                       "Verify actual pinned ExUnit event contract"],
+            ci.CAPACITY + "DEV environment exclusion": ["Prove TEST fixtures are absent in DEV"],
+            ci.CAPACITY + "PROD environment exclusion": ["Prove production checkout remains disabled"],
+            ci.CAPACITY + "Integrated workload proof": ["Run isolated workload proof"],
+            **{ci.CAPACITY + n: ["Run isolated Paystack proof"] for n in ci.PAYSTACK_JOBS.values()},
+            e.PLAN: ["Discover independent inventory and schedule files", "Preserve declared inventory"],
+            e.STUDIO: ["Run Studio in owned disposable TEST"],
+            e.COVERAGE: ["Require complete and successful prerequisites", "Download same-attempt Studio evidence",
+                         "Verify independent inventory and publish measurements"],
+        }.get(name, ["Run complete assigned files"])
+        return {"id": ident, "name": name, "run_id": 99, "run_attempt": 1, "head_sha": G2,
+                "status": "completed" if terminal else "in_progress",
+                "conclusion": ("skipped" if name in e.SKIPS else "success") if terminal else None,
+                "runner_group_name": "GitHub Actions", "runner_name": name, "labels": ["ubuntu-latest"],
+                "started_at": "2026-12-30T10:01:02Z",
+                "completed_at": "2026-12-30T10:02:00Z" if terminal else None,
+                "steps": [{"name": n, "status": "completed", "conclusion": "success"} for n in steps]}
+
+    def artifact(self, name, values, stamp="2026-12-30T10:01:58Z"):
+        raw = pack(values)
+        ident = 900 + len(self.artifacts)
+        self.archives[ident] = raw
+        self.artifacts.append({"id": ident, "name": name, "size_in_bytes": len(raw),
+                               "digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
+                               "expired": False, "created_at": stamp,
+                               "workflow_run": {"id": 99, "head_sha": G2,
+                                   "head_branch": self.core.run_record["head_branch"],
+                                   "repository_id": b.REPO_ID, "head_repository_id": b.REPO_ID}})
+
+    def finalize_foundation(self, final_proof):
+        self.core.run_record.update(status="completed", conclusion="success", updated_at="2026-12-30T10:02:00Z")
+        self.core.run_listing["workflow_runs"] = [deepcopy(self.core.run_record)]
+        for i, name in enumerate(sorted(e.SUCCESS_JOBS | e.SKIPS)):
+            self.jobs[name] = self.job(name, 100 + i, True)
+        # The actual final artifact carries the SAME pending check proof as
+        # the worker's pre-completion observation, not the later App read.
+        observed = final_proof["authority"]["observation"]
+        self.artifact("queue-binding-99-1", {"binding.json": self.binding})
+        self.artifact("queue-integration-99-1", {"queue.json": {
+            "binding": self.binding, "status": "verified",
+            "current_base": observed["current_base"], "landed_prefix": observed["landed_prefix"],
+            "broker": final_proof}})
+        seed = 42
+        ident = [[path, "Synthetic", "test inert", ""] for path in self.fileset]
+        files = list(self.fileset)
+        plan = {"seed": seed, "files": self.fileset, "identities": ident,
+                "shards": [[path] for path in files]}
+        discovery = [{"kind": "declared", "identity": row} for row in ident]
+        discovery.append({"kind": "suite", "mode": "discover", "seed": seed, "max_cases": 1})
+        meta = {**self.binding, "runner": e.PLAN, "seed": seed, "allocation": "2"*64}
+        d, x = studio_events("discover"), studio_events("execute")
+        inv = ci.studio_inventory(d, x)
+        studio_blob = self.trees[T2][ci.STUDIO_FILE]
+        sm = {**self.binding, "runner": e.STUDIO, "seed": ci.STUDIO_SEED,
+              "file": ci.STUDIO_FILE, "blob": studio_blob, "allocation": "3"*64, "container": "4"*64,
+              "postgres_version": 180006, "port": ci.STUDIO_PORT, "inventory_sha256": inv,
+              "controls": ci.STUDIO_CONTROLS}
+        cleanup = {"allocation": "3"*64, "container": "4"*64, "port": ci.STUDIO_PORT,
+                   "database_identity_verified": True, "owned_id_absent": True,
+                   "allocation_label_absent": True, "owned_name_absent": True, "loopback_port_free": True}
+        report = {**self.binding, "version": 1, "verdict": "complete", "seed": seed, "tests": len(ident),
+                  "files": {path: {"blob": blob} for path, blob in self.fileset.items()},
+                  "shards": [{"shard": i, "job": self.jobs[ci.CAPACITY + f"Test shard {i}"]["id"]}
+                             for i in range(1, 9)],
+                  "paystack": {lane: {"scenarios": [{"name": name} for name in names]}
+                               for lane, names in ci.PAYSTACK_SCENARIOS.items()},
+                  "studio": {"tests": 17, "file": ci.STUDIO_FILE, "blob": studio_blob,
+                             "seed": ci.STUDIO_SEED, "inventory_sha256": inv,
+                             "allocation": "3"*64, "cleanup": True}}
+        self.artifact("application-evidence-plan-attempt-1",
+                      {"plan.json": plan, "job.json": meta, "events.jsonl": discovery})
+        self.artifact("application-timings-attempt-1", {"report.json": report})
+        self.artifact("studio-proof-attempt-1", {"job.json": sm, "cleanup.json": cleanup,
+                                                 "discover.jsonl": d, "execute.jsonl": x})
+        for n, path in enumerate(files, 1):
+            row = ident[n-1]
+            execution = [{"kind": "declared", "identity": row},
+                         {"kind": "finished", "identity": row, "status": "passed", "us": 1},
+                         {"kind": "module", "file": path, "status": "passed", "us": 1},
+                         {"kind": "suite", "mode": "execute", "seed": seed, "max_cases": 1}]
+            self.artifact(f"application-evidence-{n}-attempt-1",
+                          {"job.json": {**self.binding, "runner": ci.CAPACITY + f"Test shard {n}"},
+                           "events.jsonl": execution})
+        self.clock.value = datetime(2026, 12, 30, 10, 2, 10, tzinfo=timezone.utc)
+
+    def replace_artifact(self, name, payload):
+        a = next(v for v in self.artifacts if v["name"] == name)
+        raw = pack(payload)
+        self.archives[a["id"]] = raw
+        a.update(size_in_bytes=len(raw), digest="sha256:" + hashlib.sha256(raw).hexdigest())
+
+    def run(self, run):
+        return deepcopy(self.core.run_record)
+
+    def runs(self, group):
+        return deepcopy(self.core.run_listing)
+
+    def ref(self, name):
+        return self.core.ref(name)
+
+    def commit(self, sha):
+        _, tree, parents = self.core.git_commits[sha]
+        record = deepcopy(self.core.commits.get(sha, {"sha": sha, "commit": {"tree": {"sha": tree}}}))
+        record["parents"] = [{"sha": v} for v in parents]
+        return record
+
+    def pr(self, number):
+        return deepcopy(self.core.pr(number))
+
+    def reviews(self, number):
+        return deepcopy(self.core.reviews(number))
+
+    def files(self, number):
+        return deepcopy(self.core.files(number))
+
+    def queue(self):
+        return deepcopy(self.core.queue())
+
+    def rules(self, queue_id, app_id):
+        return p.capture_broker(**{**self.rule_data, "queue_id": queue_id}, authority_app_id=app_id)
+
+    def get(self, path):
+        if path.startswith("git/trees/"):
+            tree = path.split("/")[2].split("?")[0]
+            return {"sha": tree, "truncated": False,
+                    "tree": [{"path": k, "type": "blob", "mode": "100644", "sha": v}
+                             for k, v in self.trees[tree].items()]}
+        if path.startswith("actions/workflows/"):
+            return self.runs(G2)
+        if path == "actions/runs/99":
+            return self.run(99)
+        if path.startswith("actions/runs/99/attempts/1/jobs"):
+            return {"total_count": len(self.jobs), "jobs": deepcopy(list(self.jobs.values()))}
+        if path.startswith("actions/runs/99/artifacts"):
+            return {"total_count": len(self.artifacts), "artifacts": deepcopy(self.artifacts)}
+        if path.startswith("check-runs/"):
+            ident = int(path.split("/")[1]); job = next(row for row in self.jobs.values() if row["id"] == ident)
+            return {"id": ident, "name": job["name"], "head_sha": G2, "app": {"id": 15368},
+                    "check_suite": {"id": 44}, "status": job["status"], "conclusion": job["conclusion"],
+                    "completed_at": job["completed_at"]}
+        raise AssertionError(path)
+
+    def logs(self, ident):
+        return f"2026-12-30T10:01:00.000Z [command]/usr/bin/git log -1 --format=%H\n2026-12-30T10:01:00.001Z {G2}\n"
+
+    def archive(self, ident):
+        return self.archives[ident]
+
+    def checks(self, group):
+        return deepcopy(self.check_rows)
+
+    def create_check(self, payload):
+        self.writes.append(("create", deepcopy(payload)))
+        row = {**deepcopy(payload), "id": 101, "conclusion": None, "completed_at": None,
+               "app": {"id": APP["id"], "slug": APP["slug"],
+                       "owner": {"login": b.ORG, "id": b.ORG_ID, "type": "Organization"}}}
+        self.check_rows.append(row)
+        if self.ambiguous_create:
+            self.ambiguous_create = False
+            raise ValueError("ambiguous mocked create result")
+        return deepcopy(row)
+
+    def update_check(self, ident, payload):
+        require = unittest.TestCase().assertEqual
+        require(ident, 101)
+        self.writes.append(("update", deepcopy(payload)))
+        self.check_rows[0].update(deepcopy(payload))
+        if self.ambiguous_update or self.ambiguous_success and payload.get("conclusion") == "success":
+            self.ambiguous_update = self.ambiguous_success = False
+            raise ValueError("ambiguous mocked update result")
+        return deepcopy(self.check_rows[0])
+
+
+class BrokerTest(unittest.TestCase):
+    def start(self, api=None):
+        api = api or Fake()
+        pinned, event = b.begin(api, APP, 99, G2, clock=api.clock)
+        self.assertEqual(event, api.event)
+        self.assertEqual(pinned["authority"]["binding"], api.binding)
+        self.assertEqual(api.check_rows[0]["status"], "in_progress")
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+        return api, pinned, event
+
+    def ready_final(self, api, pinned, event):
+        api.clock.advance(20)
+        final = b.heartbeat(api, APP, event, pinned, clock=api.clock)
+        api.finalize_foundation(final)
+        return final
+
+    def test_actual_collector_and_two_member_lifecycle_same_check(self):
+        api, pinned, event = self.start()
+        self.assertEqual([r["pr"] for r in pinned["authority"]["binding"]["entries"]], [1, 2])
+        # The first actual native member may land only as exact ordered prefix.
+        api.core.land_first()
+        final = self.ready_final(api, pinned, event)
+        self.assertEqual(final["authority"]["observation"]["landed_prefix"], [G1])
+        result = b.finish(api, APP, event, pinned, clock=api.clock)
+        self.assertEqual(result["status"], "actual_authority_completed")
+        self.assertEqual(result["check_id"], 101)
+        detail = json.loads(api.check_rows[0]["output"]["summary"])
+        self.assertEqual(detail["schema"], b.FINAL_SCHEMA)
+        self.assertEqual(detail["foundation"]["coverage"]["ordinary_tests"], 8)
+        self.assertEqual(detail["foundation"]["coverage"]["studio_tests"], 17)
+        self.assertGreater(detail["authority"]["observation"]["sequence"], final["authority"]["observation"]["sequence"])
+        self.assertEqual([v.get("conclusion") for _, v in api.writes].count("success"), 1)
+        prior = len(api.writes)
+        # Readback is idempotent, never a new write or claim of live membership.
+        repeated = b.watch(api, APP, 99, G2, clock=api.clock)
+        self.assertEqual(repeated["status"], "already_completed_readback_only")
+        self.assertEqual(len(api.writes), prior)
+
+    def test_ambiguous_create_refresh_and_success_reconcile_without_repeat(self):
+        api = Fake(); api.ambiguous_create = True
+        api, pinned, event = self.start(api)
+        api.ambiguous_update = True
+        self.ready_final(api, pinned, event)
+        api.ambiguous_success = True
+        result = b.finish(api, APP, event, pinned, clock=api.clock)
+        self.assertEqual(result["status"], "actual_authority_completed")
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+        self.assertEqual(sum(v.get("conclusion") == "success" for _, v in api.writes), 1)
+
+    def test_wrong_producer_or_event_never_posts_authority(self):
+        for mutate in (
+            lambda a: a.replace_artifact("queue-event-99-1", {"event.json": {**a.event, "base_ref": "main"}}),
+            lambda a: a.jobs[e.ROUTE].update(labels=["self-hosted"]),
+            lambda a: a.artifacts[0].update(digest="sha256:"+"0"*64),
+            lambda a: a.core.queue_value["entries"]["nodes"][1]["headCommit"].update(oid=H1),
+            lambda a: a.trees[T2].update({"lib/unauthorized.ex": "e"*40}),
+            lambda a: a.core.prs[2].update(draft=True),
+            lambda a: a.core.review_rows[2][0].update(body="{}"),
+        ):
+            with self.subTest(mutation=mutate):
+                api=Fake(); mutate(api)
+                with self.assertRaises((ValueError, KeyError)):
+                    b.begin(api, APP, 99, G2, clock=api.clock)
+                self.assertEqual(api.writes, [])
+        api, pinned, event = self.start()
+        api.check_rows[0]["app"]["id"] = 15368
+        prior=len(api.writes)
+        with self.assertRaises(ValueError):
+            b.heartbeat(api, APP, event, pinned, clock=api.clock)
+        self.assertEqual(len(api.writes), prior)
+
+    def test_live_membership_review_revision_and_attempt_revocations_remain_non_green(self):
+        for mutate in (
+            lambda a: a.core.prs[2].update(title="DO NOT MERGE"),
+            lambda a: a.core.queue_value["entries"]["nodes"][1]["headCommit"].update(oid=H2),
+            lambda a: a.rule_data["pilot_rule"].update(updated_at="2026-12-30T10:01:11Z"),
+            lambda a: a.core.run_record.update(run_attempt=2),
+            lambda a: a.core.review_rows[2].append(a.core.review(2,H2,22,"CHANGES_REQUESTED","hold")),
+            lambda a: a.core.refs.update({"heads/" + b.PILOT: G2}),
+        ):
+            with self.subTest(mutation=mutate):
+                api,pinned,event=self.start(); api.clock.advance(20);mutate(api)
+                with self.assertRaises((ValueError, KeyError)):
+                    b.heartbeat(api,APP,event,pinned,clock=api.clock)
+                self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+                self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
+
+    def test_bad_actual_foundation_or_raw_pilot_execution_never_green(self):
+        for mutate in (
+            lambda a: a.jobs[e.FOUNDATION].update(conclusion="failure"),
+            lambda a: a.artifacts[-1].update(digest="sha256:"+"0"*64),
+            lambda a: a.core.run_record.update(conclusion="failure"),
+            lambda a: a.rule_data["main_rule"].update(updated_at="2026-12-30T10:01:59Z"),
+            lambda a: a.core.prs[2].update(title="DNM"),
+        ):
+            api,pinned,event=self.start(); self.ready_final(api,pinned,event)
+            mutate(api)
+            with self.subTest(mutation=mutate):
+                # The artifact digest mutation may refer to an unrelated last
+                # shard, so it is still a provider artifact inventory drift
+                # only when the required app/aggregate evidence refers to it.
+                if api.artifacts[-1]["digest"] == "sha256:"+"0"*64:
+                    member_art=next(a for a in api.artifacts if a["name"]=="application-evidence-7-attempt-1")
+                    member_art["digest"]="sha256:"+"0"*64
+                with self.assertRaises((ValueError, KeyError)):
+                    b.finish(api,APP,event,pinned,clock=api.clock)
+                self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+                self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
+
+    def test_repeat_begin_and_terminal_replay_never_create_or_green_again(self):
+        api,pinned,event=self.start()
+        api.clock.advance(5)
+        initial,event2=b.begin(api,APP,99,G2,clock=api.clock)
+        self.assertEqual(initial,pinned)
+        self.assertEqual(event2,event)
+        self.assertEqual(sum(k=="create" for k,_ in api.writes),1)
+        self.ready_final(api,pinned,event)
+        b.finish(api,APP,event,pinned,clock=api.clock)
+        prior=len(api.writes)
+        self.assertEqual(b.finish(api,APP,event,pinned,clock=api.clock)["status"],
+                         "already_completed_readback_only")
+        self.assertEqual(len(api.writes),prior)
+        api.core.run_record["run_attempt"]=2
+        api.core.run_listing["workflow_runs"]=[deepcopy(api.core.run_record)]
+        with self.assertRaises(ValueError):
+            b.watch(api,APP,99,G2,clock=api.clock)
+        self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+        self.assertEqual(sum(v.get("conclusion")=="success" for _,v in api.writes),1)
+
+    def test_existing_green_while_still_queued_is_revoked_on_policy_change(self):
+        api,pinned,event=self.start()
+        self.ready_final(api,pinned,event)
+        b.finish(api,APP,event,pinned,clock=api.clock)
+        api.rule_data["pilot_rule"].update(updated_at="2026-12-30T10:02:11Z")
+        with self.assertRaises(ValueError):
+            b.watch(api,APP,99,G2,clock=api.clock)
+        self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+        self.assertEqual(sum(v.get("conclusion")=="success" for _,v in api.writes),1)
+
+    def test_duplicate_check_or_final_membership_race_fails_closed(self):
+        api,pinned,event=self.start()
+        api.check_rows.append(deepcopy(api.check_rows[0]))
+        before=len(api.writes)
+        with self.assertRaises(ValueError):
+            b.heartbeat(api,APP,event,pinned,clock=api.clock)
+        self.assertEqual(len(api.writes),before)
+        api,pinned,event=self.start()
+        self.ready_final(api,pinned,event)
+        original=b.live_observation
+        calls=0
+        def changed_after_completion_observation(*args,**kwargs):
+            nonlocal calls
+            calls+=1
+            if calls==2:
+                api.core.queue_value["entries"]["nodes"][1]["headCommit"].update(oid=H2)
+            return original(*args,**kwargs)
+        with patch.object(b,"live_observation",side_effect=changed_after_completion_observation):
+            with self.assertRaises(ValueError):
+                b.finish(api,APP,event,pinned,clock=api.clock)
+        self.assertEqual(api.check_rows[0]["conclusion"],"failure")
+        self.assertFalse(any(v.get("conclusion")=="success" for _,v in api.writes))
+
+    def test_private_app_enrollment_mints_only_exact_repo_minimum_permissions(self):
+        calls=[]
+        org={"login": b.ORG, "id": b.ORG_ID, "type": "Organization"}
+        install={"id":APP["installation_id"],"app_id":APP["id"],"app_slug":APP["slug"],
+                 "target_id":b.ORG_ID,"target_type":"Organization","repository_selection":"selected",
+                 "suspended_at":None,"account":org,"permissions":b.PERMISSIONS}
+        app={"id":APP["id"],"slug":APP["slug"],"owner":org,"permissions":b.PERMISSIONS}
+        clock=Clock()
+        class MockTransport:
+            def __init__(self, token):
+                self.token=token  # fake local fixture only
+            def json(self,path,*,method="GET",payload=None):
+                calls.append((path,method,deepcopy(payload)))
+                if path=="app":return deepcopy(app)
+                if path in (f"app/installations/{APP['installation_id']}",f"repos/{b.REPO}/installation"):
+                    return deepcopy(install)
+                if path.endswith("/access_tokens"):
+                    return {"token":"synthetic-installation-token-not-real","permissions":deepcopy(b.PERMISSIONS),
+                            "expires_at":b.iso(clock()+timedelta(minutes=60))}
+                if path=="installation/repositories?per_page=100":
+                    return {"total_count":1,"repositories":[{"id":b.REPO_ID,"full_name":b.REPO}]}
+                raise AssertionError(path)
+        api=b.enroll(APP,"unused synthetic path",jwt=lambda *_:"synthetic-jwt-not-real-credential",
+                     transport=MockTransport,clock=clock)
+        self.assertEqual(api.identity,APP)
+        posts=[c for c in calls if c[1]=="POST"]
+        self.assertEqual(posts,[(f"app/installations/{APP['installation_id']}/access_tokens","POST",
+                                 {"repository_ids":[b.REPO_ID],"permissions":b.PERMISSIONS})])
+        install["repository_selection"]="all"
+        calls.clear()
+        with self.assertRaises(ValueError):
+            b.enroll(APP,"unused",jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+        self.assertFalse(any(c[1]=="POST" for c in calls))
+        install["repository_selection"]="selected"
+        app["permissions"]={**b.PERMISSIONS,"administration":"write"}
+        with self.assertRaises(ValueError):
+            b.enroll(APP,"unused",jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+
+
+if __name__ == "__main__":
+    unittest.main()
