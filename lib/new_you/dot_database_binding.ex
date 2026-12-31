@@ -32,19 +32,22 @@ defmodule NewYou.DotDatabaseBinding do
         nil
 
       [path, digest] when env in [:dev, :test] and is_nil(campaign) ->
-        environment = Keyword.get_lazy(opts, :environment, &System.get_env/0)
-
-        if Enum.any?(@conflicts, &(not is_nil(get_env.(&1)))) or
-             Enum.any?(environment, fn {key, _value} ->
-               String.starts_with?(key, @external_prefixes)
-             end) do
-          reject!()
-        end
-
+        validate_context!(get_env, opts)
         read_binding!(env, path, digest, opts)
 
       _ ->
         reject!()
+    end
+  end
+
+  defp validate_context!(get_env, opts) do
+    environment = Keyword.get_lazy(opts, :environment, &System.get_env/0)
+
+    if Enum.any?(@conflicts, &(not is_nil(get_env.(&1)))) or
+         Enum.any?(environment, fn {key, _value} ->
+           String.starts_with?(key, @external_prefixes)
+         end) do
+      reject!()
     end
   end
 
@@ -160,18 +163,40 @@ defmodule NewYou.DotDatabaseBinding do
   end
 
   defp valid_record?(record, env, directory) when is_map(record) do
+    Enum.sort(Map.keys(record)) == Enum.sort(@fields) and
+      valid_target?(record, env, directory) and valid_identity?(record, env) and
+      valid_source?(record)
+  end
+
+  defp valid_target?(record, env, directory) do
     {port, name} = target(env)
     kind = Atom.to_string(env)
 
-    Enum.sort(Map.keys(record)) == Enum.sort(@fields) and record["version"] === 1 and
-      record["kind"] == kind and record["host"] == "127.0.0.1" and record["port"] === port and
-      record["database"] == name and record["runtime_role"] == name and
-      record["expected_owner"] == name and hex?(record["allocation_id"], 32) and
-      record["marker"] == "newyou-dot:" <> kind <> ":" <> record["allocation_id"] and
-      absolute?(record["project_root"]) and hex?(record["project_source"], 40) and
-      hex?(record["project_tree"], 40) and hex?(record["lease_id"], 32) and
-      hex?(record["operation_id"], 32) and
-      record["password_file"] == Path.join(directory, kind <> ".password")
+    expected = %{
+      "version" => 1,
+      "kind" => kind,
+      "host" => "127.0.0.1",
+      "port" => port,
+      "database" => name,
+      "runtime_role" => name,
+      "expected_owner" => name,
+      "password_file" => Path.join(directory, kind <> ".password")
+    }
+
+    Map.take(record, Map.keys(expected)) === expected
+  end
+
+  defp valid_identity?(record, env) do
+    allocation = record["allocation_id"]
+
+    hex?(allocation, 32) and
+      record["marker"] == "newyou-dot:" <> Atom.to_string(env) <> ":" <> allocation and
+      hex?(record["lease_id"], 32) and hex?(record["operation_id"], 32)
+  end
+
+  defp valid_source?(record) do
+    absolute?(record["project_root"]) and hex?(record["project_source"], 40) and
+      hex?(record["project_tree"], 40)
   end
 
   defp target(:dev), do: {55_820, "new_you_dot_dev"}
