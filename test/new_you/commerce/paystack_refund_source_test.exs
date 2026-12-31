@@ -36,6 +36,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     VerifiedPayment
   }
 
+  alias NewYou.Proof.CommercialCurrencyMarker
   alias NewYou.Proof.{FreshMix, P813HoldFixture, P815Port, PrivilegedAccessSeam}
 
   import NewYou.Commerce.OfferFixtures
@@ -4540,7 +4541,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             refute support_body =~ private_value
           end
 
-          refute support_body =~ "ZAR"
+          CommercialCurrencyMarker.assert_hidden!(support_body)
           refute support_body =~ "case-propose"
           refute support_body =~ "case-approve-"
           refute support_body =~ "case-apply-"
