@@ -102,10 +102,13 @@ class DotDatabaseTests(unittest.TestCase):
                 patch.object(d.full_lease, "valid_identity", return_value=True), \
                 patch.object(d.full_lease, "identity", return_value=None), \
                 patch.object(d.full_lease, "surviving_children", return_value=[]), \
+                patch.object(d.full_lease, "wait_managed") as wait_managed, \
                 patch.object(d.subprocess, "Popen") as run:
             slot.return_value.__enter__.return_value = fixture_lease()
             run.return_value = Mock(pid=999999, **{"wait.return_value": 0})
             self.assertEqual(d.run_profile(self.root, "test", command, self.root), 0)
+            wait_managed.assert_called_once_with(run.return_value)
+            run.return_value.wait.assert_called_once_with()
             environment = run.call_args.kwargs["env"]
             self.assertNotIn("TEST_DATABASE_PASSWORD", environment)
             self.assertNotIn("NEWYOU_EXECUTION_LANE", environment)
@@ -134,6 +137,7 @@ class DotDatabaseTests(unittest.TestCase):
                         patch.object(d.full_lease, "valid_identity", return_value=True), \
                         patch.object(d.full_lease, "identity", return_value=None), \
                         patch.object(d.full_lease, "surviving_children", return_value=surviving), \
+                        patch.object(d.full_lease, "wait_managed") as wait_managed, \
                         patch.object(d.subprocess, "Popen") as run:
                     slot.return_value.__enter__.return_value = lease
                     run.return_value = Mock(pid=999999, **{"wait.return_value": result})
@@ -142,6 +146,7 @@ class DotDatabaseTests(unittest.TestCase):
                             d.run_profile(state, "test", command, state)
                     else:
                         self.assertEqual(d.run_profile(state, "test", command, state), 1)
+                    wait_managed.assert_called_once_with(run.return_value)
                     self.assertTrue((state / "test.intent.json").exists())
                     self.assertTrue((state / "test.run.json").exists())
                     lease.complete.assert_not_called()

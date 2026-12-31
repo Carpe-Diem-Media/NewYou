@@ -479,6 +479,9 @@ def run_profile(state, kind, args, checkout):
         lease.record_launch(proc.pid)
         intent["launch"] = lease.load()["operation"]["launch"]
         durable_write(intent_path, json_bytes(intent), replace=True)
+        # The current common subreaper reaps exited adopted children during
+        # the wait; live descendants remain subject to final custody proof.
+        full_lease.wait_managed(proc)
         result = proc.wait()
         require(full_lease.valid_identity(intent["launch"])
                 and full_lease.identity(proc.pid) != intent["launch"]

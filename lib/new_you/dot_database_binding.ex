@@ -279,7 +279,7 @@ defmodule NewYou.DotDatabaseBinding do
          true <- String.trim(current) == boot,
          {self_pid, ""} <- Integer.parse(System.pid()),
          {:ok, ^birth, _} <- process_identity(pid, uid) do
-      ancestor?(self_pid, pid, uid, MapSet.new())
+      ancestor?(self_pid, pid, uid, %{})
     else
       _ -> false
     end
@@ -289,9 +289,9 @@ defmodule NewYou.DotDatabaseBinding do
   defp ancestor?(pid, pid, _uid, _seen), do: true
 
   defp ancestor?(pid, target, uid, seen) when pid > 1 do
-    with false <- MapSet.member?(seen, pid),
+    with false <- Map.has_key?(seen, pid),
          {:ok, _, parent} <- process_identity(pid, uid) do
-      ancestor?(parent, target, uid, MapSet.put(seen, pid))
+      ancestor?(parent, target, uid, Map.put(seen, pid, true))
     else
       _ -> false
     end
