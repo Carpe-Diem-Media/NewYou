@@ -412,12 +412,39 @@ class MergeGroupContractTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "main queue is active"):
                 api.queue()
 
+    def test_required_application_jobs_use_actual_fixed_github_hosted_selection(self):
+        binding = Provider().bind()
+        names = sorted({*exunit_ci.PAYSTACK_JOBS.values(), exunit_ci.WORKLOAD_JOB, exunit_ci.STUDIO_JOB,
+                        "Discover application tests", "Static application checks",
+                        "DEV environment exclusion", "PROD environment exclusion",
+                        *(f"Test shard {n}" for n in range(1, exunit_ci.SHARDS + 1))})
+        stamp = "2026-12-30T12:00:00Z"
+        jobs = [{"id": i+1, "name": exunit_ci.CAPACITY + name, "conclusion": "success",
+                 "run_id": binding["run"], "run_attempt": binding["attempt"], "head_sha": G2,
+                 "runner_group_name": "GitHub Actions", "runner_name": "runner",
+                 "labels": ["ubuntu-latest"], "started_at": stamp, "completed_at": stamp}
+                for i, name in enumerate(names)]
+        with patch.object(exunit_ci, "github", return_value={"jobs": jobs}), patch("time.sleep"):
+            self.assertEqual(len(exunit_ci.exact_attempt_jobs("api", binding)), len(jobs))
+            jobs[0]["runner_group_name"] = "User runner"
+            with self.assertRaisesRegex(ValueError, "runner_group_name"):
+                exunit_ci.exact_attempt_jobs("api", binding)
+            jobs[0]["runner_group_name"] = "GitHub Actions"
+            jobs[0]["labels"] = ["self-hosted"]
+            with self.assertRaisesRegex(ValueError, "labels"):
+                exunit_ci.exact_attempt_jobs("api", binding)
+            jobs[0]["labels"] = ["ubuntu-latest"]
+            del jobs[0]["labels"]
+            with self.assertRaisesRegex(ValueError, "incomplete exact-attempt job metadata"):
+                exunit_ci.exact_attempt_jobs("api", binding)
+
     def test_artifact_origin_uses_actual_group_sha_not_member_head(self):
         provider = Provider()
         binding = provider.bind()
         stamp = "2026-12-30T12:00:00Z"
         job = {"conclusion": "success", "run_id": 99, "run_attempt": 1, "head_sha": G2,
-               "runner_name": "runner", "started_at": stamp, "completed_at": stamp}
+               "runner_name": "runner", "runner_group_name": "GitHub Actions", "labels": ["ubuntu-latest"],
+               "started_at": stamp, "completed_at": stamp}
         artifact = {"workflow_run": {"id": 99, "head_sha": G2, "repository_id": q.REPO_ID,
                                     "head_repository_id": q.REPO_ID}, "created_at": stamp, "expired": False}
         with tempfile.TemporaryDirectory() as tmp:
