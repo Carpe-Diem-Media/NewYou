@@ -1306,8 +1306,11 @@ def note_failure(custody, stage, error, run, *, event=None, proof=None, clock=no
     try:
         custody.record_failure(stage, error, run, event=event, proof=proof, clock=clock)
     except Exception:
-        # Fixed message only; no raw exception, path, token, or payload.
-        print("WELL-571 private first-failure diagnostic unavailable; fail closed.", file=sys.stderr)
+        # Even the fixed fallback message must not interrupt revocation.
+        try:
+            print("WELL-571 private first-failure diagnostic unavailable; fail closed.", file=sys.stderr)
+        except Exception:
+            pass
 
 
 def begin(api, identity, run, group, clock=now_utc, *, custody):

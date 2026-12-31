@@ -340,6 +340,18 @@ class BrokerTest(unittest.TestCase):
         self.assertFalse(self.first_failure_file(api).exists())
         self.assertEqual(api.check_rows[0]["conclusion"], "failure")
 
+    def test_diagnostic_disk_and_stderr_failure_do_not_suppress_exact_revocation(self):
+        api, pinned, event = self.start()
+        with patch.object(api.custody, "record_failure", side_effect=OSError("synthetic disk failure")), \
+                patch.object(b, "live_observation", side_effect=ValueError("actual native queue changed")), \
+                patch("sys.stderr.write", side_effect=BrokenPipeError("synthetic stderr failure")):
+            with self.assertRaisesRegex(ValueError, "actual native queue changed"):
+                b.heartbeat(api, APP, event, pinned, clock=api.clock, custody=api.custody)
+        self.assertFalse(self.first_failure_file(api).exists())
+        self.assertEqual(api.check_rows[0]["id"], pinned["check_id"])
+        self.assertEqual(api.check_rows[0]["conclusion"], "failure")
+        self.assertEqual(sum(k == "create" for k, _ in api.writes), 1)
+
     def test_first_failure_before_creation_no_invented_check_or_sequence(self):
         api = self.open_custody(Fake())
         with patch.object(b, "witnessed_event", side_effect=ValueError("genuine event artifact bytes differ")):
