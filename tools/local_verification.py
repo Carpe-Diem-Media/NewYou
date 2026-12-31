@@ -191,6 +191,23 @@ def retained_paging_frame(frame,row,admission=None, *, floor="setup"):
     return before,after,start,end
 
 
+
+# No released first-anchor-compatible engine is approved yet. Bind this
+# exact immutable release (version, release commit, executable digest) only
+# together with the reviewed future pin; v1.5.1 retains its original replay.
+QUIET_PREFLIGHT_ANCHOR_RELEASE = None
+
+
+def quiet_preflight_anchor(record):
+    if QUIET_PREFLIGHT_ANCHOR_RELEASE is None:
+        return False
+    ci.require(isinstance(QUIET_PREFLIGHT_ANCHOR_RELEASE,dict)
+               and QUIET_PREFLIGHT_ANCHOR_RELEASE.get("version")=="1.5.2"
+               and ci.ci_pair.same_json(QUIET_PREFLIGHT_ANCHOR_RELEASE,dual.approved_pin()),
+               "quiet first-preflight anchor release is not the approved engine pin")
+    return ci.ci_pair.same_json(record.get("engine_pin"),QUIET_PREFLIGHT_ANCHOR_RELEASE)
+
+
 def replay_dual_paging(run,evidence,row,record,hashes):
     """Bind whole-operation origin, complete preflight and actual setup frames.
 
@@ -211,13 +228,15 @@ def replay_dual_paging(run,evidence,row,record,hashes):
                and len(preflight["samples"])==25,"retained dual preflight incomplete")
     samples=preflight["samples"]
     current=origin
+    quiet_first=quiet_preflight_anchor(record)
     for i,frame in enumerate(samples):
         retained_paging_frame(frame,row,samples[0])
         if i:
             ci.require(4.5<=frame["paging_after_at"]-samples[i-1]["observed_at"]
                        and frame["observed_at"]-samples[i-1]["paging_after_at"]<=6.0,
                        "retained dual preflight cadence differs")
-        current=dual.dual_paging_step(current,frame,prelaunch=True)
+        current=(dual.dual_preflight_first_sample(current,frame) if quiet_first and i==0
+                 else dual.dual_paging_step(current,frame,prelaunch=True))
     ci.require(119.9<=samples[-1]["paging_after_at"]-samples[0]["observed_at"]
                and samples[-1]["observed_at"]-samples[0]["paging_after_at"]<=125
                and dual.same_consumer_witness(current,preflight["paging"]),

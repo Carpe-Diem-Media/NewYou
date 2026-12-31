@@ -605,6 +605,23 @@ def dual_paging_step(prior, frame, *, prelaunch):
 
 
 
+def dual_preflight_first_sample(prior, frame):
+    """Replay the engine's first observed quiet preflight bracket only.
+
+    Keep the whole-operation origin, minimum, high-headroom history and
+    pending/streak evidence. Re-anchor only a wholly quiet bracket that did
+    not already close a complete interval through the normal paging step.
+    """
+    validate_dual_paging(prior, aligned=True)
+    witness = dual_paging_step(prior, frame, prelaunch=True)
+    if (frame["swap_before"] == frame["swap_out"] == prior["last"] == prior["interval_swap"]
+            and witness["interval_at"] == prior["interval_at"]
+            and witness["interval_at_end"] == prior["interval_at_end"]
+            and witness["streak"] == prior["streak"]):
+        witness["interval_at"], witness["interval_at_end"] = witness["last_at"], witness["last_at_end"]
+    return validate_dual_paging(witness, aligned=True)
+
+
 def host_frame(root,row,peers):
     rows=[row,*peers]
     first=[observe_scope(item) for item in rows]
