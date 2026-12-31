@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import tempfile
 import textwrap
@@ -8,6 +9,7 @@ import unittest
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -35,7 +37,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         workflow = (WORKFLOWS / 'application-ci.yml').read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
         shards = workflow.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
-        self.assertIn("run: mix assets.build", setup)
+        self.assertIn('run: python3 tools/ci/hosted_build_guard.py assets --state-dir "$CI_BUILD_GUARD_DIR"', setup)
         self.assertLess(shards.index("application-test-setup"), shards.index("tools.exunit_ci execute"))
 
     def test_tailwind_download_is_verified_before_install(self):
@@ -231,6 +233,9 @@ class MixedAndUnknownRoutingTests(unittest.TestCase):
         decision = _route(["lib/new_you/accounts.ex", "docs/history/02_OPEN_WORK_v1.2.90.md"])
         self.assertEqual({"application_changes": True}, decision)
 
+    def test_hosted_browser_build_guard_selects_application_ci(self):
+        self.assertEqual({"application_changes": True}, _route(["tools/ci/hosted_build_guard.py"]))
+
     def test_disposable_test_runner_selects_application_ci(self):
         self.assertEqual({"application_changes": True}, _route(["tools/disposable_test.sh"]))
 
@@ -373,6 +378,8 @@ class EventRoutingTests(unittest.TestCase):
         git("init", "--quiet", "-b", "main")
         git("config", "user.email", "routing@example.invalid")
         git("config", "user.name", "Routing Test")
+        # This throwaway synthetic repository never uses delivery signing credentials.
+        git("config", "--local", "commit.gpgsign", "false")
         (root / "lib").mkdir()
         (root / "lib/app.ex").write_text("defmodule App do\nend\n", encoding="utf-8")
         (root / "docs/governance/product").mkdir(parents=True)
@@ -380,6 +387,34 @@ class EventRoutingTests(unittest.TestCase):
         git("add", ".")
         git("commit", "--quiet", "-m", "baseline")
         return root, git
+
+    def test_synthetic_commits_do_not_use_ambient_signing_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = root / "fixture"
+            fixture.mkdir()
+            policy = root / "synthetic-gitconfig"
+            policy.write_text(
+                "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n"
+                f'[gpg "ssh"]\n\tprogram = "{root / "absent-synthetic-signer"}"\n'
+                f'[user]\n\tsigningKey = "{root / "absent-synthetic-key"}"\n',
+                encoding="utf-8",
+            )
+            original_policy = policy.read_bytes()
+            with patch.dict(os.environ, {
+                "GIT_CONFIG_GLOBAL": str(policy), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0"
+            }):
+                repo, git = self._repo(str(fixture))
+                self.assertEqual("true", git("config", "--global", "--bool", "commit.gpgsign"))
+                self.assertEqual("false", git("config", "--local", "--bool", "commit.gpgsign"))
+                base = git("rev-parse", "HEAD")
+                self.assertNotIn("\ngpgsig ", git("cat-file", "commit", base))
+                (repo / "lib/app.ex").write_text("defmodule App2 do\nend\n", encoding="utf-8")
+                git("commit", "--quiet", "-am", "application change")
+                head = git("rev-parse", "HEAD")
+                self.assertNotIn("\ngpgsig ", git("cat-file", "commit", head))
+                self.assertEqual({"application_changes": True}, classify_event("pull_request", base, head, str(repo)))
+            self.assertEqual(original_policy, policy.read_bytes())
 
     def test_manual_dispatch_is_not_a_supported_foundation_full_event(self):
         with self.assertRaises(ValueError):
