@@ -220,3 +220,14 @@ class DualLeaseTests(TestCase):
                 dual.recover_lane("dot",dot["lease"])
                 self.assertEqual(dual.read_row(root,current,"dot")["status"],"clean")
                 self.assertEqual(dual.row_path(root,"shared").read_bytes(),before)
+
+    def test_dual_child_environment_never_carries_supervisor_credentials_or_legacy_db_authority(self):
+        source={"HOME":"/wrong","PATH":"/bin","LANG":"C","GH_TOKEN":"synthetic",
+                "SSH_AUTH_SOCK":"/synthetic/socket","TEST_DATABASE_PASSWORD":"synthetic",
+                "NEWYOU_DOT_DB_RECORD":"/synthetic/record","NEWYOU_CAMPAIGN_RECORD":"/synthetic/campaign",
+                "PAYSTACK_SECRET_KEY":"synthetic",legacy.FD:"9",legacy.LEASE:"x",
+                "NEWYOU_EXECUTION_LANE":"shared","PYTHONPATH":"/synthetic/module"}
+        with patch.object(dual,"account_home",return_value=Path("/approved-home")):
+            env=dual.child_environment(source,"a"*32)
+        self.assertEqual(env,{"HOME":"/approved-home","PATH":"/bin","LANG":"C",
+                              "PYTHONDONTWRITEBYTECODE":"1","GIT_OPTIONAL_LOCKS":"0",legacy.TAG:"a"*32})

@@ -447,6 +447,20 @@ def peers_for(root,mode,lane):
     return peers
 
 
+def child_environment(source,operation):
+    """Only the reviewed local toolchain/locale envelope crosses the exec.
+    Full supervisor's GitHub read custody is not transferred to tests.
+    """
+    require(legacy.identifier(operation),"invalid dual operation environment")
+    home=account_home()
+    allowed=("USER","LOGNAME","PATH","LANG","LC_ALL","TERM","MISE_DATA_DIR","MISE_CONFIG_DIR",
+             "MISE_CACHE_DIR","XDG_CACHE_HOME","XDG_CONFIG_HOME","XDG_DATA_HOME")
+    env={key:source[key] for key in allowed if key in source}
+    env.update(HOME=str(home),PYTHONDONTWRITEBYTECODE="1",GIT_OPTIONAL_LOCKS="0")
+    env[legacy.TAG]=operation
+    return env
+
+
 @dataclass
 class Lease:
     root:Path
@@ -484,10 +498,7 @@ class Lease:
         op=row["operation"]
         require(op is not None and op["phase"]=="intent","missing durable dual launch intent")
         require(isinstance(argv,list) and argv and all(isinstance(arg,str) for arg in argv),"invalid scoped command")
-        env=dict(os.environ if env is None else env)
-        for key in (legacy.FD,legacy.LEASE,legacy.EXEC):
-            env.pop(key,None)
-        env[legacy.TAG]=op["id"]
+        env=child_environment(os.environ if env is None else env,op["id"])
         read_fd,write_fd=os.pipe()
         child=None
         try:
