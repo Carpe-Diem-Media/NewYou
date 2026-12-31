@@ -36,7 +36,7 @@ defmodule NewYouWeb.PricingTransport do
   def call(conn, :index), do: render_view(conn, PricingLive, %{})
 
   @doc false
-  def render_view(conn, view, scope) do
+  def render_view(conn, view, scope, denied_path \\ "/login/magic") do
     session = project(Plug.Conn.get_session(conn))
     private = %{phoenix_endpoint: Endpoint, plug_session: session, plug_session_fetch: :done}
 
@@ -62,7 +62,7 @@ defmodule NewYouWeb.PricingTransport do
         )
 
       {:stop, _} ->
-        Phoenix.Controller.redirect(conn, to: "/login/magic")
+        Phoenix.Controller.redirect(conn, to: denied_path)
     end
   end
 end
