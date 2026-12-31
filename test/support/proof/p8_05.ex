@@ -317,20 +317,32 @@ defmodule NewYou.Proof.P805 do
 
     NewYou.Proof.FixtureObservation.with_scope(fn ->
       Sandbox.unboxed_run(Repo, fn ->
-        # The independent owner has the same unboxed checkout contract as the
-        # primary. Inherited bounded requests must acquire their own lease.
-        marker = {__MODULE__, :fixture_checked_out}
-        previous_marker = Process.get(marker, :missing)
-        Process.put(marker, true)
-
         try do
-          callback.()
+          with_fixture_checkout_marker(callback)
         after
-          restore_process_value(marker, previous_marker)
           cleanup(projection_key)
         end
       end)
     end)
+  end
+
+  # Only an actual successful unboxed checkout may use this scope.
+  # Inherited bounded requests must obtain their own connection, as from the
+  # primary fixture; restoring the process marker never releases either lease.
+  @doc false
+  def with_fixture_checkout_marker(callback) when is_function(callback, 0) do
+    marker = {__MODULE__, :fixture_checked_out}
+    absent = make_ref()
+    previous = Process.get(marker, absent)
+    Process.put(marker, true)
+
+    try do
+      callback.()
+    after
+      if previous === absent,
+        do: Process.delete(marker),
+        else: Process.put(marker, previous)
+    end
   end
 
   def track_operation(operation), do: track(%{operation_id: operation})

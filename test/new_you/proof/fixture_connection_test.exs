@@ -114,9 +114,16 @@ defmodule NewYou.Proof.FixtureConnectionTest do
         P805.with_credential_fixture(fn ->
           {:ok, primary} = Identity.register(P805.request())
           primary_backend = P805.scalar("SELECT pg_backend_pid()")
+          owner = self()
+          cleanup_reference = make_ref()
 
           independent =
             P805.independent_fixture_task(fn ->
+              Process.put({P805, :fixture_cleanup_hook}, fn ->
+                marker_absent? = {P805, :fixture_checked_out} not in Process.get_keys()
+                send(owner, {cleanup_reference, :marker_restored, marker_absent?})
+              end)
+
               {:ok, foreign} = Identity.register(P805.request())
               foreign_backend = P805.scalar("SELECT pg_backend_pid()")
 
@@ -126,6 +133,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
             end)
 
           {foreign, observations} = Task.await(independent, 10_000)
+          assert_receive {^cleanup_reference, :marker_restored, true}
 
           {primary.account_id, foreign,
            Map.merge(observations, %{
@@ -164,6 +172,58 @@ defmodule NewYou.Proof.FixtureConnectionTest do
 
     assert Regex.match?(deadline, log),
            "DBConnection did not report the independent worker deadline"
+  end
+
+  test "fixture checkout marker scope restores exact prior state through nesting and failure" do
+    marker = {P805, :fixture_checked_out}
+    absent = make_ref()
+    initial = Process.get(marker, absent)
+
+    try do
+      for previous <- [absent, true, false, nil, :missing] do
+        if previous === absent,
+          do: Process.delete(marker),
+          else: Process.put(marker, previous)
+
+        assert :completed =
+                 P805.with_fixture_checkout_marker(fn ->
+                   assert Process.get(marker) == true
+
+                   assert :nested =
+                            P805.with_fixture_checkout_marker(fn ->
+                              assert Process.get(marker) == true
+                              :nested
+                            end)
+
+                   assert Process.get(marker) == true
+
+                   assert_raise RuntimeError, "synthetic checkout marker failure", fn ->
+                     P805.with_fixture_checkout_marker(fn ->
+                       assert Process.get(marker) == true
+                       raise "synthetic checkout marker failure"
+                     end)
+                   end
+
+                   assert Process.get(marker) == true
+                   :completed
+                 end)
+
+        assert Process.get(marker, absent) === previous
+
+        assert_raise RuntimeError, "synthetic checkout marker failure", fn ->
+          P805.with_fixture_checkout_marker(fn ->
+            assert Process.get(marker) == true
+            raise "synthetic checkout marker failure"
+          end)
+        end
+
+        assert Process.get(marker, absent) === previous
+      end
+    after
+      if initial === absent,
+        do: Process.delete(marker),
+        else: Process.put(marker, initial)
+    end
   end
 
   defp bounded_connection_observations(primary_backend, independent_backend) do
