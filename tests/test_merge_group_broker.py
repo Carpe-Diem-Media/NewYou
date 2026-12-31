@@ -627,6 +627,8 @@ class MetadataApiFixture:
         self.link=None
         self.change_revision=False
         self.revoke_status=204
+        self.token_request_id_missing=False
+        self.revocation_request_id_missing=False
         self.revoked=False
 
     def meta(self,status=200,link=None):
@@ -638,7 +640,9 @@ class MetadataApiFixture:
         self.calls.append((path,method,deepcopy(payload)))
         if path=="app":return deepcopy(self.app),self.meta()
         if path.endswith("/access_tokens"):
-            return deepcopy(self.grant),self.meta(201)
+            meta=self.meta(201)
+            if self.token_request_id_missing:meta["request_id"]=None
+            return deepcopy(self.grant),meta
         if path.startswith("app/installations/") or path==f"repos/{b.REPO}/installation":
             value=deepcopy(self.install)
             if self.change_revision and self.n>4:
@@ -653,7 +657,9 @@ class MetadataApiFixture:
     def revoke(self):
         self.calls.append("revoke")
         self.revoked=True
-        return self.meta(self.revoke_status)
+        meta=self.meta(self.revoke_status)
+        if self.revocation_request_id_missing:meta["request_id"]=None
+        return meta
 
     def qualify(self):
         return b.qualify_metadata_selection(APP,"unused",
@@ -702,6 +708,8 @@ class MetadataInventoryTest(unittest.TestCase):
             lambda a:setattr(a,"link",'<other>; rel="last"'),
             lambda a:setattr(a,"change_revision",True),
             lambda a:setattr(a,"revoke_status",200),
+            lambda a:setattr(a,"token_request_id_missing",True),
+            lambda a:setattr(a,"revocation_request_id_missing",True),
             lambda a:a.grant.update(expires_at=b.iso(a.clock()+timedelta(hours=4))),
         ):
             with self.subTest(mutation=mutate):
@@ -712,6 +720,11 @@ class MetadataInventoryTest(unittest.TestCase):
         api=MetadataApiFixture();api.grant["permissions"]={"metadata":"read","checks":"write"}
         with self.assertRaises(ValueError):
             api.qualify()
+        self.assertNotIn("inventory",api.calls)
+        api=MetadataApiFixture();api.token_request_id_missing=True
+        with self.assertRaisesRegex(ValueError,"metadata token request identity absent"):
+            api.qualify()
+        self.assertTrue(api.revoked)
         self.assertNotIn("inventory",api.calls)
 
     def test_metadata_provenance_exact_freshness_and_founder_certificate(self):
@@ -800,6 +813,29 @@ class MetadataInventoryTest(unittest.TestCase):
                 raise HTTPError(req.full_url,401,"synthetic-sensitive-error",{},BytesIO(b""))
         with self.assertRaisesRegex(ValueError,"private Bearer provider request unavailable"):
             b.JwtTransport("synthetic-jwt-not-real-credential",APP,Denied()).json("app")
+        # A 201 with a readable synthetic own bearer but missing Request-ID
+        # must preserve the bearer for cleanup, not leak/discard it silently.
+        revoked=[]
+        class Grant(Response):
+            status=201
+            headers={}
+            def read(self,n):return b'{"token":"synthetic-issued-never-real"}'
+        class GrantOpener:
+            def open(self,req,timeout):return Grant()
+        class Revoker:
+            def __init__(self,token):
+                self.token=token
+            def revoke(self):
+                revoked.append(self.token=="synthetic-issued-never-real")
+                return {"status":204}
+        jwt=b.JwtTransport("synthetic-jwt-not-real-credential",APP,GrantOpener(),Revoker)
+        path=f"app/installations/{APP['installation_id']}/access_tokens"
+        response,meta=jwt.request(path,method="POST",payload={"permissions":{"metadata":"read"}})
+        self.assertIsNone(meta["request_id"])
+        self.assertEqual(response["token"],"synthetic-issued-never-real")
+        with self.assertRaisesRegex(ValueError,"issued token request identity absent"):
+            jwt.json(path,method="POST",payload={"repository_ids":[b.REPO_ID],"permissions":b.PERMISSIONS})
+        self.assertEqual(revoked,[True])
 
 
 if __name__ == "__main__":

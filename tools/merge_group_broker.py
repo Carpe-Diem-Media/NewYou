@@ -212,6 +212,11 @@ class NoProviderRedirect(urlrequest.HTTPRedirectHandler):
         return None
 
 
+def positive_request_id(meta):
+    value=meta.get("request_id")
+    return isinstance(value,str) and 0<len(value)<=256
+
+
 class FixedBearer:
     """Private verified-TLS Bearer transport with a closed endpoint contract.
 
@@ -242,7 +247,11 @@ class FixedBearer:
                 require(len(raw)<=1048576,"private Bearer provider response exceeds bound")
                 meta={"status":response.status,"request_id":response.headers.get("X-GitHub-Request-Id"),
                       "link":response.headers.get("Link")}
-                require(isinstance(meta["request_id"],str) and 0<len(meta["request_id"])<=256,
+                # A successful201 token grant must reach a narrowly
+                # authorized caller even if ancillary metadata is absent;
+                # otherwise a known issued token cannot be revoked. No
+                # credential may be used until its caller validates the ID.
+                require(expected==201 or positive_request_id(meta),
                         "actual provider request identity absent")
         except urlerror.HTTPError as exc:
             exc.close()
@@ -255,8 +264,9 @@ class FixedBearer:
 
 class JwtTransport(FixedBearer):
     """Only exact App identity/installation and two reviewed token requests."""
-    def __init__(self, token, identity, opener=None):
+    def __init__(self, token, identity, opener=None, revoke_transport=None):
         self.identity=validate_app(identity)
+        self.revoke_transport=revoke_transport
         super().__init__(token,opener)
 
     def request(self,path,*,method="GET",payload=None):
@@ -272,7 +282,15 @@ class JwtTransport(FixedBearer):
         return self._read(path,method,payload,201)
 
     def json(self,path,*,method="GET",payload=None):
-        return self.request(path,method=method,payload=payload)[0]
+        value,meta=self.request(path,method=method,payload=payload)
+        if method=="POST" and not positive_request_id(meta):
+            # Operational enrollment also must not discard a readable own
+            # successfully issued bearer or use it without request identity.
+            if isinstance(value,dict) and isinstance(value.get("token"),str):
+                revoker=(self.revoke_transport or MetadataInventoryTransport)(value["token"])
+                require(revoker.revoke()["status"]==204,"own issued token revocation not confirmed")
+            raise ValueError("actual issued token request identity absent; hold")
+        return value
 
 
 class MetadataInventoryTransport(FixedBearer):
@@ -356,6 +374,7 @@ def qualify_metadata_selection(identity,key_file,*,jwt=jwt_for_key,jwt_transport
                                   payload={"permissions":{"metadata":"read"}})
     inventory_auth=metadata_transport(grant["token"])
     try:
+        require(positive_request_id(token_meta),"actual metadata token request identity absent")
         require(same(grant.get("permissions"),{"metadata":"read"}),
                 "actual full selected inventory token is not metadata read-only")
         expires=when(grant["expires_at"])
