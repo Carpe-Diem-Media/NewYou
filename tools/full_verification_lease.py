@@ -28,7 +28,7 @@ TAG = "NEWYOU_FULL_OPERATION"
 MODES = {"serial", "parallel", "direct-disposable"}
 KINDS = {"asset", "focused", "shared", "parallel", "disposable"}
 PHASES = {"launch-intent", "wrapper-started", "create-uncertain", "known-id", "clean"}
-PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438})
+PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438, 55820, 55821})
 STOCK_PARALLEL_PORTS = frozenset(range(55434, 55438))
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 

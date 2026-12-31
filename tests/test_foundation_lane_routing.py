@@ -110,6 +110,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             "tools/local_verification.py",
             "tools/hosted_verification.py",
             "tools/parallel_admission.py",
+            "tools/dot_database.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
             "priv/repo/migrations/20261022104847_initialize_extensions_1.exs",

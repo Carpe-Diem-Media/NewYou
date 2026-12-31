@@ -74,7 +74,7 @@ def free_loopback_port():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        if port >= 1024 and port not in (5432, 55432, 55433, 55438):
+        if port >= 1024 and port not in (5432, 55432, 55433, 55438, 55820, 55821):
             return port
 
 
@@ -162,7 +162,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
                 "PATH": str(directory) + os.pathsep + os.environ["PATH"],
                 "PORT_PROBE_OBSERVED": str(observed),
             }
-            for port in (5432, 55432, 55433, 55438):
+            for port in (5432, 55432, 55433, 55438, 55820, 55821):
                 with self.subTest(port=port):
                     result = subprocess.run(
                         ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
@@ -178,10 +178,10 @@ class DisposableTestRunnerTests(unittest.TestCase):
             with self.subTest(eligible=eligible), patch.object(socket, "socket") as make:
                 probe = make.return_value.__enter__.return_value
                 probe.getsockname.side_effect = [
-                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, eligible)
+                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, 55820, 55821, eligible)
                 ]
                 self.assertEqual(eligible, free_loopback_port())
-                self.assertEqual(5, probe.bind.call_count)
+                self.assertEqual(7, probe.bind.call_count)
 
     def test_eligible_ports_still_reach_exact_disposable_cleanup(self):
         for port in (55434, 55439):

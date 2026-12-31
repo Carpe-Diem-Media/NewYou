@@ -1,10 +1,14 @@
 import Config
 
 campaign = NewYou.CampaignBinding.load!(config_env())
+dot_database = NewYou.DotDatabaseBinding.load!(config_env(), campaign)
 
 # Enable only in DEV for the approved synthetic error verification.
 config :sentry,
-  dsn: if(config_env() == :dev and is_nil(campaign), do: System.get_env("NEWYOU_SENTRY_DSN")),
+  dsn:
+    if(config_env() == :dev and is_nil(campaign) and is_nil(dot_database),
+      do: System.get_env("NEWYOU_SENTRY_DSN")
+    ),
   environment_name: "development",
   in_app_module_allow_list: [NewYouWeb],
   release: nil,
@@ -33,21 +37,28 @@ end
 
 if config_env() in [:dev, :test] do
   repo_config =
-    if campaign do
-      NewYou.CampaignBinding.arm_expiry!(campaign)
-      NewYou.CampaignBinding.probe!(campaign)
-      config :new_you, :campaign_binding, campaign
-      config :new_you, :identity_registration_expiry_enabled, false
-      NewYou.CampaignBinding.repo_options(campaign)
-    else
-      NewYou.LocalConfig.repo(config_env())
+    cond do
+      campaign ->
+        NewYou.CampaignBinding.arm_expiry!(campaign)
+        NewYou.CampaignBinding.probe!(campaign)
+        config :new_you, :campaign_binding, campaign
+        config :new_you, :identity_registration_expiry_enabled, false
+        NewYou.CampaignBinding.repo_options(campaign)
+
+      dot_database ->
+        NewYou.DotDatabaseBinding.probe!(dot_database)
+        config :new_you, NewYouWeb.Endpoint, server: false
+        NewYou.DotDatabaseBinding.repo_options(dot_database)
+
+      true ->
+        NewYou.LocalConfig.repo(config_env())
     end
 
   if config_env() == :test, do: NewYou.LocalConfig.verify_disposable_test!(repo_config)
   config :new_you, NewYou.Repo, repo_config
 end
 
-if config_env() == :dev and is_nil(campaign) do
+if config_env() == :dev and is_nil(campaign) and is_nil(dot_database) do
   worktree? = File.regular?(Path.expand("../.git", __DIR__))
   port = NewYou.LocalConfig.port(worktree?, System.get_env("NEW_YOU_PORT"))
 

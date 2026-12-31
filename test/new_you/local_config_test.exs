@@ -101,7 +101,7 @@ defmodule NewYou.LocalConfigTest do
   end
 
   test "disposable TEST rejects reserved PostgreSQL endpoints even with a valid execution identity" do
-    for port <- [5432, 55432, 55433, 55438] do
+    for port <- [5432, 55432, 55433, 55438, 55820, 55821] do
       settings = %{
         "NEWYOU_DISPOSABLE_TEST_ID" => String.duplicate("a", 32),
         "TEST_DATABASE_PORT" => Integer.to_string(port)

@@ -715,7 +715,7 @@ class HandoffTests(unittest.TestCase):
     def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for port in (5432, 55432, 55433, 55438):
+            for port in (5432, 55432, 55433, 55438, 55820, 55821):
                 with (self.subTest(port=port),
                       patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
                       patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),

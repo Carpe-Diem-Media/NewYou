@@ -509,7 +509,7 @@ def validate_disposable_port(verification, disposable_port):
     """Reject shared and retained DEV endpoints before any local work."""
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433, 55438),
+                and disposable_port not in (5432, 55432, 55433, 55438, 55820, 55821),
                 'select an unreserved serial disposable TEST port')
 
 

@@ -200,3 +200,40 @@ a normal transport error. The manual round follows the scheduled round. If a
 process dies before recording the end of either phase, retain the spent slots
 and owning obligation. The bounded campaign stops there for an exact recovery
 decision. A missing end marker cannot release the original mutation fence.
+
+## Separate persistent Dot development profile (WELL-581)
+
+The explicit Dot profile is **not** a canonical verification runner, does not
+replace ordinary DevCore activation, and never selects the shared T3 Code
+DEV/TEST databases. After coordinated reservation and independent deployment
+review, on `jc-kubuntu` only it reserves `127.0.0.1:55820` DEV and `:55821`
+TEST. Its distinct `new_you_dot_dev` and `new_you_dot_test` PostgreSQL 18.6
+containers, labelled private volumes, restricted login owners and generated
+credentials are held under the owner's private state. Neither copied real
+records nor campaign/provider/production credentials are permitted. The
+profile is an operational isolation contract between cooperating same-UID
+processes, not a separate hostile-user security boundary.
+
+The explicit entrypoint is `python3 -m tools.dot_database`. Provisioning is a
+separate, owner-approved synthetic operation; `provision --confirm-local-synthetic`
+will not adopt or overwrite existing or ambiguous state. `status dev` and
+`status test` verify owned resources; `start`/`stop` only operate their exact
+owned container, retaining its volume. No automatic boot activation or
+foreign cleanup. An incomplete provisioning or interrupted launch holds for
+review rather than retrying or selecting a fallback. The only ordinary run
+entrypoints are explicit `run dev -- mix ecto.migrate` and bounded focused
+`run test -- mix test test/<specific>_test.exs`. They require a clean, exact
+checkout and isolated private binding; the runtime verifies its actual
+persistent marker/role/version before Repo or migrations and on each connection.
+The launcher never passes shared or campaign credentials. Existing canonical
+bootstrap/recovery proofs retain their own stock/disposable identity contract;
+these focused results are not canonical acceptance or a substitute for the
+required full verification gate. No HTTP server is launched by this profile;
+that would require a separate exact approved managed port. Until the dual-lane
+capacity integration is qualified, provisioning, start/stop and targeted
+migrations/tests use the existing common verification exclusion and a durable
+focused operation, never a canonical receipt. They defer when that slot is
+occupied. Each persistent server has a fixed 768 MiB memory/no-swap cap, one
+CPU and 256-process limit; these are additional to, not part of, the later
+canonical worker pool. The precise aggregate capacity must be qualified before
+concurrent heavy persistent-profile commands are allowed.
