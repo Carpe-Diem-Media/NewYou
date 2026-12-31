@@ -4,31 +4,28 @@ defmodule NewYouWeb.ReadingLayoutTest do
   import Phoenix.LiveViewTest
 
   alias NewYouWeb.Components.Design.Reading
+  alias NewYouWeb.ReadingFixture
 
   test "the versioned reading layout places one plain-text paragraph after its heading" do
-    html =
-      render_component(&Reading.reading/1, %{
-        version: "1",
-        locale: "en",
-        heading: "English content example",
-        text:
-          "Paragraphs share a readable measure and one spacing rhythm. Headings introduce a larger pause."
-      })
+    assert {:ok, %{locale: "en"} = assigns} =
+             ReadingFixture.resolve("en", "primary", ReadingFixture.approved_context())
+
+    html = render_component(&Reading.reading/1, assigns)
 
     dom = LazyHTML.from_fragment(html)
     assert dom |> LazyHTML.query("article.ds-prose[lang=en] > h1 + p") |> Enum.count() == 1
     assert dom |> LazyHTML.query("article > p") |> Enum.count() == 1
-    assert dom |> LazyHTML.query("article > p") |> LazyHTML.text() =~ "Paragraphs share"
+
+    assert dom |> LazyHTML.query("article > h1") |> LazyHTML.text() |> String.trim() ==
+             assigns.heading
+
+    assert dom |> LazyHTML.query("article > p") |> LazyHTML.text() |> String.trim() ==
+             assigns.text
   end
 
   test "unsupported versions and locales withhold the reading" do
-    assigns = %{
-      version: "1",
-      locale: "en",
-      heading: "English content example",
-      text:
-        "Paragraphs share a readable measure and one spacing rhythm. Headings introduce a larger pause."
-    }
+    assert {:ok, assigns} =
+             ReadingFixture.resolve("en", "primary", ReadingFixture.approved_context())
 
     for invalid <- [
           %{assigns | version: "2"},
@@ -54,18 +51,19 @@ defmodule NewYouWeb.ReadingLayoutTest do
   end
 
   test "the same path accepts the alternate Afrikaans specimen" do
-    html =
-      render_component(&Reading.reading/1, %{
-        version: "1",
-        locale: "af",
-        heading: "Afrikaanse inhoudsvoorbeeld",
-        text:
-          "Langer inhoud moet leesbaar bly wanneer teks vergroot of die beskikbare ruimte nouer word."
-      })
+    assert {:ok, %{locale: "af"} = assigns} =
+             ReadingFixture.resolve("af", "alternate", ReadingFixture.approved_context())
+
+    html = render_component(&Reading.reading/1, assigns)
 
     dom = LazyHTML.from_fragment(html)
     assert dom |> LazyHTML.query("article.ds-prose[lang=af] > h1 + p") |> Enum.count() == 1
     assert dom |> LazyHTML.query("article > p") |> Enum.count() == 1
-    assert dom |> LazyHTML.query("article > p") |> LazyHTML.text() =~ "Langer inhoud"
+
+    assert dom |> LazyHTML.query("article > h1") |> LazyHTML.text() |> String.trim() ==
+             assigns.heading
+
+    assert dom |> LazyHTML.query("article > p") |> LazyHTML.text() |> String.trim() ==
+             assigns.text
   end
 end
