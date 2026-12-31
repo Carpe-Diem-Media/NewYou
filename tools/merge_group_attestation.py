@@ -219,7 +219,10 @@ class GitHub:
     def fresh(self, path):
         # Authentication and fresh private HTTP response metadata are checked
         # centrally; never substitute an anonymous cached public observation.
-        return policy.fresh_json(f"repos/{REPO}/{path}")
+        return policy.fresh_json(f"repos/{REPO}/{path}" if path else f"repos/{REPO}")
+
+    def fresh_user(self):
+        return policy.fresh_json("user")
 
     def pages(self, path):
         result = decode(self.raw("--paginate", "--slurp", f"repos/{REPO}/{path}"))
@@ -245,15 +248,15 @@ class GitHub:
 
 def rule_snapshot(api, ruleset_id, pr):
     """Authenticate both full admin revisions; no redacted fields are accepted."""
-    actor = api.api("user")
+    actor = api.fresh_user()
     require(accounts.pr_account(actor) == accounts.FOUNDER_LOGIN,
             "actual authenticated personal admin is required")
     require(integer(ruleset_id) and ruleset_id != policy.MAIN_ID, "invalid dedicated ruleset selector")
-    repository = api.get("")
+    repository = api.fresh("")
     require(repository.get("permissions", {}).get("admin") is True,
             "actual personal repository admin permission is required")
-    current_main = api.get("branches/main")
-    pilot_branch = api.get(f"branches/{PILOT}")
+    current_main = api.fresh("branches/main")
+    pilot_branch = api.fresh(f"branches/{PILOT}")
     # These must be authenticated, fresh provider reads, never an anonymous
     # public cache. The shared capture validates the complete exact policy.
     main_rule = api.fresh("rulesets/24191860?includes_parents=false")
@@ -636,7 +639,7 @@ def landed(api, entries, prs, gates, root):
 
 
 def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
-    accounts.pr_account(api.api("user"))
+    accounts.pr_account(api.fresh_user())
     success = rejected_pr is None
     prior_runs = prior_runs or {}
     pair, jobs, record, witness, coverage, artifacts = read_binding(api, run, group, success)

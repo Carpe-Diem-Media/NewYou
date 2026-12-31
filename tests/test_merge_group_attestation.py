@@ -283,6 +283,9 @@ class FakeProvider:
             raise AssertionError(path)
         return deepcopy(table[path])
 
+    def fresh_user(self):
+        return self.api("user")
+
     def fresh(self, path):
         return self.get(path.removesuffix("?includes_parents=false"))
 
