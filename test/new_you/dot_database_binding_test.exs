@@ -102,8 +102,10 @@ defmodule NewYou.DotDatabaseBindingTest do
       Binding.load!(:dev, nil, Keyword.put(opts, :authority, fn _, _ -> false end))
     end
 
-    assert_raise ArgumentError, fn ->
-      Binding.load!(:dev, nil, Keyword.put(opts, :host, "another-host"))
+    for {key, value} <- [host: "another-host", host: :error, uid: :error, uid: "1000", uid: 0] do
+      assert_raise ArgumentError, fn ->
+        Binding.load!(:dev, nil, Keyword.put(opts, key, value))
+      end
     end
 
     File.chmod!(f.password, 0o644)

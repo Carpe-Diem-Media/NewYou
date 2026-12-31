@@ -124,8 +124,8 @@ defmodule NewYou.DotDatabaseBinding do
   end
 
   defp read_binding!(env, path, digest, opts) do
-    host = Keyword.get_lazy(opts, :host, fn -> command_value("hostname", []) end)
-    uid = Keyword.get_lazy(opts, :uid, fn -> command_value("id", ["-u"]) |> uid_number() end)
+    host = Keyword.get_lazy(opts, :host, &workstation_hostname/0)
+    uid = Keyword.get_lazy(opts, :uid, &workstation_uid/0)
 
     root =
       Keyword.get_lazy(opts, :state_root, fn ->
@@ -346,12 +346,16 @@ defmodule NewYou.DotDatabaseBinding do
     end
   end
 
-  defp command_value(command, args) do
-    case System.cmd(command, args, stderr_to_stdout: true) do
-      {value, 0} -> String.trim(value)
-      _ -> :error
-    end
+  defp workstation_hostname do
+    System.cmd("hostname", [], stderr_to_stdout: true) |> command_result()
   end
+
+  defp workstation_uid do
+    System.cmd("id", ["-u"], stderr_to_stdout: true) |> command_result() |> uid_number()
+  end
+
+  defp command_result({value, 0}), do: String.trim(value)
+  defp command_result(_), do: :error
 
   defp uid_number(value) when is_binary(value) do
     case Integer.parse(value) do
