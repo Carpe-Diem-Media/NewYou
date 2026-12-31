@@ -8,6 +8,7 @@ from pathlib import Path
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import contextmanager, nullcontext
@@ -1692,6 +1693,99 @@ class HostedFirstTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# A stand-in for the disposable wrapper. Its shell exits 7 and leaves an exited
+# sleep in the shell's group, the state P8-15 checks within 250 + 1000 ms.
+ADOPTED_CHILD_WRAPPER = """
+import json, os, signal, subprocess, sys, time
+
+def probe(*_):
+    shell = subprocess.Popen(["sh", "-c", "sleep 0.05 & exit 7"], start_new_session=True)
+    live = subprocess.Popen(["sh", "-c", "sleep 60 & echo $!"], start_new_session=True, stdout=subprocess.PIPE)
+    live_pid = int(live.stdout.readline())
+    live.wait()
+    status, group_gone, deadline = shell.wait(), False, time.monotonic() + 1.25
+    while not group_gone and time.monotonic() < deadline:
+        try:
+            os.killpg(shell.pid, 0)
+            time.sleep(0.01)
+        except ProcessLookupError:
+            group_gone = True
+    with open(sys.argv[1], "w") as report:
+        json.dump(dict(shell=status, group_gone=group_gone, live=live_pid), report)
+    os._exit(19)
+
+if sys.argv[2] == "cancel":
+    signal.signal(signal.SIGTERM, probe)
+    os.kill(os.getppid(), signal.SIGTERM)
+    time.sleep(30)
+else:
+    probe()
+"""
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'child subreaping is Linux-specific')
+class AdoptedChildReapingTests(unittest.TestCase):
+    """Real processes and waits, private lease state, no database or container."""
+    def observe(self, wait, mode):
+        lease = gate.full_verification_lease
+        with tempfile.TemporaryDirectory() as directory, lease.supervise_children():
+            report = Path(directory) / 'report.json'
+            live = None
+            try:
+                status = wait([sys.executable, '-c', ADOPTED_CHILD_WRAPPER, str(report), mode])
+                result = json.loads(report.read_text())
+                live = result['live']
+                self.assertEqual(result['shell'], 7)
+                self.assertTrue(result['group_gone'], 'exited adopted child outlived the cleanup deadline')
+                self.assertEqual(lease.surviving_children(), [live])
+                return status
+            finally:
+                if live is None and report.exists():
+                    live = json.loads(report.read_text())['live']
+                if live is not None:
+                    os.kill(live, signal.SIGKILL)
+                    os.waitpid(live, 0)
+                # A failed proof must not leave its zombies to the next test.
+                lease.surviving_children()
+
+    def direct(self, argv):
+        """Run the direct disposable route with only its wrapper command replaced."""
+        lease = gate.full_verification_lease
+        real_popen = subprocess.Popen
+
+        def launch(command, **options):
+            self.assertEqual(command[:2], ['bash', 'tools/disposable_test.sh'])
+            return real_popen(argv, **options)
+
+        with tempfile.TemporaryDirectory() as state, \
+             patch.object(gate.parallel_admission, 'state_directory', return_value=Path(state) / 'lease'), \
+             patch.object(lease, 'supervise_children', nullcontext), \
+             patch.object(lease.subprocess, 'Popen', side_effect=launch):
+            status = lease.direct(56519, None, ['mix', 'check'])
+            row = lease.read(Path(state) / 'lease')
+            self.assertEqual((row['status'], row['operation']['processes_drained']), ('quarantined', False))
+            return status
+
+    def test_disposable_wait_reaps_exited_adopted_child_and_keeps_status(self):
+        self.assertEqual(self.observe(lambda argv: gate.run_disposable(argv, subprocess.DEVNULL), 'run'), 19)
+
+    def test_owned_wait_reaps_exited_adopted_child_and_keeps_status(self):
+        parent = SimpleNamespace(record_launch=lambda pid: None)
+        self.assertEqual(self.observe(lambda argv: gate.run_owned(argv, lease=parent).returncode, 'run'), 19)
+
+    def test_direct_wait_reaps_exited_adopted_child_and_keeps_status(self):
+        self.assertEqual(self.observe(self.direct, 'run'), 19)
+
+    def test_disposable_cancellation_reaps_exited_adopted_child_during_wrapper_cleanup(self):
+        def cancelled(argv):
+            with self.assertRaises(KeyboardInterrupt):
+                gate.run_disposable(argv, subprocess.DEVNULL)
+        self.observe(cancelled, 'cancel')
+
+    def test_direct_cancellation_reaps_exited_adopted_child_during_wrapper_cleanup(self):
+        self.assertEqual(self.observe(self.direct, 'cancel'), 130)
 
 
 class FullLeaseHandoffFailureTests(unittest.TestCase):

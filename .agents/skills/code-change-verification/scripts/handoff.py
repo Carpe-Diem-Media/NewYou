@@ -466,6 +466,7 @@ def run_owned(argv, *, lease, **options):
                                full_verification_lease.LEASE: lease.row["lease"]})
     with subprocess.Popen(effective, **options) as child:
         lease.record_launch(child.pid)
+        full_verification_lease.wait_managed(child)
         return subprocess.CompletedProcess(effective, child.wait())
 
 
@@ -484,18 +485,13 @@ def run_disposable(argv, output, **options):
         try:
             with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
                                   start_new_session=True, **options) as process:
-                while not cancelled:
-                    try:
-                        process.wait(timeout=0.1)
-                        break
-                    except subprocess.TimeoutExpired:
-                        continue
+                full_verification_lease.wait_managed(process, lambda: cancelled)
                 if cancelled and process.returncode is None:
                     try:
                         os.killpg(process.pid, signal.SIGTERM)
                     except ProcessLookupError:
                         pass
-                    process.wait()
+                    full_verification_lease.wait_managed(process)
         finally:
             signal.signal(signal.SIGTERM, previous_term)
     finally:
