@@ -25,9 +25,11 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import ssl
 import sys
 import time
 from urllib.parse import quote, urlencode
+from urllib import request as urlrequest, error as urlerror
 import zipfile
 
 from tools import merge_group_ci as q, merge_group_policy as policy
@@ -58,6 +60,11 @@ MAX_AUTHORITY_READ_SECONDS = 45
 CUSTODY_SCHEMA = "newyou-queue-authority-custody/v1"
 INSTALLATION_SCHEMA = "newyou-queue-app-installation-selection/v1"
 INSTALLATION_ATTEST = "newyou-queue-app-installation-attestation/v1"
+INSTALLATION_METADATA_SCHEMA = "newyou-queue-app-installation-selection/v2"
+INSTALLATION_METADATA_ATTEST = "newyou-queue-app-installation-attestation/v2"
+METADATA_INVENTORY_SCHEMA = "newyou-dedicated-app-metadata-inventory-qualification/v2"
+METADATA_SOURCE = "actual_app_installation_metadata_inventory"
+INSTALLATION_ATTEST_PREFIX = "newyou-queue-app-installation-attestation/"
 INSTALLATION_MAX_AGE_SECONDS = 300
 
 
@@ -199,6 +206,193 @@ class Transport:
         return decode(self.raw(*args, payload=payload))
 
 
+class NoProviderRedirect(urlrequest.HTTPRedirectHandler):
+    """Never forward an App JWT or inventory token to another URL."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class FixedBearer:
+    """Private verified-TLS Bearer transport with a closed endpoint contract.
+
+    Subclasses restrict actual paths/methods/payload. No secret in argv,
+    environment, logging, exception text or output; no redirects or anonymous
+    fallback. The installed CLI remains separate for the scoped operational
+    installation token which may need artifact downloads.
+    """
+    def __init__(self, token, opener=None):
+        require(isinstance(token,str) and 16 <= len(token) <= 8192
+                and not any(c.isspace() for c in token), "invalid private Bearer credential")
+        self._token=token
+        self.opener=opener or urlrequest.build_opener(
+            urlrequest.HTTPSHandler(context=ssl.create_default_context()),NoProviderRedirect())
+
+    def _read(self,path,method,payload,expected):
+        require(not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("RUNNER_ENVIRONMENT"),
+                "private Bearer transport forbidden in hosted workflow")
+        req=urlrequest.Request("https://api.github.com/"+path,method=method,
+            data=None if payload is None else compact(payload).encode(),
+            headers={"Authorization":"Bearer "+self._token,"Accept":"application/vnd.github+json",
+                     "X-GitHub-Api-Version":"2022-11-28","User-Agent":"NewYou-private-app-qualification",
+                     **({"Content-Type":"application/json"} if payload is not None else {})})
+        try:
+            with self.opener.open(req,timeout=20) as response:
+                require(response.status==expected, "private Bearer provider status differs")
+                raw=response.read(1048577)
+                require(len(raw)<=1048576,"private Bearer provider response exceeds bound")
+                meta={"status":response.status,"request_id":response.headers.get("X-GitHub-Request-Id"),
+                      "link":response.headers.get("Link")}
+                require(isinstance(meta["request_id"],str) and 0<len(meta["request_id"])<=256,
+                        "actual provider request identity absent")
+        except urlerror.HTTPError as exc:
+            exc.close()
+            raise ValueError("private Bearer provider request unavailable; reconcile readback") from None
+        except (OSError,urlerror.URLError,TimeoutError):
+            raise ValueError("private Bearer provider request unavailable; reconcile readback") from None
+        require(bool(raw) if expected != 204 else not raw, "private Bearer provider body differs")
+        return (q.strict_json(raw.decode()) if raw else None),meta
+
+
+class JwtTransport(FixedBearer):
+    """Only exact App identity/installation and two reviewed token requests."""
+    def __init__(self, token, identity, opener=None):
+        self.identity=validate_app(identity)
+        super().__init__(token,opener)
+
+    def request(self,path,*,method="GET",payload=None):
+        install=f"app/installations/{self.identity['installation_id']}"
+        if method=="GET":
+            require(path in ("app",install,f"repos/{REPO}/installation") and payload is None,
+                    "unapproved App JWT read path")
+            return self._read(path,method,payload,200)
+        require(method=="POST" and path==install+"/access_tokens"
+                and (same(payload,{"permissions":{"metadata":"read"}})
+                     or same(payload,{"repository_ids":[REPO_ID],"permissions":PERMISSIONS})),
+                "unapproved App JWT token path or permission set")
+        return self._read(path,method,payload,201)
+
+    def json(self,path,*,method="GET",payload=None):
+        return self.request(path,method=method,payload=payload)[0]
+
+
+class MetadataInventoryTransport(FixedBearer):
+    """Metadata-only token has only one inventory read and its own revoke."""
+    def inventory(self):
+        return self._read("installation/repositories?per_page=100","GET",None,200)
+
+    def revoke(self):
+        return self._read("installation/token","DELETE",None,204)[1]
+
+
+def validate_metadata_inventory(record, identity, clock=now_utc):
+    """Exact independently authenticated API inventory receipt, never UI."""
+    fields={"schema","app","organization","source","repository_selection","selected_count",
+            "selected_repositories","installation_permissions","inventory_token_permissions",
+            "caller_repository_filter","complete_inventory","installation_updated_at",
+            "installation_revision_before","installation_revision_after","token_issued_at",
+            "token_expires_at","inventory_observed_at","token_revoked_at","observed_at",
+            "metadata_token_revoked","revocation_http_status","provider_request_ids"}
+    require(isinstance(record,dict) and set(record)==fields and record["schema"]==METADATA_INVENTORY_SCHEMA
+            and same(record["app"],identity) and same(record["organization"],{"login":ORG,"id":ORG_ID})
+            and record["source"]==METADATA_SOURCE and record["repository_selection"]=="selected"
+            and type(record["selected_count"]) is int and record["selected_count"]==1
+            and same(record["selected_repositories"],[{"id":REPO_ID,"full_name":REPO}])
+            and same(record["installation_permissions"],PERMISSIONS)
+            and same(record["inventory_token_permissions"],{"metadata":"read"})
+            and record["caller_repository_filter"] is False and record["complete_inventory"] is True
+            and record["metadata_token_revoked"] is True
+            and type(record["revocation_http_status"]) is int and record["revocation_http_status"]==204,
+            "unfiltered metadata-only actual installation selection receipt differs")
+    revisions=("installation_updated_at","installation_revision_before","installation_revision_after")
+    clocks=("token_issued_at","token_expires_at","inventory_observed_at","token_revoked_at","observed_at")
+    require(all(policy.timestamp(record[k])==record[k] for k in (*revisions,*clocks))
+            and len({record[k] for k in revisions})==1,
+            "metadata installation revision or timestamps differ")
+    start,expiry,observed,revoked,finished=(when(record[k]) for k in clocks)
+    require(when(record["installation_updated_at"])<=start<=observed<=revoked<=finished<=clock()
+            and revoked<expiry<=start+timedelta(minutes=65)
+            and 0<=(clock()-observed).total_seconds()<=INSTALLATION_MAX_AGE_SECONDS,
+            "metadata-only inventory is stale, expired, unrevoked or inconsistent")
+    requests=record["provider_request_ids"]
+    require(isinstance(requests,dict) and set(requests)=={"app","install","repo_install","token","inventory",
+                                                        "install_recheck","revocation"}
+            and all(isinstance(v,str) and 0<len(v)<=256 for v in requests.values())
+            and len(set(requests.values()))==len(requests),
+            "metadata-only actual provider request identities missing or mixed")
+    return record
+
+
+def metadata_selection_record(receipt,identity,clock=now_utc):
+    """Closed v2 founder-certifiable envelope for actual metadata API evidence."""
+    validate_metadata_inventory(receipt,identity,clock)
+    return {"schema":INSTALLATION_METADATA_SCHEMA,"app":identity,
+            "organization":{"login":ORG,"id":ORG_ID},
+            "required_reviewer":{"login":accounts.FOUNDER_LOGIN,"id":accounts.FOUNDER_ID},
+            "source":METADATA_SOURCE,"repository_selection":"selected",
+            "selected_repositories":receipt["selected_repositories"],"permissions":PERMISSIONS,
+            "installation_updated_at":receipt["installation_updated_at"],"observed_at":receipt["inventory_observed_at"],
+            "evidence_sha256":policy.digest(receipt),"metadata_inventory":receipt}
+
+
+def qualify_metadata_selection(identity,key_file,*,jwt=jwt_for_key,jwt_transport=JwtTransport,
+                               metadata_transport=MetadataInventoryTransport,clock=now_utc):
+    """Actual complete installation list, no caller repo narrowing or write grant.
+
+    Independent operator can retain the sanitized envelope/digest. A new
+    authenticated founder scope certificate is still required by enroll().
+    """
+    validate_app(identity)
+    auth=jwt_transport(jwt(key_file,identity["id"]),identity)
+    install_path=f"app/installations/{identity['installation_id']}"
+    app,app_meta=auth.request("app")
+    install,inst_meta=auth.request(install_path)
+    target,target_meta=auth.request(f"repos/{REPO}/installation")
+    validate_installation(app,install,identity)
+    validate_installation(app,target,identity)
+    revision=policy.timestamp(install["updated_at"])
+    require(revision==policy.timestamp(target["updated_at"]), "actual installation revision differs")
+    issued=clock()
+    grant,token_meta=auth.request(install_path+"/access_tokens",method="POST",
+                                  payload={"permissions":{"metadata":"read"}})
+    inventory_auth=metadata_transport(grant["token"])
+    try:
+        require(same(grant.get("permissions"),{"metadata":"read"}),
+                "actual full selected inventory token is not metadata read-only")
+        expires=when(grant["expires_at"])
+        require(clock()<expires<=issued+timedelta(minutes=65),"unexpected metadata token lifetime")
+        inventory,inventory_meta=inventory_auth.inventory()
+        observed=clock()
+        require(type(inventory.get("total_count")) is int and inventory["total_count"]==1
+                and isinstance(inventory.get("repositories"),list) and len(inventory["repositories"])==1
+                and (not inventory_meta.get("link") or 'rel="next"' not in inventory_meta["link"]),
+                "actual complete selected repository inventory not exact singleton")
+        row=inventory["repositories"][0]
+        require(row.get("id")==REPO_ID and row.get("full_name")==REPO
+                and row.get("owner",{}).get("id")==ORG_ID,"actual installation selects other repository")
+        after,after_meta=auth.request(install_path)
+        validate_installation(app,after,identity)
+        require(policy.timestamp(after["updated_at"])==revision,"actual installation revision changed during inventory")
+    finally:
+        revocation=inventory_auth.revoke()
+        require(revocation["status"]==204,"metadata-only token revocation not confirmed")
+        revoked=clock()
+    result={"schema":METADATA_INVENTORY_SCHEMA,"app":identity,"organization":{"login":ORG,"id":ORG_ID},
+            "source":METADATA_SOURCE,"repository_selection":"selected","selected_count":1,
+            "selected_repositories":[{"id":row["id"],"full_name":row["full_name"]}],
+            "installation_permissions":install["permissions"],"inventory_token_permissions":{"metadata":"read"},
+            "caller_repository_filter":False,"complete_inventory":True,
+            "installation_updated_at":revision,"installation_revision_before":revision,
+            "installation_revision_after":policy.timestamp(after["updated_at"]),
+            "token_issued_at":iso(issued),"token_expires_at":iso(expires),"inventory_observed_at":iso(observed),
+            "token_revoked_at":iso(revoked),"observed_at":iso(clock()),"metadata_token_revoked":True,
+            "revocation_http_status":revocation["status"],
+            "provider_request_ids":{"app":app_meta["request_id"],"install":inst_meta["request_id"],
+                "repo_install":target_meta["request_id"],"token":token_meta["request_id"],
+                "inventory":inventory_meta["request_id"],"install_recheck":after_meta["request_id"],
+                "revocation":revocation["request_id"]}}
+    return metadata_selection_record(result,identity,clock)
+
+
 def validate_selection_receipt(proof, identity, installation, clock=now_utc):
     """Cold owner-admin settings witness, NOT proof from a scoped token.
 
@@ -211,6 +405,12 @@ def validate_selection_receipt(proof, identity, installation, clock=now_utc):
     require(isinstance(proof, dict) and set(proof) == {"receipt", "pr", "review"},
             "missing independent owner settings proof")
     record = proof["receipt"]
+    if isinstance(record,dict) and record.get("schema")==INSTALLATION_METADATA_SCHEMA:
+        expected=metadata_selection_record(record.get("metadata_inventory"),identity,clock)
+        require(same(record,expected) and bounded_id(proof["pr"]) and bounded_id(proof["review"])
+                and record["installation_updated_at"]==policy.timestamp(installation.get("updated_at")),
+                "actual metadata selection receipt or current installation revision differs")
+        return record
     require(isinstance(record, dict) and set(record) == {
         "schema", "app", "organization", "observer", "source", "repository_selection",
         "selected_repositories", "permissions", "installation_updated_at", "observed_at", "evidence_sha256"}
@@ -252,21 +452,24 @@ def authenticate_selection_receipt(api, proof, record, clock=now_utc):
     wanted = [r for r in reviews if r.get("id") == proof["review"]]
     require(len(wanted) == 1, "authenticated installation receipt review absent")
     review = wanted[0]
+    evidence_finished = record["metadata_inventory"]["observed_at"] if record["schema"] == INSTALLATION_METADATA_SCHEMA else record["observed_at"]
     require(review.get("user", {}).get("login") == accounts.FOUNDER_LOGIN
             and review.get("user", {}).get("id") == accounts.FOUNDER_ID
             and review.get("state") == "COMMENTED"
             and review.get("commit_id") == pr["head"]["sha"]
             and review.get("html_url") == f"https://github.com/{REPO}/pull/{proof['pr']}#pullrequestreview-{proof['review']}"
-            and when(record["observed_at"]) <= when(review["submitted_at"]) <= clock(),
+            and when(evidence_finished) <= when(review["submitted_at"]) <= clock(),
             "independent founder settings receipt review differs")
     expected = {"schema": INSTALLATION_ATTEST, "ticket": "WELL-571",
                 "decision": "exact_selected_newyou_only", "receipt_sha256": policy.digest(record)}
+    if record["schema"]==INSTALLATION_METADATA_SCHEMA:
+        expected.update(schema=INSTALLATION_METADATA_ATTEST,source=METADATA_SOURCE)
     require(same(q.strict_json(review["body"]), expected),
             "founder does not certify exact private owner settings receipt")
     require(not any(r.get("user", {}).get("id") == accounts.FOUNDER_ID
                     and r.get("id", 0) > proof["review"]
                     and (r.get("state") in ("CHANGES_REQUESTED", "DISMISSED")
-                         or INSTALLATION_ATTEST in (r.get("body") or "")) for r in reviews),
+                         or INSTALLATION_ATTEST_PREFIX in (r.get("body") or "")) for r in reviews),
             "later founder opinion supersedes owner settings receipt")
 
 
@@ -282,14 +485,14 @@ def read_private_selection(path):
     return q.strict_json(raw.decode())
 
 
-def enroll(identity, key_file, *, selection, jwt=jwt_for_key, transport=Transport, clock=now_utc):
+def enroll(identity, key_file, *, selection, jwt=jwt_for_key, jwt_transport=JwtTransport, transport=Transport, clock=now_utc):
     """Mint a repo-scoped installation token directly from the verified App.
 
     No personal token, credential fallback, broader installation scope or
     provider mutation except minting the short-lived installation token.
     """
     validate_app(identity)
-    app_auth = transport(jwt(key_file, identity["id"]))
+    app_auth = jwt_transport(jwt(key_file, identity["id"]),identity)
     app = app_auth.json("app")
     install = app_auth.json(f"app/installations/{identity['installation_id']}")
     specific = app_auth.json(f"repos/{REPO}/installation")

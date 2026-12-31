@@ -3,10 +3,14 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
+from io import BytesIO
+from tools import merge_group_app_selection as selection_cli
 
 from tools import merge_group_broker as b, merge_group_broker_contract as contract
 from tools import merge_group_attestation as e, merge_group_policy as p, exunit_ci as ci
@@ -572,7 +576,7 @@ class BrokerTest(unittest.TestCase):
                     return deepcopy(pr)
                 raise AssertionError(path)
         api=b.enroll(APP,"unused synthetic path",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",
-                     transport=MockTransport,clock=clock)
+                     jwt_transport=lambda token,identity:MockTransport(token),transport=MockTransport,clock=clock)
         self.assertEqual(api.identity,APP)
         posts=[c for c in calls if c[1]=="POST"]
         self.assertEqual(posts,[(f"app/installations/{APP['installation_id']}/access_tokens","POST",
@@ -586,24 +590,214 @@ class BrokerTest(unittest.TestCase):
             bad=deepcopy(selection); mutate(bad["receipt"]); calls.clear()
             with self.assertRaises(ValueError):
                 b.enroll(APP,"unused",selection=bad,jwt=lambda *_:"synthetic-jwt-not-real-credential",
-                         transport=MockTransport,clock=clock)
+                         jwt_transport=lambda token,identity:MockTransport(token),transport=MockTransport,clock=clock)
             self.assertFalse(any(c[1]=="POST" for c in calls))
         prior_review=deepcopy(review)
         for change in ({"user":{"id":1,"login":"other"}}, {"body":"{}"}, {"state":"DISMISSED"}):
             review.clear(); review.update({**prior_review,**change})
             with self.assertRaises(ValueError):
                 b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",
-                         transport=MockTransport,clock=clock)
+                         jwt_transport=lambda token,identity:MockTransport(token),transport=MockTransport,clock=clock)
         review.clear(); review.update(prior_review)
         install["repository_selection"]="all"
         calls.clear()
         with self.assertRaises(ValueError):
-            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",jwt_transport=lambda token,identity:MockTransport(token),transport=MockTransport,clock=clock)
         self.assertFalse(any(c[1]=="POST" for c in calls))
         install["repository_selection"]="selected"
         app["permissions"]={**b.PERMISSIONS,"administration":"write"}
         with self.assertRaises(ValueError):
-            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",transport=MockTransport,clock=clock)
+            b.enroll(APP,"unused",selection=selection,jwt=lambda *_:"synthetic-jwt-not-real-credential",jwt_transport=lambda token,identity:MockTransport(token),transport=MockTransport,clock=clock)
+
+
+class MetadataApiFixture:
+    def __init__(self):
+        self.clock=Clock()
+        self.calls=[]
+        self.n=0
+        org={"login":b.ORG,"id":b.ORG_ID,"type":"Organization"}
+        self.app={"id":APP["id"],"slug":APP["slug"],"owner":org,"permissions":deepcopy(b.PERMISSIONS)}
+        self.install={"id":APP["installation_id"],"app_id":APP["id"],"app_slug":APP["slug"],
+                      "target_id":b.ORG_ID,"target_type":"Organization","repository_selection":"selected",
+                      "suspended_at":None,"account":org,"permissions":deepcopy(b.PERMISSIONS),
+                      "updated_at":b.iso(self.clock()-timedelta(seconds=120))}
+        self.grant={"token":"synthetic-metadata-token-never-real","permissions":{"metadata":"read"},
+                    "expires_at":b.iso(self.clock()+timedelta(minutes=60))}
+        self.repo_list={"total_count":1,"repositories":[{"id":b.REPO_ID,"full_name":b.REPO,"owner":{"id":b.ORG_ID}}]}
+        self.link=None
+        self.change_revision=False
+        self.revoke_status=204
+        self.revoked=False
+
+    def meta(self,status=200,link=None):
+        self.n+=1
+        self.clock.advance(1)
+        return {"status":status,"request_id":f"synthetic-request-{self.n}","link":link}
+
+    def request(self,path,*,method="GET",payload=None):
+        self.calls.append((path,method,deepcopy(payload)))
+        if path=="app":return deepcopy(self.app),self.meta()
+        if path.endswith("/access_tokens"):
+            return deepcopy(self.grant),self.meta(201)
+        if path.startswith("app/installations/") or path==f"repos/{b.REPO}/installation":
+            value=deepcopy(self.install)
+            if self.change_revision and self.n>4:
+                value["updated_at"]=b.iso(self.clock())
+            return value,self.meta()
+        raise AssertionError(path)
+
+    def inventory(self):
+        self.calls.append("inventory")
+        return deepcopy(self.repo_list),self.meta(link=self.link)
+
+    def revoke(self):
+        self.calls.append("revoke")
+        self.revoked=True
+        return self.meta(self.revoke_status)
+
+    def qualify(self):
+        return b.qualify_metadata_selection(APP,"unused",
+            jwt=lambda *_:"synthetic-jwt-not-real",
+            jwt_transport=lambda *args:self,metadata_transport=lambda *args:self,clock=self.clock)
+
+
+class MetadataInventoryTest(unittest.TestCase):
+    def test_actual_contract_complete_no_filter_metadata_only_and_revoke(self):
+        provider=MetadataApiFixture()
+        record=provider.qualify()
+        self.assertEqual(record["schema"],b.INSTALLATION_METADATA_SCHEMA)
+        self.assertEqual(record["source"],b.METADATA_SOURCE)
+        self.assertNotIn("observer",record)
+        self.assertEqual(record["required_reviewer"],{"login":b.accounts.FOUNDER_LOGIN,"id":b.accounts.FOUNDER_ID})
+        evidence=record["metadata_inventory"]
+        self.assertEqual(evidence["selected_repositories"],[{"id":b.REPO_ID,"full_name":b.REPO}])
+        self.assertEqual(evidence["inventory_token_permissions"],{"metadata":"read"})
+        self.assertIs(evidence["caller_repository_filter"],False)
+        self.assertEqual(evidence["revocation_http_status"],204)
+        self.assertIs(evidence["metadata_token_revoked"],True)
+        self.assertEqual(evidence["installation_revision_before"],evidence["installation_revision_after"])
+        self.assertEqual(provider.calls[-1],"revoke")
+        self.assertEqual([x for x in provider.calls if isinstance(x,tuple) and x[1]=="POST"],
+                         [(f"app/installations/{APP['installation_id']}/access_tokens","POST",
+                           {"permissions":{"metadata":"read"}})])
+        self.assertEqual(b.policy.digest(evidence),record["evidence_sha256"])
+        proof={"receipt":record,"pr":1,"review":90}
+        self.assertEqual(b.validate_selection_receipt(proof,APP,provider.install,provider.clock),record)
+        # Retention is owner-private and no overwrite. No credentials in record.
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"selection.json"
+            selection_cli.retain(record,path)
+            self.assertEqual(json.loads(path.read_text()),record)
+            self.assertEqual(path.stat().st_mode&0o777,0o600)
+            with self.assertRaises(FileExistsError):
+                selection_cli.retain(record,path)
+
+    def test_unexpected_token_scope_incomplete_inventory_revision_and_revoke_fail_closed(self):
+        for mutate in (
+            lambda a:a.grant.update(permissions={"metadata":"read","checks":"write"}),
+            lambda a:a.repo_list.update(total_count=2),
+            lambda a:a.repo_list["repositories"][0].update(id=1),
+            lambda a:setattr(a,"link",'<next>; rel="next"'),
+            lambda a:setattr(a,"change_revision",True),
+            lambda a:setattr(a,"revoke_status",200),
+            lambda a:a.grant.update(expires_at=b.iso(a.clock()+timedelta(hours=4))),
+        ):
+            with self.subTest(mutation=mutate):
+                api=MetadataApiFixture();mutate(api)
+                with self.assertRaises(ValueError):
+                    api.qualify()
+                self.assertTrue(api.revoked)
+        api=MetadataApiFixture();api.grant["permissions"]={"metadata":"read","checks":"write"}
+        with self.assertRaises(ValueError):
+            api.qualify()
+        self.assertNotIn("inventory",api.calls)
+
+    def test_metadata_provenance_exact_freshness_and_founder_certificate(self):
+        fixture=MetadataApiFixture()
+        receipt=fixture.qualify()
+        proof={"receipt":receipt,"pr":1,"review":90}
+        for mutate in (
+            lambda a:a["metadata_inventory"].update(caller_repository_filter=True),
+            lambda a:a["metadata_inventory"].update(metadata_token_revoked=False),
+            lambda a:a["metadata_inventory"].update(revocation_http_status=200),
+            lambda a:a["metadata_inventory"].update(installation_revision_after=b.iso(fixture.clock())),
+            lambda a:a["metadata_inventory"].update(token_expires_at=b.iso(fixture.clock()-timedelta(seconds=1))),
+            lambda a:a["metadata_inventory"].update(source="authenticated_owner_installation_settings"),
+            lambda a:a["metadata_inventory"]["provider_request_ids"].update(revocation="synthetic-request-1"),
+            lambda a:a.update(evidence_sha256="0"*64),
+        ):
+            changed=deepcopy(proof);mutate(changed["receipt"])
+            # Even a coherently rehashed altered nested receipt fails actual
+            # typed bounds, or the exact enclosing evidence mismatch.
+            with self.subTest(mutation=mutate):
+                with self.assertRaises(ValueError):
+                    b.validate_selection_receipt(changed,APP,fixture.install,fixture.clock)
+        fixture.clock.advance(301)
+        with self.assertRaises(ValueError):
+            b.validate_selection_receipt(proof,APP,fixture.install,fixture.clock)
+        fixture=MetadataApiFixture();receipt=fixture.qualify()
+        proof={"receipt":receipt,"pr":1,"review":90}
+        pr=Fake().pr(1)
+        fixture.clock.advance(2)
+        review={"id":90,"user":{"id":b.accounts.FOUNDER_ID,"login":b.accounts.FOUNDER_LOGIN},
+                "state":"COMMENTED","commit_id":pr["head"]["sha"],
+                "html_url":f"https://github.com/{b.REPO}/pull/1#pullrequestreview-90",
+                "submitted_at":b.iso(fixture.clock()),
+                "body":b.compact({"schema":b.INSTALLATION_METADATA_ATTEST,"ticket":"WELL-571",
+                    "decision":"exact_selected_newyou_only","source":b.METADATA_SOURCE,
+                    "receipt_sha256":b.policy.digest(receipt)})}
+        class Reader:
+            def pr(self,number):return deepcopy(pr)
+            def reviews(self,number):return [deepcopy(review)]
+        b.authenticate_selection_receipt(Reader(),proof,receipt,fixture.clock)
+        old=deepcopy(review)
+        for change in (
+            {"body":b.compact({"schema":b.INSTALLATION_ATTEST,"ticket":"WELL-571",
+                               "decision":"exact_selected_newyou_only","receipt_sha256":b.policy.digest(receipt)})},
+            {"submitted_at":receipt["metadata_inventory"]["inventory_observed_at"]},
+            {"user":{"id":1,"login":"other"}}
+        ):
+            review.clear();review.update({**old,**change})
+            with self.assertRaises(ValueError):
+                b.authenticate_selection_receipt(Reader(),proof,receipt,fixture.clock)
+
+    @patch.dict(os.environ,{},clear=True)
+    def test_fixed_bearer_transport_closed_paths_payload_and_no_redirect(self):
+        auth_calls=[]
+        class Response:
+            status=200
+            headers={"X-GitHub-Request-Id":"synthetic-response"}
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def read(self,n):return b'{"ok":true}'
+        class Opener:
+            def open(self,req,timeout):
+                auth_calls.append(req)
+                return Response()
+        jwt=b.JwtTransport("synthetic-jwt-not-real-credential",APP,Opener())
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}):
+            with self.assertRaisesRegex(ValueError,"forbidden in hosted workflow"):
+                jwt.json("app")
+        self.assertEqual(auth_calls,[])
+        self.assertEqual(jwt.json("app"),{"ok":True})
+        self.assertEqual(auth_calls[0].full_url,"https://api.github.com/app")
+        self.assertEqual(auth_calls[0].get_header("Authorization"),"Bearer synthetic-jwt-not-real-credential")
+        for path,method,payload in (
+            ("https://example.invalid","GET",None),
+            (f"app/installations/{APP['installation_id']}/access_tokens","POST",{}),
+            (f"app/installations/{APP['installation_id']}/access_tokens","POST",
+             {"permissions":{"metadata":"read","checks":"write"}}),
+            ("installation/token","DELETE",None),
+        ):
+            with self.assertRaises(ValueError):
+                jwt.request(path,method=method,payload=payload)
+        self.assertEqual(len(auth_calls),1)
+        self.assertIsNone(b.NoProviderRedirect().redirect_request(None,None,302,None,None,"https://example.invalid"))
+        class Denied:
+            def open(self,req,timeout):
+                raise HTTPError(req.full_url,401,"synthetic-sensitive-error",{},BytesIO(b""))
+        with self.assertRaisesRegex(ValueError,"private Bearer provider request unavailable"):
+            b.JwtTransport("synthetic-jwt-not-real-credential",APP,Denied()).json("app")
 
 
 if __name__ == "__main__":
