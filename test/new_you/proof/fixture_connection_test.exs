@@ -108,6 +108,189 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     end)
   end
 
+  test "an independent fixture's bounded worker owns a distinct timed-out connection" do
+    {{primary, foreign, observations}, log} =
+      with_log(fn ->
+        P805.with_credential_fixture(fn ->
+          {:ok, primary} = Identity.register(P805.request())
+          primary_backend = P805.scalar("SELECT pg_backend_pid()")
+          owner = self()
+          cleanup_reference = make_ref()
+
+          independent =
+            P805.independent_fixture_task(fn ->
+              Process.put({P805, :fixture_cleanup_hook}, fn ->
+                marker_absent? = {P805, :fixture_checked_out} not in Process.get_keys()
+                send(owner, {cleanup_reference, :marker_restored, marker_absent?})
+              end)
+
+              {:ok, foreign} = Identity.register(P805.request())
+              foreign_backend = P805.scalar("SELECT pg_backend_pid()")
+
+              observations = bounded_connection_observations(primary_backend, foreign_backend)
+
+              {foreign.account_id, observations}
+            end)
+
+          {foreign, observations} = Task.await(independent, 10_000)
+          assert_receive {^cleanup_reference, :marker_restored, true}
+
+          {primary.account_id, foreign,
+           Map.merge(observations, %{
+             primary_survived:
+               P805.scalar("SELECT pg_backend_pid()") == primary_backend and
+                 not Repo.in_transaction?(),
+             independent_drained: not Process.alive?(independent.pid)
+           })}
+        end)
+      end)
+
+    cleanup_confirmed? = P805.fixture_status() == :available
+
+    accounts_removed? =
+      Sandbox.unboxed_run(Repo, fn ->
+        P805.scalar("SELECT count(*) FROM accounts WHERE id = ANY($1::uuid[])", [
+          Enum.map([primary, foreign], &Ecto.UUID.dump!/1)
+        ]) == 0
+      end)
+
+    assert cleanup_confirmed?, "independent fixture custody was not released"
+    assert accounts_removed?, "independent fixture left tracked synthetic accounts"
+    assert observations.independent_distinct, "independent fixture borrowed its primary owner"
+    assert observations.worker_observed, "bounded worker did not reach its connection probe"
+    assert observations.worker_drained, "bounded worker did not terminate"
+    assert observations.independent_drained, "independent owner did not terminate"
+    assert observations.primary_survived, "primary owner lost its original backend"
+    assert observations.independent_survived, "independent owner lost its original backend"
+    assert observations.worker_distinct, "bounded worker borrowed a fixture owner connection"
+    assert observations.query_timed_out, "distinct bounded worker did not time out as expected"
+
+    worker = Regex.escape(inspect(observations.worker))
+
+    deadline =
+      ~r/client #{worker}(?: \([^\n]*\))? timed out because it queued and checked out the connection for longer than 25ms/
+
+    assert Regex.match?(deadline, log),
+           "DBConnection did not report the independent worker deadline"
+  end
+
+  test "fixture checkout marker scope restores exact prior state through nesting and failure" do
+    marker = {P805, :fixture_checked_out}
+    absent = make_ref()
+    initial = Process.get(marker, absent)
+
+    try do
+      for previous <- [absent, true, false, nil, :missing] do
+        if previous === absent,
+          do: Process.delete(marker),
+          else: Process.put(marker, previous)
+
+        assert :completed =
+                 P805.with_fixture_checkout_marker(fn ->
+                   assert Process.get(marker) == true
+
+                   assert :nested =
+                            P805.with_fixture_checkout_marker(fn ->
+                              assert Process.get(marker) == true
+                              :nested
+                            end)
+
+                   assert Process.get(marker) == true
+
+                   assert_raise RuntimeError, "synthetic checkout marker failure", fn ->
+                     P805.with_fixture_checkout_marker(fn ->
+                       assert Process.get(marker) == true
+                       raise "synthetic checkout marker failure"
+                     end)
+                   end
+
+                   assert Process.get(marker) == true
+                   :completed
+                 end)
+
+        assert Process.get(marker, absent) === previous
+
+        assert_raise RuntimeError, "synthetic checkout marker failure", fn ->
+          P805.with_fixture_checkout_marker(fn ->
+            assert Process.get(marker) == true
+            raise "synthetic checkout marker failure"
+          end)
+        end
+
+        assert Process.get(marker, absent) === previous
+      end
+    after
+      if initial === absent,
+        do: Process.delete(marker),
+        else: Process.put(marker, initial)
+    end
+  end
+
+  defp bounded_connection_observations(primary_backend, independent_backend) do
+    parent = self()
+    reference = make_ref()
+
+    # Exercise the actual request worker wrapper at the password-reset work
+    # budget/response floor, retaining the existing 25ms connection deadline.
+    :ok =
+      NewYou.Identity.BoundedRequest.run(
+        System.monotonic_time(:millisecond),
+        NewYou.Identity.PasswordReset.RequestSupervisor,
+        fn ->
+          backend = P805.scalar("SELECT pg_backend_pid()")
+          distinct? = backend != primary_backend and backend != independent_backend
+          send(parent, {reference, :connected, self(), distinct?})
+
+          # A borrowed lease is already a defect. Do not deliberately disconnect
+          # either owner on the failing path.
+          if distinct? do
+            try do
+              Repo.query!("SELECT pg_sleep(1)", [], timeout: 25)
+            rescue
+              error in [DBConnection.ConnectionError, Postgrex.Error] ->
+                send(parent, {reference, :timeout, connection_timeout?(error)})
+            end
+          end
+        end,
+        250,
+        500
+      )
+
+    {worker, distinct?} =
+      receive do
+        {^reference, :connected, pid, distinct?} -> {pid, distinct?}
+      after
+        0 -> {nil, false}
+      end
+
+    timeout? =
+      receive do
+        {^reference, :timeout, expected?} -> expected?
+      after
+        0 -> false
+      end
+
+    %{
+      independent_distinct: independent_backend != primary_backend,
+      worker_observed: is_pid(worker),
+      worker_distinct: distinct?,
+      query_timed_out: timeout?,
+      worker_drained: is_pid(worker) and not Process.alive?(worker),
+      independent_survived:
+        P805.scalar("SELECT pg_backend_pid()") == independent_backend and
+          not Repo.in_transaction?(),
+      worker: worker
+    }
+  end
+
+  defp connection_timeout?(%DBConnection.ConnectionError{message: message}) do
+    String.contains?(message, "for longer than 25ms") or
+      String.starts_with?(message, "tcp recv: closed (the connection was closed by the pool,")
+  end
+
+  defp connection_timeout?(%Postgrex.Error{postgres: %{code: :query_canceled}}), do: true
+  defp connection_timeout?(_), do: false
+
   test "fixture guardian retries a transient teardown failure" do
     attempts = :atomics.new(1, [])
     parent = self()
