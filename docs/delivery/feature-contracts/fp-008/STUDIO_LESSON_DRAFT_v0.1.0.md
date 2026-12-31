@@ -79,6 +79,18 @@ replacement is needed, narrow the old assignment and issue afresh. Allow
 two distinct subjects on A and separate assignment on B. Management,
 team, login, creation and possession of a reference confer no access.
 
+`identity/studio.ex:46–147` routes provisioning, approval and issue through
+`Programmes.with_programme`. The empty-only guard in `programmes.ex:73–105`
+would prevent replacement after the first save. For both an empty
+unpublished Programme and a valid populated private unpublished draft,
+allow governed synthetic provisioning of independently scoped approve
+and revoke managers on that exact Programme. A creator cannot provision
+by virtue of authorship. Allow a current independent approver to make a
+fresh structural decision and issue the matching grant on either state.
+Retain all authority, assurance and evidence checks through commit.
+Deny provisioning, approval and issue for unknown, inconsistent or
+published targets. Preserve prior purposes and the narrowing exceptions.
+
 Resolve the server actor from current Account, Token and staff Session.
 Check inactivity, absolute lifetime, active MFA, fresh purpose-specific
 step-up, grant, approval, relationship and exact operation on every list,
@@ -214,7 +226,7 @@ the following composition. Require fresh evidence on the integrated candidate.
 | ID / WELL-474 | Exercise and required observation |
 | --- | --- |
 | D1 / AC1, AC3 | In LiveView and a browser, open assigned blank A through Studio. Show optional hierarchy, save one lesson without placeholders, reload in a fresh session and preview the exact text. Inspect durable state through Programmes. One identity, one ordered lesson, no copied body, unchanged name and no publication. Deny rename after save and retain blank rename on a separate eligible record. |
-| D2 / AC2, AC3 | Two independently approved creators in separate sessions reopen the same A. Deny an outsider, a read/rename-only holder and wrong-target or wrong-purpose requests through lists, direct URLs, forged events, reconnect and direct owner calls. No details, counts or writes leak. Save independently assigned blank B via the same interface during D3. Verify distinct revisions, receipts and grants. |
+| D2 / AC2, AC3 | Two independently approved creators in separate sessions reopen the same A. After the first save, narrow one author grant and let manager scopes lapse. Deny creator provisioning. Re-establish independently scoped synthetic managers on populated A. Require a fresh independent decision and issue for that author’s exact structural purposes. With renewed assurance reopen the same revision under the new grant. Deny the prior grant and its retries. Deny provisioning, approval and issue on unknown, inconsistent or published targets. Deny an outsider, a read/rename-only holder and wrong-target or wrong-purpose requests through lists, direct URLs, forged events, reconnect and direct owner calls. No details, counts or writes leak. Save independently assigned blank B via the same interface during D3. Verify distinct revisions, receipts and grants. |
 | D3 / AC1–2, AC4 | On isolated PostgreSQL TEST coordinate real owner transactions against the same empty baseline and again against a saved revision with distinct eligible replacements. Both creators read A at revision r. Hold creator 1 at the outcome boundary and observe creator 2 waiting on A. Before release, commit B through an independently assigned actor whose Account is free of the first transaction. Release creator 1. Exactly one A save wins each time. A stale save preserves the winner and history. Verify A and B by fresh reads. Show conflict and reload in the browser. Retry deliberately with a new request against the reread revision and fresh grant and exact Content checks. Verify the successor and earlier receipts. Retry after lost acknowledgement, restart and later edit. No duplicate or rewind. Reject changed request reuse. |
 | D4 / AC2–4 | Order save against revocation and Content withdrawal both ways with controlled waits. Narrowing first prevents commit. Save first retains only that authorised revision and subsequent use fails closed for the affected authority or text. Cross grant, Session, MFA elevation and rights expiry during waits. Withdraw approval or disable registration. Verify denial on replay and reconnect, independent second-author scope and fresh elevation for surviving B. |
 | D5 / AC1, AC3–4 | Verify merged registration and working example against exact sources. Substitute digest, locale, slot, order, component version, unreviewed text and inline markup separately. Deny invalid saves and withhold invalid previews without fallback. Verify escaped text, no completion effect and explicit adoption of an eligible successor. Reject extra configuration and unsupported locales. Prove a second compatible input, rollback and unchanged layout and registration consumers. Check both languages, heading order, zoom, narrow and desktop views, pointer, keyboard, logical visible focus, labelled controls, announced errors and success, contrast and reduced motion. |
