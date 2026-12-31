@@ -334,10 +334,18 @@ defmodule NewYouWeb.RegistrationControllerTest do
             input = LazyHTML.query(dom, "label.ds-floating-control[for='#{id}'] > input##{id}")
             assert Enum.count(input) == 1
             assert LazyHTML.attribute(input, "name") == ["registration[#{field}]"]
-            assert_registration_label_copy(html, id, "identity.registration.#{field}.label", locale)
+
+            assert_registration_label_copy(
+              html,
+              id,
+              "identity.registration.#{field}.label",
+              locale
+            )
           end
 
-          assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") == []
+          assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") ==
+                   []
+
           assert LazyHTML.query(dom, "input[name='registration[preferred_language]']")
                  |> LazyHTML.attribute("value") == [locale]
         end
