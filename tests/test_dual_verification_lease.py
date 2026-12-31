@@ -451,3 +451,46 @@ class DualLeaseTests(TestCase):
             record.assert_called_once_with(789)
             managed.assert_called_once_with(child)
             child.wait.assert_called_once()
+
+    def test_retained_focus_event_artifact_digest_and_summary_replay_are_both_required(self):
+        target="test/new_you/local_config_test.exs:24"
+        dot=row("dot",focus=[[*dual.FOCUS_PREFIX,target]])
+        record=engine_record(dot)
+        cid="a"*64
+        focus=dict(focus_index=0,port=55800,identity="a"*32,id=cid,creation="absent",focus_clean=True,
+                   name=f"dc-verify-{record['generation']}-focus-0-55800",
+                   pg_scope=dict(owner=[BOOT,900,"9"],relative="/system.slice/docker-"+cid+".scope",
+                                 device=1,inode=900,oom=0,oom_kill=0))
+        record.update(requested_focus_indices=[0],focus_indices=[0],focus_allocations=[focus])
+        with TemporaryDirectory() as tmp:
+            evidence=Path(tmp);profile=dual.engine_profile(dot,2)
+            common=local_verification.common_request(record,profile,evidence)
+            ack={k:v for k,v in common.items() if k!="evidence"}
+            def phase(name,request,response):
+                directory=evidence/name;directory.mkdir(mode=0o700)
+                dual.write_json(directory/"request.json",dict(common,**request))
+                dual.write_json(directory/"output.json",dict(ack,**response))
+                dual.atomic_write(directory/"diagnostic.log",b"synthetic")
+            for stage in ("before-focus-0","before-focus-db-0"):
+                phase("capacity-"+stage,{"stage":stage},{"status":"accepted"})
+            file=target.split(":")[0];identity=[file,"Config","test x",""]
+            events=[dict(kind="declared",identity=identity),dict(kind="finished",identity=identity,status="passed",us=1),
+                    dict(kind="module",file=file,status="passed",us=2),
+                    dict(kind="suite",mode="execute",seed=17,max_cases=4)]
+            summary=dict(index=0,command=dot["focus"][0],seed=17,tests=1,excluded=0,status="passed")
+            phase("focus-0",dict(focus_index=0,allocation=focus["identity"]),
+                  dict(status="passed",focus_index=0,allocation=focus["identity"],focused=summary,focus_events=events))
+            path=evidence/"focus-0/output.json";focus["focus_receipt_sha256"]=dual.evidence_sha256(path)
+            self.assertEqual(local_verification.replay_focus(dot,record,profile,evidence,{}),[summary])
+            bad=dual.read_json(path);bad["focused"]["tests"]=99;dual.write_json(path,bad)
+            with self.assertRaises(ValueError):local_verification.replay_focus(dot,record,profile,evidence,{})
+            focus["focus_receipt_sha256"]=dual.evidence_sha256(path)
+            with self.assertRaisesRegex(ValueError,"summary differs"):
+                local_verification.replay_focus(dot,record,profile,evidence,{})
+
+    def test_mixed_explicit_two_four_capacity_differs_from_requested_four_fallback(self):
+        explicit=dual.required_capacity([row("dot",4),row("shared",2)])
+        self.assertEqual(explicit,(20*dual.GIB+dual.GIB//2,18400))
+        # The consumer cannot shrink the actual whole-operation reservation
+        # merely because the engine later selected two of requested four.
+        self.assertEqual(dual.required_capacity([row("dot",4),row("shared",4)]),(23*dual.GIB,23200))
