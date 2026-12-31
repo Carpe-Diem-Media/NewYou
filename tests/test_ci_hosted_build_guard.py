@@ -128,6 +128,42 @@ class CommandControls(unittest.TestCase):
                 self.assertEqual(b"synthetic stage\n", out.getvalue())
                 self.assertEqual("success" if code == 0 else "nonzero", records[-1]["outcome"])
 
+    def test_terminal_output_snapshot_drains_beyond_old_cap_and_ignores_late_append(self):
+        from unittest.mock import Mock
+        import os
+        captured_fd = None
+        payload = b"x" * (10 * 1024 * 1024) + b"\nDependency preparation failed; retrying once without cached files.\n"
+        orphan_tail = b"later bytes outside the terminal snapshot"
+        child = Mock(pid=999999999)
+        child.poll.return_value = 0
+        real_fstat = os.fstat
+        appended = False
+
+        def spawn(_command, *, stdout, stderr, start_new_session):
+            nonlocal captured_fd
+            self.assertTrue(start_new_session)
+            captured_fd = stdout.fileno()
+            stdout.write(payload)
+            stdout.flush()
+            return child
+
+        def snapshot(fd):
+            nonlocal appended
+            value = real_fstat(fd)
+            if fd == captured_fd and not appended:
+                appended = True
+                os.write(fd, orphan_tail)
+            return value
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(guard.os, "fstat", side_effect=snapshot):
+            output, results = io.BytesIO(), []
+            rc, _ = guard.supervise("dependencies", ["synthetic only"], set(), proc=Path(directory),
+                                    spawn=spawn, output=output, report=results.append)
+        self.assertEqual(rc, 0)
+        self.assertTrue(appended)
+        self.assertEqual(output.getvalue(), payload)
+        self.assertNotIn(orphan_tail, output.getvalue())
+
     def test_cancel_only_owns_live_child_process_group(self):
         from unittest.mock import Mock
         import signal

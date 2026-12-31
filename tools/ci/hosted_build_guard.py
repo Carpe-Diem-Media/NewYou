@@ -261,12 +261,18 @@ def run_observed(stage, command, earlier, proc, clock, sleep, spawn, output, rep
                 tracked[key] = row
             complete &= enough
 
-        def drain(max_chunks):
+        def drain(max_chunks=None, *, terminal_size=None):
             nonlocal offset
-            for _ in range(max_chunks):
-                chunk = os.pread(log.fileno(), 65536, offset)
+            chunks = 0
+            while ((max_chunks is None or chunks < max_chunks)
+                   and (terminal_size is None or offset < terminal_size)):
+                count = 65536 if terminal_size is None else min(65536, terminal_size - offset)
+                chunk = os.pread(log.fileno(), count, offset)
                 if not chunk:
+                    require(terminal_size is None or offset == terminal_size,
+                            "terminal command output shortened during readback")
                     return
+                chunks += 1
                 offset += len(chunk)
                 output.write(chunk)
                 output.flush()
@@ -276,13 +282,20 @@ def run_observed(stage, command, earlier, proc, clock, sleep, spawn, output, rep
                         report(holder_observation(pid, child.pid, earlier, tracked,
                                                   clock() - start, "first_lock_wait", proc))
 
+        def drain_terminal():
+            # Freeze byte count after our direct child exits. Preserve every
+            # completed byte, but never wait for EOF or a later orphan append.
+            size = os.fstat(log.fileno()).st_size
+            require(size >= offset, "terminal command output was shortened")
+            drain(terminal_size=size)
+
         try:
             while True:
                 signum = cancelled()
                 if signum:
                     stop_own_group(child)
                     rc = -signum
-                    drain(128)
+                    drain_terminal()
                     break
                 now = clock()
                 if now >= next_scan:
@@ -292,7 +305,7 @@ def run_observed(stage, command, earlier, proc, clock, sleep, spawn, output, rep
                 rc = child.poll()
                 if rc is not None:
                     # Never wait for an unrelated/orphan writer to close an fd.
-                    drain(128)
+                    drain_terminal()
                     break
                 sleep(0.25)
         except BaseException:
@@ -306,7 +319,7 @@ def run_observed(stage, command, earlier, proc, clock, sleep, spawn, output, rep
                 report(holder_observation(pid, child.pid, earlier, tracked, elapsed,
                                           "terminal_nonzero", proc))
         report({"stage": stage, "outcome": disposition, "exit": rc, "elapsed_ms": round(elapsed * 1000),
-                "observed_descendants": len(tracked), "observation_complete": complete,
+                "observed_descendants": len(tracked), "observed_scan_within_budget": complete,
                 "lock_wait_observed": bool(markers.reported)})
         return rc, list(tracked.values())
 
