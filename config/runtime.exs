@@ -1,5 +1,9 @@
 import Config
 
+# An effective dual marker must be validated before campaign binding, provider
+# configuration or either shared/persistent repository path can be selected.
+NewYou.LocalConfig.verify_runtime_context!(config_env())
+
 campaign = NewYou.CampaignBinding.load!(config_env())
 
 # Enable only in DEV for the approved synthetic error verification.

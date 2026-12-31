@@ -1132,26 +1132,42 @@ defmodule NewYou.Proof.RunnerTest do
     File.mkdir_p!(root)
     File.cp!("mix.lock", Path.join(root, "mix.lock"))
 
-    {_, 0} = System.cmd("git", ["-C", root, "init"], stderr_to_stdout: true)
-    {_, 0} = System.cmd("git", ["-C", root, "add", "mix.lock"], stderr_to_stdout: true)
+    {_, 0} = fixture_git(root, ["init"])
+    {_, 0} = fixture_git(root, ["add", "mix.lock"])
 
     {_, 0} =
-      System.cmd(
-        "git",
-        [
-          "-C",
-          root,
-          "-c",
-          "user.name=Proof Test",
-          "-c",
-          "user.email=proof-test@example.invalid",
-          "commit",
-          "-m",
-          "fixture baseline"
-        ],
-        stderr_to_stdout: true
-      )
+      fixture_git(root, [
+        "-c",
+        "user.name=Proof Test",
+        "-c",
+        "user.email=proof-test@example.invalid",
+        "commit",
+        "--no-gpg-sign",
+        "-m",
+        "fixture baseline"
+      ])
 
     root
+  end
+
+  # This temporary history is not a delivery checkout. Do not provide the
+  # workstation's signing agent, Git config overrides or hooks to its Git child.
+  defp fixture_git(root, args) do
+    System.cmd(
+      "env",
+      [
+        "-i",
+        "GIT_CONFIG_NOSYSTEM=1",
+        "GIT_CONFIG_GLOBAL=/dev/null",
+        System.find_executable("git"),
+        "-C",
+        root,
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null"
+      ] ++ args,
+      stderr_to_stdout: true
+    )
   end
 end

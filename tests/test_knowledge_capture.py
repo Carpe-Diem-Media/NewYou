@@ -7,6 +7,90 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import knowledge_capture as capture
+from tests.synthetic_git_fixture import fixture_git_environment
+
+
+class SyntheticGitFixtureTests(unittest.TestCase):
+    def test_fixture_history_ignores_ambient_signing_hooks_and_repository_overrides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home, repo = root / 'home', root / 'fixture'
+            home.mkdir()
+            repo.mkdir()
+            global_config = home / '.gitconfig'
+            global_bytes = (b'[commit]\n\tgpgsign = true\n'
+                            b'[gpg]\n\tprogram = /nonexistent/synthetic-fixture-signer\n')
+            global_config.write_bytes(global_bytes)
+            hooks = root / 'hooks'
+            hooks.mkdir()
+            sentinel = root / 'hook-ran'
+            hook = hooks / 'pre-commit'
+            # Both path and marker are fixture-owned; no real hook is executed.
+            hook.write_text(f'#!/bin/sh\ntouch "{sentinel}"\nexit 1\n')
+            hook.chmod(0o700)
+            hostile = {
+                'HOME': str(home), 'GIT_CONFIG_GLOBAL': str(global_config),
+                'GIT_CONFIG_NOSYSTEM': '0', 'GIT_CONFIG_COUNT': '2',
+                'GIT_CONFIG_KEY_0': 'commit.gpgsign', 'GIT_CONFIG_VALUE_0': 'true',
+                'GIT_CONFIG_KEY_1': 'core.hooksPath', 'GIT_CONFIG_VALUE_1': str(hooks),
+                'GIT_DIR': str(root / 'not-the-fixture'),
+                'GIT_INDEX_FILE': str(root / 'not-the-index'),
+                'GIT_CONFIG_PARAMETERS': 'invalid synthetic override',
+                'SSH_AUTH_SOCK': str(root / 'synthetic-missing-agent'),
+                'GH_TOKEN': 'synthetic-never-forward',
+            }
+            with patch.dict(os.environ, hostile):
+                env = fixture_git_environment()
+                self.assertEqual(env['GIT_CONFIG_GLOBAL'], os.devnull)
+                self.assertEqual(env['GIT_CONFIG_NOSYSTEM'], '1')
+                for name in ('GIT_DIR', 'GIT_INDEX_FILE', 'GIT_CONFIG_PARAMETERS',
+                             'SSH_AUTH_SOCK', 'GH_TOKEN'):
+                    self.assertNotIn(name, env)
+
+                def git(*args, input=None):
+                    return subprocess.run(['git', *args], cwd=repo, env=env,
+                                          input=input, check=True, text=True,
+                                          capture_output=True).stdout.strip()
+
+                git('init', '-qb', 'main')
+                git('config', 'user.email', 'fixture@example.invalid')
+                git('config', 'user.name', 'Synthetic Fixture')
+                # Even a fixture's own signing/hook defaults cannot derail it.
+                git('config', '--local', 'commit.gpgsign', 'true')
+                git('config', '--local', 'core.hooksPath', str(hooks))
+                (repo / 'base.txt').write_text('base')
+                git('add', '.')
+                git('commit', '-qm', 'base')
+                base = git('rev-parse', 'HEAD')
+                git('switch', '-qc', 'feature')
+                (repo / 'feature.txt').write_text('feature')
+                git('add', '.')
+                git('commit', '-qm', 'feature')
+                git('switch', '-q', 'main')
+                (repo / 'main.txt').write_text('main')
+                git('add', '.')
+                git('commit', '-qm', 'main advance')
+                main = git('rev-parse', 'HEAD')
+                git('switch', '-q', 'feature')
+                git('rebase', 'main')
+                feature = git('rev-parse', 'HEAD')
+                self.assertEqual(git('rev-parse', 'HEAD^'), main)
+                git('switch', '-q', 'main')
+                git('merge', '--no-ff', '-qm', 'merge fixture', 'feature')
+                merged = git('rev-parse', 'HEAD')
+                self.assertEqual(git('rev-list', '--parents', '-n1', merged).split(),
+                                 [merged, main, feature])
+                tree = git('rev-parse', 'HEAD^{tree}')
+                synthetic = git('commit-tree', tree, '-p', merged, input='synthetic\n')
+                self.assertEqual(git('rev-parse', synthetic + '^'), merged)
+                for sha in (base, main, feature, merged, synthetic):
+                    self.assertNotIn('\ngpgsig ', git('cat-file', 'commit', sha))
+                self.assertFalse(sentinel.exists())
+                self.assertEqual(global_config.read_bytes(), global_bytes)
+                self.assertEqual(os.environ['GIT_DIR'], hostile['GIT_DIR'])
+                self.assertEqual(os.environ['GIT_CONFIG_VALUE_0'], 'true')
+            self.assertFalse((root / 'not-the-fixture').exists())
+            self.assertFalse((root / 'not-the-index').exists())
 
 
 class KnowledgeCaptureTests(unittest.TestCase):
@@ -24,7 +108,7 @@ class KnowledgeCaptureTests(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(['git', *args], cwd=self.repo, check=True, text=True,
-                              stdout=subprocess.PIPE).stdout.strip()
+                              stdout=subprocess.PIPE, env=fixture_git_environment()).stdout.strip()
 
     def commit(self, message):
         self.git('add', '-A')

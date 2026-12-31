@@ -80,6 +80,18 @@ class AgentInstructionContractTests(unittest.TestCase):
     def test_identity_and_independent_integration_contract_remains_explicit(self):
         for term in ('gh api user --jq .login', 'JC-Agents', 'JCSchoeman96', 'pr-preflight'):
             self.assertIn(term, self.ticket)
+        for document in (self.agents, self.ticket, self.verify,
+                         (ROOT / 'docs/development/foundation-integrity-merge-gate.md').read_text()):
+            for term in ('metadata-only', 'pr-push-proof', 'checked_at',
+                         'actual latest GitHub repository Activity', 'explicitly approved per-command Git transport'):
+                self.assertIn(term, document)
+        gate = (ROOT / 'docs/development/foundation-integrity-merge-gate.md').read_text()
+        for term in ('credential.helper=!gh auth git-credential', 'GIT_SSH_COMMAND',
+                     'StrictHostKeyChecking=yes', 'UpdateHostKeys=no', 'set -euo pipefail', '"$AFTER:$REF"',
+                     'actor login and numeric ID', 'bounded **read-only** metadata rechecks',
+                     '--preflight-json', 'expected actor and numeric ID', 'GIT_TRACE', 'original-object ancestry',
+                     'does not add a candidate CI sender-equals-author gate'):
+            self.assertIn(term, gate)
         for term in ('Foundation Smoke', 'Foundation Integrity', 'ocr review --from origin/main --to HEAD',
                      'native-candidate', 'native-result', 'Plane Done'):
             self.assertIn(term, self.verify)
@@ -97,6 +109,24 @@ class AgentInstructionContractTests(unittest.TestCase):
         self.assertIn('actions/upload-artifact@v4', workflow)
         self.assertIn('continue-on-error: true', workflow)
         self.assertNotIn('tools.knowledge_capture check --metadata-json', workflow)
+
+    def test_routine_delivery_commands_bind_exact_branch_only_options(self):
+        import shlex
+        from tools import newyou_attest
+        gate = (ROOT / 'docs/development/foundation-integrity-merge-gate.md').read_text()
+        commands = [shlex.split(line) for line in gate.replace('\\\n', ' ').splitlines()
+                    if line.startswith('git ') and ' push ' in line]
+        expected = [
+            ['git', *newyou_attest.HTTPS_OPTIONS, 'push', *newyou_attest.BRANCH_PUSH_FLAGS,
+             newyou_attest.HTTPS_URL, '$AFTER:$REF'],
+            ['git', *newyou_attest.PUSH_OPTIONS, 'push', *newyou_attest.BRANCH_PUSH_FLAGS,
+             newyou_attest.SSH_URL, '$AFTER:$REF'],
+        ]
+        self.assertEqual(commands, expected)
+        for command in commands:
+            self.assertNotIn('--no-verify', command)
+            self.assertNotIn('--force', command)
+            self.assertNotIn('--force-with-lease', command)
 
     def test_handoff_sequence_and_cost_controls_are_consistent(self):
         for document in (self.agents, self.ticket, self.verify):
