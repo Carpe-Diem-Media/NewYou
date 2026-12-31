@@ -9,7 +9,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "309acda95135c5f6915e39a2c961595ed3c7f918",
+    "git_sha": "63792af46494f05281b9a31297e2feb87ab4f198",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -737,7 +737,7 @@
       "id": "local_config",
       "path": "lib/new_you/local_config.ex",
       "symbol": "def paystack_development_plan",
-      "sha256": "14ac6065ce28dd3763a653c39241e1523ec217a3fc8fa47ce20ef1ab8ab32159"
+      "sha256": "8c0299b10c3054dacd13fad55b0f441d0db9cf8057ed1e67a1e94aab7fa88693"
     },
     {
       "id": "development_source",

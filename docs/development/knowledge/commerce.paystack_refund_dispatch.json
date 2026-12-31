@@ -9,7 +9,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "309acda95135c5f6915e39a2c961595ed3c7f918",
+    "git_sha": "63792af46494f05281b9a31297e2feb87ab4f198",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately. WELL-286 retains authenticated exact-source unknown webhook statuses as non-authoritative evidence, with identity conflict fencing. A different unknown refund ID remains evidence while the exact excess obligation is owed, even after pending reconciliation; after settlement a different ID is rejected without changing settled history. Known statuses still require the reconciled ID. WELL-289. Every secondary Initialize result after I/O rechecks locked source, Privacy, operation, digest and current approval settings before returning identity. Retention writes only once for that operation and digest. Only URL release also requires the exact retained capability and no observed collection. Secondary Initialize rechecks exact operation approval and settings after acquiring the source locks. Authorized replay returns status without spending a release."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -842,7 +842,7 @@
       "id": "campaign_runtime",
       "path": "config/runtime.exs",
       "symbol": "NewYou.CampaignBinding.arm_expiry!",
-      "sha256": "8dd4c55613a9830c95b8172fa8b9252163fbbc94106470da355cb4e4b711a82c"
+      "sha256": "7ef2a184fc3575c15e0b046f42e85fd20f6f40e65ff954396b2af5dad0345a0e"
     },
     {
       "id": "campaign_binding_test",
