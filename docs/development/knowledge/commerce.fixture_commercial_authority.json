@@ -8,10 +8,11 @@
     "WELL-268",
     "WELL-276",
     "WELL-277",
-    "WELL-342"
+    "WELL-342",
+    "WELL-325"
   ],
   "implementation_revision": {
-    "git_sha": "5b0415687902ad9bd0f1b762c33cf87198e76a53",
+    "git_sha": "e1a6646ddc0e916d094d1f03e91deea4567f02b1",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure in the qualification, privacy, purpose or disclosure steps after the bundle terms are established, including the disclosure write, renders the approved unavailable line; earlier failures render no section. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1005,6 +1006,23 @@
         "checkout_refund_status",
         "test_payer_refunds"
       ]
+    },
+    {
+      "path": "test/new_you/proof/commercial_currency_marker_test.exs",
+      "cases": [
+        "old raw currency assertion fails on a deterministic opaque token match",
+        "verified fields do not hide genuine text or structural attributes",
+        "unknown or malformed fields and extra and duplicate attributes remain raw",
+        "unverified form context, intent, duplicates and nesting are not exempt",
+        "the same opaque bytes in other raw locations still fail; other markers remain",
+        "assertion failure contains only a fixed sanitized category"
+      ],
+      "proves": "WELL-325 deterministic synthetic TEST proof: the original literal short currency-marker exclusion fails for inert canonical opaque CSRF or encrypted-state-shaped field data. The narrow comparison preserves the raw byte oracle outside exact value attributes bound to matching parsed/raw root-meta and exact operator POST refresh-form inventory. Visible text, restricted structure, decoded and unexpected attributes, duplicate or malformed context, mixed locations and remaining markup still fail. Only the short currency marker comparison changes; other raw markers, private identifiers, scope, state and exact evidence assertions remain. The status-only Support read additionally checks its exact single authorized admission and preservation of prior immutable admission facts; denied acknowledgement cases check unchanged immutable disclosure observations.",
+      "limits": "Pure synthetic regression: inert field shape does not establish token validity, actual provider/participant authority, a historical collision, release readiness or broad verification. Actual affected controller and Commerce scenario checks, governed exact local/hosted verification and independent Master Gate remain required.",
+      "source_ids": [
+        "test_commercial_currency_marker_oracle",
+        "test_commercial_currency_marker_controls"
+      ]
     }
   ],
   "safe_extensions": [
@@ -1046,7 +1064,8 @@
     "WELL-276 proves the integrated TEST journey with provider transport disabled. Participant refund-history wording on the checkout status page was then unapproved; WELL-277 later implemented it. manual accessibility, integrated provider, performance, notification metadata and runtime grant residuals stay under the existing gate.",
     "Hosted CI and independent exact-head certification are separate evidence.",
     "WELL-277 covers local fixture component refunds on bundle self-purchases only; provider-backed refund history, recipient financial views, notifications and acknowledgement UI remain out of scope, and hosted CI and independent exact-head certification are separate evidence.",
-    "WELL-277 payer refund reads take FOR UPDATE on the Purchase and write the disclosure Audit row inside that lock; this bound is accepted for the TEST-only local fixture and must not carry into production."
+    "WELL-277 payer refund reads take FOR UPDATE on the Purchase and write the disclosure Audit row inside that lock; this bound is accepted for the TEST-only local fixture and must not carry into production.",
+    "WELL-325 is a TEST-only short-marker comparison proof; it does not prove historical masked Commerce failures were token collisions or authorize any financial disclosure. Actual scenario, evidence and exact integration gates remain separate."
   ],
   "follow_up_tickets": [
     "WELL-199",
@@ -1220,13 +1239,13 @@
       "id": "test_operator",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "Finance corrects the",
-      "sha256": "ed6e336c53b2ba6237fb16f16180f68ff11512c004fc0de77c3a97615c7b14a6"
+      "sha256": "dc69499460751837083ed724fad0b2a03df707b0f501ca97b77aa67a5945d809"
     },
     {
       "id": "test_operator_provider",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "the operator case view exposes qualified Paystack disputes without provider identifiers",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_action",
@@ -1286,31 +1305,31 @@
       "id": "operator_source_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies foreign and unqualified receipts",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_projection_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator projection separates qualified dispute outcomes and durable consequence acknowledgement",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_refund_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator refund projection separates owed unresolved and processed obligations",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_excess_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "verified excess collection stays separate from replay and primary refund facts",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_mutation_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed browser POSTs deny every mutation before lifecycle side effects",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_discovery_source_test",
@@ -1322,7 +1341,7 @@
       "id": "operator_stale_page_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a stale pre-qualification local case page cannot mutate after Paystack qualification",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_right_projection",
@@ -1340,13 +1359,13 @@
       "id": "operator_qualification_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies unsupported products and receipt integration",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "operator_read_snapshot_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed Finance and Support routes stay read-only in English and Afrikaans",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "paystack_refund_dispatch",
@@ -1364,13 +1383,13 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+      "sha256": "9c5c9aaebafe4e208790a4ab5ff98dc0f6400111a77e61f925641a3ddab5ddc6"
     },
     {
       "id": "test_integrated_checkout",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "original checkout correction retains the",
-      "sha256": "ed6e336c53b2ba6237fb16f16180f68ff11512c004fc0de77c3a97615c7b14a6"
+      "sha256": "dc69499460751837083ed724fad0b2a03df707b0f501ca97b77aa67a5945d809"
     },
     {
       "id": "checkout_bundle",
@@ -1412,7 +1431,19 @@
       "id": "test_payer_refunds",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "checkout shows both component refunds in order across settlement",
-      "sha256": "ed6e336c53b2ba6237fb16f16180f68ff11512c004fc0de77c3a97615c7b14a6"
+      "sha256": "dc69499460751837083ed724fad0b2a03df707b0f501ca97b77aa67a5945d809"
+    },
+    {
+      "id": "test_commercial_currency_marker_oracle",
+      "path": "test/support/proof/commercial_currency_marker.ex",
+      "symbol": "defmodule NewYou.Proof.CommercialCurrencyMarker",
+      "sha256": "36db8b4d5fe4f9b450ee362ab9bb89b2ab11c6e7f49fe547c2d07ee7665e8f23"
+    },
+    {
+      "id": "test_commercial_currency_marker_controls",
+      "path": "test/new_you/proof/commercial_currency_marker_test.exs",
+      "symbol": "old raw currency assertion fails on a deterministic opaque token match",
+      "sha256": "240d3a6e5eec31d6a90bbeda164b965de0be53ec1b4e70049ac125dc6f263a9a"
     }
   ]
 }
