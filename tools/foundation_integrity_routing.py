@@ -95,6 +95,8 @@ APPLICATION_FILES = frozenset(
         ".github/actions/application-test-setup/action.yml",
         "tools/exunit_ci.py",
         "tools/ci_pair.py",
+        "tools/merge_group_ci.py",
+        "tools/merge_group_attestation.py",
         ".github/workflows/draft-source.yml",
         "tools/local_verification.py",
         "tools/hosted_verification.py",
@@ -231,11 +233,19 @@ def _changed_paths(event_name: str, base_sha: str, head_sha: str, cwd: str) -> l
 
 def _validated_event_paths(event_name: str, base_sha: str, head_sha: str, cwd: str,
                            pr_number: int | None = None) -> list[str]:
-    if event_name not in {"pull_request", "push"}:
+    if event_name not in {"pull_request", "push", "merge_group"}:
         raise RoutingError(f"unsupported routing event: {event_name or '<missing>'}")
     if not base_sha or not head_sha:
         raise RoutingError(f"{event_name} change range is missing a base or head SHA")
     try:
+        if event_name == "merge_group":
+            if pr_number is not None:
+                raise RoutingError("native group routing must not supply a singular PR number")
+            if any(len(sha) != 40 or any(char not in "0123456789abcdef" for char in sha)
+                   for sha in (base_sha, head_sha)):
+                raise RoutingError("merge-group range requires exact commit SHAs")
+            subprocess.run(["git", "merge-base", "--is-ancestor", base_sha, head_sha],
+                           cwd=cwd, capture_output=True, check=True)
         paths = _changed_paths(event_name, base_sha, head_sha, cwd)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise RoutingError(f"could not read {event_name} change range") from exc
@@ -301,7 +311,7 @@ def classify_hex_audit_changes(paths: list[str]) -> bool:
 
 def classify_hex_audit_event(event: str, base: str, head: str, root: str = ".") -> bool:
     """Unknown ranges fail closed. Nightly execution does not use PR routing."""
-    if event not in {"pull_request", "push"} or not base or not head:
+    if event not in {"pull_request", "push", "merge_group"} or not base or not head:
         return True
     try:
         return classify_hex_audit_changes(_changed_paths(event, base, head, root))

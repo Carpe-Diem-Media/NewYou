@@ -142,7 +142,23 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         integrity = (WORKFLOWS / "foundation-integrity.yml").read_text(encoding="utf-8")
         triggers = integrity.split("\non:\n", 1)[1].split("\nconcurrency:", 1)[0]
         self.assertIn("  pull_request:", triggers)
+        self.assertIn("  merge_group:\n    types: [checks_requested]", triggers)
         self.assertNotIn("  push:", triggers)
+
+    def test_genuine_group_keeps_required_gate_and_distinct_exact_receipts(self):
+        workflow = (WORKFLOWS / "foundation-integrity.yml").read_text(encoding="utf-8")
+        application = (WORKFLOWS / "application-ci.yml").read_text(encoding="utf-8")
+        route = workflow.split("  route:\n", 1)[1].split("  foundation-smoke:\n", 1)[0]
+        self.assertIn("if: github.event_name == 'pull_request'", route.split("Verify PR author", 1)[1])
+        self.assertIn("HEAD_SHA: ${{ steps.binding.outputs.head }}", route)
+        self.assertIn("queue-binding-${{ github.run_id }}-${{ github.run_attempt }}", route)
+        self.assertIn("CI_HEAD_REPOSITORY: ${{ fromJSON(inputs.pair).head_repository_id }}", application)
+        aggregate = workflow.split("  foundation-integrity:\n", 1)[1]
+        self.assertLess(aggregate.index("Require Smoke and routed Application CI"),
+                        aggregate.index("Preserve verified queue integration"))
+        self.assertIn("queue-integration-${{ github.run_id }}-${{ github.run_attempt }}", aggregate)
+        self.assertIn("tools.ci_pair queue-receipt", aggregate)
+        self.assertNotIn("continue-on-error", aggregate)
 
     def test_attestation_regressions_run_in_smoke(self):
         integrity = (WORKFLOWS / "foundation-integrity.yml").read_text(encoding="utf-8")
@@ -166,7 +182,7 @@ class FoundationAggregateExecutionTests(unittest.TestCase):
         import os
         import subprocess
         workflow = (WORKFLOWS / 'foundation-integrity.yml').read_text()
-        script = workflow.split('          set -euo pipefail\n', 1)[1]
+        script = workflow.split('          set -euo pipefail\n', 1)[1].split('\n      - name:', 1)[0]
         script = 'set -euo pipefail\n' + '\n'.join(line[10:] for line in script.splitlines())
         baseline = dict(os.environ, ROUTE_RESULT='success', SMOKE_RESULT='success',
                         APP_REQUIRED='false', APP_RESULT='skipped',

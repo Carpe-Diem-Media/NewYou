@@ -19,6 +19,85 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
     assert RecoveryLease.classify(:noproc, client) == :unknown
   end
 
+  test "native pilot child retains exact genuine group event and binding without spoofing PR context" do
+    head = String.duplicate("a", 40)
+    tree = String.duplicate("b", 40)
+    base = String.duplicate("c", 40)
+    ref = "refs/heads/gh-readonly-queue/well-571-merge-queue-pilot/pr-1-inert"
+
+    env = %{
+      "GITHUB_ACTIONS" => "true",
+      "GITHUB_EVENT_NAME" => "merge_group",
+      "GITHUB_REPOSITORY" => "Carpe-Diem-Media/NewYou",
+      "GITHUB_REPOSITORY_ID" => "1332946467",
+      "GITHUB_SHA" => head,
+      "GITHUB_REF" => ref,
+      "GITHUB_RUN_ID" => "10",
+      "GITHUB_RUN_ATTEMPT" => "2"
+    }
+
+    event = %{
+      "action" => "checks_requested",
+      "repository" => %{"id" => 1_332_946_467, "full_name" => "Carpe-Diem-Media/NewYou"},
+      "merge_group" => %{
+        "head_sha" => head,
+        "head_ref" => ref,
+        "base_ref" => "refs/heads/well-571-merge-queue-pilot",
+        "base_sha" => base,
+        "head_commit" => %{"id" => head, "tree_id" => tree}
+      }
+    }
+
+    binding = %{
+      "kind" => "merge-group-pair-v1",
+      "event" => "merge_group",
+      "repository" => "Carpe-Diem-Media/NewYou",
+      "repository_id" => 1_332_946_467,
+      "head_repository_id" => 1_332_946_467,
+      "sha" => head,
+      "head" => head,
+      "tree" => tree,
+      "event_base" => base,
+      "group_ref" => ref,
+      "base_ref" => "well-571-merge-queue-pilot",
+      "run" => 10,
+      "attempt" => 2,
+      "entries" => [%{"candidate" => head, "tree" => tree, "base" => base}]
+    }
+
+    assert RecoveryLease.valid_group_context?(env, event, binding)
+
+    for {key, invalid} <- [
+          {"GITHUB_EVENT_NAME", "push"},
+          {"GITHUB_ACTIONS", "false"},
+          {"GITHUB_REPOSITORY_ID", "1"},
+          {"GITHUB_SHA", base},
+          {"GITHUB_REF", "refs/heads/main"},
+          {"GITHUB_RUN_ID", "11"},
+          {"GITHUB_RUN_ATTEMPT", "3"}
+        ] do
+      refute RecoveryLease.valid_group_context?(Map.put(env, key, invalid), event, binding)
+    end
+
+    refute RecoveryLease.valid_group_context?(env, Map.put(event, "pull_request", %{}), binding)
+    refute RecoveryLease.valid_group_context?(env, Map.put(event, "action", "destroyed"), binding)
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             put_in(event, ["merge_group", "base_ref"], "refs/heads/main"),
+             binding
+           )
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             Map.put(binding, "kind", "integration-pair-v1")
+           )
+
+    refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "entries", []))
+    refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "tree", base))
+  end
+
   test "rejects private data, impossible durations and out-of-range ordinals in child reports" do
     assert RecoveryLease.parse("private data") == []
 

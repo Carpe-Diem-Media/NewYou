@@ -115,24 +115,59 @@ def match_pinned(binding, value):
 
 
 def bound_checkout():
-    binding = snapshot(event(), os.environ, checkout())
+    payload, checked = event(), checkout()
+    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
+        from tools import merge_group_ci
+        return merge_group_ci.pinned(payload, os.environ, checked, os.environ["CI_PAIR"])
+    binding = snapshot(payload, os.environ, checked)
     match_pinned(binding, os.environ["CI_PAIR"])
     return binding
 
 
+def group_hosted_context(env):
+    """Early job guard; actual capture must also call bound_checkout()."""
+    if env.get("GITHUB_EVENT_NAME") != "merge_group":
+        return False
+    from tools import merge_group_ci
+    try:
+        binding = merge_group_ci.validate_binding(merge_group_ci.strict_json(env["CI_PAIR"]))
+        return (env.get("GITHUB_SHA") == binding["sha"] and env.get("GITHUB_REF") == binding["group_ref"]
+                and env.get("GITHUB_REPOSITORY") == binding["repository"]
+                and env.get("GITHUB_REPOSITORY_ID") == str(binding["repository_id"])
+                and env.get("GITHUB_RUN_ID") == str(binding["run"])
+                and env.get("GITHUB_RUN_ATTEMPT") == str(binding["attempt"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bind or recheck the current PR integration pair")
-    parser.add_argument("stage", choices=("bind", "recheck"))
+    parser.add_argument("stage", choices=("bind", "recheck", "queue-receipt"))
     stage = parser.parse_args().stage
-    binding = (snapshot(event(), os.environ, checkout()) if stage == "bind" else bound_checkout())
-    check_refs(binding, read_ref)
-    check_pr(binding, read_pr(binding["repository"], binding["pr"]))
+    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
+        from tools import merge_group_ci
+        provider = merge_group_ci.GitHub()
+        binding = (merge_group_ci.bind(event(), os.environ, checkout(), provider)
+                   if stage == "bind" else bound_checkout())
+        if stage != "bind":
+            receipt = merge_group_ci.recheck(binding, provider)
+            if stage == "queue-receipt":
+                print(json.dumps(receipt, separators=(",", ":"), sort_keys=True))
+                return
+        print(f"Native pilot group {binding['sha']} tree {binding['tree']}: "
+              f"{binding['base']} with {len(binding['entries'])} ordered members", file=sys.stderr)
+    else:
+        require(stage != "queue-receipt", "queue receipt requires a genuine merge-group event")
+        binding = (snapshot(event(), os.environ, checkout()) if stage == "bind" else bound_checkout())
+        check_refs(binding, read_ref)
+        check_pr(binding, read_pr(binding["repository"], binding["pr"]))
+        print(f"PR {binding['pr']} integration {binding['sha']} tree {binding['tree']}: "
+              f"{binding['base']} + {binding['head']} (event base {binding['event_base']})",
+              file=sys.stderr)
     if stage == "bind":
         print("pair=" + json.dumps(binding, separators=(",", ":")))
         print("base=" + binding["base"])
-    print(f"PR {binding['pr']} integration {binding['sha']} tree {binding['tree']}: "
-          f"{binding['base']} + {binding['head']} (event base {binding['event_base']})",
-          file=sys.stderr)
+        print("head=" + binding["head"])
 
 
 if __name__ == "__main__":

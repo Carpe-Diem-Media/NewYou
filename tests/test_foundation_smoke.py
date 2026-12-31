@@ -537,7 +537,7 @@ class SmokeJobConditionTests(unittest.TestCase):
             root = self._fixture(directory)
             workflow = root / '.github/workflows/foundation-integrity.yml'
             original = workflow.read_text()
-            self.assertIn("        if: steps.knowledge_parser.outputs.parser_required == 'true'", original)
+            self.assertIn("        if: github.event_name == 'merge_group' || steps.knowledge_parser.outputs.parser_required == 'true'", original)
             report = run_smoke_audit(root)
             topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
             self.assertEqual('PASS', topology['status'])

@@ -43,8 +43,9 @@ def docker(*args, timeout=30, data=None):
 
 def hosted_context(env):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
-            and env.get("GITHUB_EVENT_NAME") == "pull_request" and env.get("GITHUB_JOB") == "studio"
-            and env.get("MIX_ENV") == "test", "Studio requires the dedicated genuine hosted PR job")
+            and (env.get("GITHUB_EVENT_NAME") == "pull_request" or ci.ci_pair.group_hosted_context(env))
+            and env.get("GITHUB_JOB") == "studio"
+            and env.get("MIX_ENV") == "test", "Studio requires the dedicated genuine hosted integration job")
     require(env.get("TEST_DATABASE_HOST") == "127.0.0.1"
             and env.get("TEST_DATABASE_PORT") == str(ci.STUDIO_PORT)
             and env.get("TEST_DATABASE_USERNAME") == env.get("TEST_DATABASE_NAME") == "new_you_test"

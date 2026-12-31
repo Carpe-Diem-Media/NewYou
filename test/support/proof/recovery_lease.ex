@@ -38,10 +38,107 @@ defmodule NewYou.Proof.RecoveryLease do
   end
 
   defp valid_job?(marker) do
-    hosted?() and System.get_env("GITHUB_EVENT_NAME") == "pull_request" and
-      disposable_runner?() and
+    hosted?() and hosted_event?() and disposable_runner?() and
       is_binary(marker) and Regex.match?(~r/\A[0-9a-f]{32}\z/, marker)
   end
+
+  defp hosted_event? do
+    case System.get_env("GITHUB_EVENT_NAME") do
+      "pull_request" ->
+        true
+
+      "merge_group" ->
+        # The route authenticates actual queue membership. This child keeps
+        # the same event/checkout receipt and its original database proof.
+        with path when is_binary(path) <- System.get_env("GITHUB_EVENT_PATH"),
+             {:ok, raw} <- File.read(path),
+             {:ok, event} <- Jason.decode(raw),
+             value when is_binary(value) <- System.get_env("CI_PAIR"),
+             {:ok, binding} <- Jason.decode(value) do
+          valid_group_context?(System.get_env(), event, binding)
+        else
+          _ -> false
+        end
+
+      _ ->
+        false
+    end
+  end
+
+  @doc false
+  def valid_group_context?(env, event, binding)
+      when is_map(env) and is_map(event) and is_map(binding) do
+    with %{
+           "action" => "checks_requested",
+           "repository" => %{"id" => 1_332_946_467, "full_name" => "Carpe-Diem-Media/NewYou"},
+           "merge_group" => %{
+             "head_sha" => head,
+             "head_ref" => ref,
+             "base_ref" => "refs/heads/well-571-merge-queue-pilot",
+             "base_sha" => base,
+             "head_commit" => %{"id" => head, "tree_id" => tree}
+           }
+         } <- event,
+         %{
+           "kind" => "merge-group-pair-v1",
+           "event" => "merge_group",
+           "repository" => "Carpe-Diem-Media/NewYou",
+           "repository_id" => 1_332_946_467,
+           "head_repository_id" => 1_332_946_467,
+           "sha" => ^head,
+           "head" => ^head,
+           "tree" => ^tree,
+           "event_base" => ^base,
+           "group_ref" => ^ref,
+           "base_ref" => "well-571-merge-queue-pilot",
+           "run" => run,
+           "attempt" => attempt,
+           "entries" => entries
+         } <- binding do
+      not Map.has_key?(event, "pull_request") and
+        valid_group_identity?(head, tree, base, ref, run, attempt) and
+        valid_group_members?(entries, head, tree, base) and
+        valid_group_env?(env, head, ref, run, attempt)
+    else
+      _ -> false
+    end
+  end
+
+  def valid_group_context?(_, _, _), do: false
+
+  defp valid_group_identity?(head, tree, base, ref, run, attempt) do
+    prefix = "refs/heads/gh-readonly-queue/well-571-merge-queue-pilot/"
+
+    Enum.all?([head, tree, base], &valid_sha?/1) and is_binary(ref) and
+      String.starts_with?(ref, prefix) and byte_size(ref) > byte_size(prefix) and
+      is_integer(run) and run > 0 and is_integer(attempt) and attempt > 0
+  end
+
+  defp valid_group_members?(entries, head, tree, base) when is_list(entries) do
+    length(entries) in 1..2 and
+      match?(%{"candidate" => ^head, "tree" => ^tree, "base" => ^base}, List.last(entries))
+  end
+
+  defp valid_group_members?(_, _, _, _), do: false
+
+  defp valid_group_env?(env, head, ref, run, attempt) do
+    expected = %{
+      "GITHUB_ACTIONS" => "true",
+      "GITHUB_EVENT_NAME" => "merge_group",
+      "GITHUB_REPOSITORY" => "Carpe-Diem-Media/NewYou",
+      "GITHUB_REPOSITORY_ID" => "1332946467",
+      "GITHUB_SHA" => head,
+      "GITHUB_REF" => ref,
+      "GITHUB_RUN_ID" => Integer.to_string(run),
+      "GITHUB_RUN_ATTEMPT" => Integer.to_string(attempt)
+    }
+
+    Enum.all?(expected, fn {key, value} -> env[key] == value end)
+  end
+
+  defp valid_sha?(value) when is_binary(value), do: Regex.match?(~r/\A[0-9a-f]{40}\z/, value)
+
+  defp valid_sha?(_), do: false
 
   defp disposable_runner? do
     case System.get_env("RUNNER_ENVIRONMENT") do

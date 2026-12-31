@@ -56,6 +56,16 @@ The historical pre-migration suite and audit use temporary compatibility views i
 
 See [Foundation Integrity CI](foundation-integrity-ci.md) for certification history and command details.
 
+## Native merge-queue TEST pilot (WELL-571; not main cutover)
+
+The current strict protected-main PR procedure remains authoritative. The source compatibility path for a real GitHub `merge_group.checks_requested` event is restricted to the explicitly named temporary target `well-571-merge-queue-pilot`; a main-target group must fail closed until separate owner-authorized cutover and independent pilot evidence. It does not enable auto-merge, alter rulesets, or grant native/product/production authority.
+
+The isolated pilot requires an active exact-target ruleset with no bypass actors, unchanged code-owner/counterpart/stale/last-push/thread controls, merge commits only, required Foundation Integrity exclusively from GitHub Actions integration 15368, and native queue configuration MERGE/ALLGREEN, build concurrency 2, min/max merge 1, one-minute minimum wait and 45-minute check timeout. Strict target freshness may be false **only** for the complete active pilot queue (not main). Authenticate the live rules and real queue metadata; do not create the pilot or mutate main without the separately assigned operator gate.
+
+Only a single added regular synthetic `test/new_you/merge_queue_pilot_<alnum>_test.exs` file per signed same-repository pilot PR is eligible. The independent counterpart must record the exact Plane WELL-571 scope decision in an authenticated exact-head COMMENTED review with the machine-readable `newyou-merge-queue-pilot-scope/v1` record, source blob/path and target, affirming no local/manual/rights requirements or holds, then independently approve the same head. Drafts, DNM holds, local/human/rights/native requirements, missing membership or proof, and unclassified or wider changes remain ineligible. No arbitrary auto-enrollment, retry or admin bypass.
+
+The queue route binds the genuine provider event and immutable checkout, actual live temporary ref, ordered bounded merge ancestry, authenticated queue entries and each signed PR head, and exact counterpart scope and approval. It rechecks every still-queued entry; only a previously bound earlier candidate whose exact PR actually landed can advance the recorded prefix. Missing/changed refs, membership, approvals, state or unverified parentage fail closed. The distinct `merge-group-pair-v1` receipt must never be relabeled a PR integration pair. Actual initial provider shapes/token access, positive and controlled-red pilots, resulting commit ancestry, and safe main eligibility/cutover remain separate acceptance requirements.
+
 ## Eligible development merge
 
 Before creating or updating a routine PR, run `gh api user --jq .login` and `python3 -m tools.newyou_attest pr-preflight`, adding `--pr NUMBER` for an existing PR. Use authenticated `JC-Agents` or `JCSchoeman96`. Use the PR author's account for routine implementation updates; synchronization events from the other account do not fail CI. The other account independently reviews the exact final head and must not have made the latest reviewable push. Git commit name and email do not verify GitHub identity. Stop on mismatched or unverifiable authentication. Each account authenticates separately.

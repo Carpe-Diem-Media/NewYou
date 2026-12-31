@@ -173,7 +173,8 @@ def capture_studio(directory):
     allocation = os.environ.get("CI_STUDIO_ALLOCATION", "")
     container = os.environ.get("CI_STUDIO_CONTAINER", "")
     require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-            and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+            and (os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+                 or ci_pair.group_hosted_context(os.environ))
             and os.environ.get("GITHUB_JOB") == "studio" and os.environ.get("MIX_ENV") == "test"
             and os.environ.get("TEST_DATABASE_PORT") == str(STUDIO_PORT)
             and os.environ.get("TEST_DATABASE_HOST") == "127.0.0.1"
@@ -476,8 +477,8 @@ def verified_job(evidence, jobs, artifacts, name, key, binding):
     completed = timestamp(job.get("completed_at"))
     created = timestamp(artifact.get("created_at"))
     require(origin["id"] == binding["run"] and origin["head_sha"] == binding["head"]
-            and origin["repository_id"] == int(os.environ["GITHUB_REPOSITORY_ID"])
-            and origin["head_repository_id"] == int(os.environ["CI_HEAD_REPOSITORY"])
+            and origin["repository_id"] == binding["repository_id"] == int(os.environ["GITHUB_REPOSITORY_ID"])
+            and origin["head_repository_id"] == binding["head_repository_id"] == int(os.environ["CI_HEAD_REPOSITORY"])
             and artifact.get("expired") is False
             and started is not None and completed is not None and created is not None
             and started <= created <= completed,

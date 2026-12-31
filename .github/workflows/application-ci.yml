@@ -36,7 +36,7 @@ env:
   P815_BLACKSMITH_RUNNER: ${{ contains(fromJSON('["blacksmith-2vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404"]'), vars.CI_RUNNER) }}
   DESIGN_SYSTEM_BASE_SHA: ${{ fromJSON(inputs.pair).base }}
   CI_PAIR: ${{ inputs.pair }}
-  CI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.id }}
+  CI_HEAD_REPOSITORY: ${{ fromJSON(inputs.pair).head_repository_id }}
 
 jobs:
   discover:
@@ -491,7 +491,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
       - name: Set Blacksmith BEAM image
         run: |
           if [[ "$RUNNER_ENVIRONMENT" == self-hosted && "$RUNNER_NAME" == blacksmith-* ]]; then
