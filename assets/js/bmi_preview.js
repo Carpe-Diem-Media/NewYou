@@ -40,6 +40,7 @@ export const BmiPreview = {
       }
 
       form.oninput = event => {
+        if (event.target !== height && event.target !== weight) return
         output.value = ""
         mark(event.target, false)
       }
