@@ -35,15 +35,11 @@ if Mix.env() == :test do
       with {:ok, _} <- StudioCopy.fetch(locale),
            %{session_id: login} = credentials <- PricingTransport.credentials(session),
            {:ok, {^login, ^locale, id, request}} <-
-             Phoenix.Token.decrypt(Endpoint, @intent, token, max_age: 300) do
-        case Programmes.rename(credentials, id, %{working_name: name}, request) do
-          # The receipt binds the original bytes. Ash trims only the stored name.
-          {:ok, %{working_name: stored}} ->
-            if stored == String.trim(name), do: :changed, else: :failed
-
-          _ ->
-            :failed
-        end
+             Phoenix.Token.decrypt(Endpoint, @intent, token, max_age: 300),
+           {:ok, %{working_name: stored}} <-
+             Programmes.rename(credentials, id, %{working_name: name}, request) do
+        # The receipt binds the original bytes. Ash trims only the stored name.
+        if stored == String.trim(name), do: :changed, else: :failed
       else
         _ -> :failed
       end

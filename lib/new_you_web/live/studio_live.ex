@@ -48,9 +48,9 @@ if Mix.env() == :test do
           with "/operations/studio" <- socket.assigns.path,
                {:ok, copy, [_ | _] = rows} <- list(socket),
                {"select", %{"id" => id}} <- {event, params},
-               true <- Enum.any?(rows, &(&1.id == id)),
+               index when is_integer(index) <- Enum.find_index(rows, &(&1.id == id)),
                {:ok, row} <- Programmes.read_assigned(credentials(socket), id) do
-            refreshed = Enum.map(rows, fn item -> if item.id == id, do: row, else: item end)
+            refreshed = List.replace_at(rows, index, row)
             show(socket, copy, refreshed, row, nil)
           else
             _ -> clear(socket)
