@@ -149,7 +149,7 @@ jobs:
       - name: Run Foundation Smoke tests
         run: python -m unittest discover -s tests -p 'test_foundation_smoke.py' -v
       - name: Verify current pair and independent draft source contracts
-        run: python3 -m unittest tests.test_ci_pair tests.test_merge_group_ci tests.test_merge_group_policy tests.test_merge_group_attestation tests.test_merge_group_broker_contract tests.test_merge_group_hosted tests.test_merge_group_broker tests.test_draft_source_workflow -v
+        run: python3 -m unittest tests.test_ci_pair tests.test_merge_group_ci tests.test_merge_group_policy tests.test_merge_group_attestation tests.test_merge_group_broker_contract tests.test_merge_group_hosted tests.test_merge_group_broker tests.test_merge_group_external_v3 tests.test_merge_group_prequeue tests.test_draft_source_workflow -v
       - name: Run CI attestation regression tests
         run: python -m unittest discover -s tests -p 'test_ci_attestation.py' -v
       - name: Run repository-transfer identity regression tests
