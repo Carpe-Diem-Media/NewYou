@@ -36,6 +36,8 @@ env:
   P815_BLACKSMITH_RUNNER: ${{ !(github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && contains(fromJSON('["blacksmith-2vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404"]'), vars.CI_RUNNER) }}
   DESIGN_SYSTEM_BASE_SHA: ${{ fromJSON(inputs.pair).base }}
   CI_PAIR: ${{ inputs.pair }}
+  # Public owner-configured identity only, not a private App credential.
+  NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
   CI_HEAD_REPOSITORY: ${{ fromJSON(inputs.pair).head_repository_id }}
 
 jobs:

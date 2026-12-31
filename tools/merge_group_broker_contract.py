@@ -1,8 +1,8 @@
-"""Pure unwired isolated pilot App authority transcript contract.
+"""Pure isolated pilot App authority transcript contract.
 
 A caller must collect authentic GitHub API/check/artifact data. Nothing here
 mints a credential, changes a check, creates a queue entry, or enables main.
-The actual installed App ID/slug/installation must be pinned before wiring.
+Actual installed App identity remains explicit; no implicit default or production scope.
 """
 from __future__ import annotations
 

@@ -32,10 +32,13 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     name: Route CI lanes
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 7 || 360 }}
     outputs:
       pair: ${{ steps.binding.outputs.pair }}
+      authority: ${{ steps.binding.outputs.authority }}
       base: ${{ steps.binding.outputs.base }}
       hex_audit_changes: ${{ steps.classify.outputs.hex_audit_changes }}
       application_changes: ${{ steps.classify.outputs.application_changes }}
@@ -52,10 +55,25 @@ jobs:
         run: >-
           python -c 'import json, os; from tools.newyou_attest import verify_pr_event;
           verify_pr_event(json.load(open(os.environ["GITHUB_EVENT_PATH"])))'
+      - name: Capture genuine queue event identity
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
+        run: python3 -m tools.ci_pair queue-event > "$RUNNER_TEMP/event.json"
+      - name: Preserve genuine queue event identity
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@v4
+        with:
+          name: queue-event-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/event.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Bind current named refs to the immutable integration checkout
         id: binding
         env:
           GH_TOKEN: ${{ github.token }}
+          NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
         run: python3 -m tools.ci_pair bind >> "$GITHUB_OUTPUT"
       - name: Classify changed paths
         id: classify
@@ -69,9 +87,11 @@ jobs:
         if: github.event_name == 'merge_group'
         env:
           CI_PAIR: ${{ steps.binding.outputs.pair }}
+          NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
         run: |
-          python3 -c 'import json, os, pathlib; from tools.merge_group_ci import validate_binding;
-          value = validate_binding(json.loads(os.environ["CI_PAIR"]));
+          python3 -c 'import json, os, pathlib; from tools.merge_group_broker_contract import validate_broker_binding;
+          from tools.merge_group_hosted import configured_app;
+          value = validate_broker_binding(json.loads(os.environ["CI_PAIR"]), configured_app(os.environ)["id"]);
           (pathlib.Path(os.environ["RUNNER_TEMP"]) / "binding.json").write_text(json.dumps(value, sort_keys=True))'
       - name: Preserve exact queue binding
         if: github.event_name == 'merge_group'
@@ -129,7 +149,7 @@ jobs:
       - name: Run Foundation Smoke tests
         run: python -m unittest discover -s tests -p 'test_foundation_smoke.py' -v
       - name: Verify current pair and independent draft source contracts
-        run: python3 -m unittest tests.test_ci_pair tests.test_merge_group_ci tests.test_merge_group_policy tests.test_merge_group_attestation tests.test_draft_source_workflow -v
+        run: python3 -m unittest tests.test_ci_pair tests.test_merge_group_ci tests.test_merge_group_policy tests.test_merge_group_attestation tests.test_merge_group_broker_contract tests.test_merge_group_hosted tests.test_merge_group_broker tests.test_draft_source_workflow -v
       - name: Run CI attestation regression tests
         run: python -m unittest discover -s tests -p 'test_ci_attestation.py' -v
       - name: Run repository-transfer identity regression tests
@@ -183,6 +203,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     name: Foundation Integrity
     needs: [route, foundation-smoke, application-ci, hex-security-audit]
     if: always()
@@ -200,6 +221,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_PAIR: ${{ needs.route.outputs.pair }}
+          CI_QUEUE_AUTHORITY: ${{ needs.route.outputs.authority }}
+          NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
         run: python3 -m tools.ci_pair recheck
       - name: Require Smoke and routed Application CI
         env:
@@ -261,6 +284,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_PAIR: ${{ needs.route.outputs.pair }}
+          CI_QUEUE_AUTHORITY: ${{ needs.route.outputs.authority }}
+          NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}
         run: python3 -m tools.ci_pair queue-receipt > "$RUNNER_TEMP/queue.json"
       - name: Preserve verified queue integration
         if: github.event_name == 'merge_group'

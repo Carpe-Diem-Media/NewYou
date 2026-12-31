@@ -320,17 +320,30 @@ def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
 def member_evidence_with_policy(node, row, provider, start, public_policy, expected_scope, verifier,
                                 change=pilot_change, commit_tree=checkout_commit):
     queued = member_row(row, node)
-    pr = provider.pr(queued["number"])
+    found, certified = source_member_evidence(node, queued["number"], queued["headRefName"], provider,
+                                                start, public_policy, expected_scope, verifier, change, commit_tree)
+    return {**found, "entry_id": row["id"], "position": row["position"]}, certified
+
+
+def source_member_evidence(node, number, source_ref, provider, start, public_policy, expected_scope, verifier,
+                           change=pilot_change, commit_tree=checkout_commit):
+    """Independent source/REST proof; does not assert queue membership.
+
+    The private App authenticates entry/order. A hosted observer can verify
+    these exact independently accessible source facts without synthesizing a
+    GraphQL queue entry or treating a source PR as membership evidence.
+    """
+    pr = provider.pr(number)
     source, base = pr["head"], pr["base"]
-    require(pr.get("number") == queued["number"] and pr.get("state") == "open"
+    require(pr.get("number") == number and pr.get("state") == "open"
             and pr.get("draft") is False and pr.get("merged") is False
-            and source.get("sha") == node["source_head"] and source.get("ref") == queued["headRefName"]
+            and source.get("sha") == node["source_head"] and source.get("ref") == source_ref
             and base.get("ref") == PILOT, "live pilot PR identity/head/target differs")
     for repo in (source["repo"], base["repo"]):
         require(repo.get("id") == REPO_ID and repo.get("full_name") == REPO, "fork or wrong PR repository")
     no_hold(pr)
     author = newyou_attest.pr_account(pr["user"])
-    require(author == newyou_attest.AGENT_LOGIN, "isolated v2 pilot source must be independently founder-reviewed JC-Agents")
+    require(author == newyou_attest.AGENT_LOGIN, "isolated pilot source must be independently founder-reviewed JC-Agents")
     signed = provider.commit(node["source_head"])
     source_tree = commit_tree(node["source_head"])[1]
     verification = signed.get("commit", {}).get("verification", {})
@@ -348,7 +361,7 @@ def member_evidence_with_policy(node, row, provider, start, public_policy, expec
     source_files(pr, provider, path, blob)
     scope, plane, scope_sha, certified = scope_review_with_policy(
         pr, reviews, node, path, blob, approval, start, public_policy, expected_scope, verifier)
-    return {**node, "entry_id": row["id"], "position": row["position"], "pr": pr["number"],
+    return {**node, "pr": pr["number"],
             "source_ref": source["ref"], "source_tree": source_tree, "author": author,
             "approval_review": approval["id"], "scope_review": scope, "plane_decision": plane,
             "path": path, "blob": blob, "scope_sha256": scope_sha}, certified
@@ -589,6 +602,14 @@ class GitHub:
         return policy.fresh_json(path)
 
     def rules(self, queue_id):
+        """Legacy v2 rule proof, retained only for pure historical controls."""
+        return self._rules(queue_id)
+
+    def broker_rules(self, queue_id, app_id):
+        """Dual-check pilot protections; no implicit legacy/single-check fallback."""
+        return self._rules(queue_id, authority_app_id=app_id)
+
+    def _rules(self, queue_id, authority_app_id=None):
         """Only fresh live visible protections. Admin evidence comes from the exact scope."""
         repo = self.fresh(f"repos/{REPO}")
         main = self.fresh(f"repos/{REPO}/branches/main")
@@ -605,8 +626,10 @@ class GitHub:
                 "pilot queue rule missing or ambiguous")
         configured = self.fresh(f"repos/{REPO}/rulesets/{queues[0]['ruleset_id']}?includes_parents=true")
         require(configured.get("id") == queues[0]["ruleset_id"], "pilot ruleset identity differs")
-        observed = policy.capture(repo, main, main_rule, main_effective, pilot, configured,
-                                  effective, queue_id)
+        capture = policy.capture if authority_app_id is None else policy.capture_broker
+        kwargs = {} if authority_app_id is None else {"authority_app_id": authority_app_id}
+        observed = capture(repo, main, main_rule, main_effective, pilot, configured,
+                           effective, queue_id, **kwargs)
         # Existing reviewed CODEOWNERS must still govern the tested pilot base.
         owners = subprocess.check_output(
             ["git", "show", f"{self.ref('heads/' + PILOT)}:.github/CODEOWNERS"], text=True, timeout=30

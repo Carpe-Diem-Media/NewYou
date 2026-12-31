@@ -80,7 +80,7 @@ defmodule NewYou.Proof.RecoveryLease do
            }
          } <- event,
          %{
-           "kind" => "merge-group-pair-v2",
+           "kind" => "merge-group-pair-v3",
            "event" => "merge_group",
            "repository" => "Carpe-Diem-Media/NewYou",
            "repository_id" => 1_332_946_467,
@@ -93,16 +93,17 @@ defmodule NewYou.Proof.RecoveryLease do
            "base_ref" => "well-571-merge-queue-pilot",
            "queue_id" => queue_id,
            "policy" => %{
-             "schema" => "newyou-pilot-admin-policy/v1",
+             "schema" => "newyou-pilot-broker-admin-policy/v1",
              "repository_id" => 1_332_946_467,
-             "queue_id" => queue_id
+             "queue_id" => queue_id,
+             "authority_app_id" => app_id
            },
            "run" => run,
            "attempt" => attempt,
            "entries" => entries
          } <- binding do
       not Map.has_key?(event, "pull_request") and not Map.has_key?(binding, "pr") and
-        valid_group_queue?(queue_id) and
+        valid_group_queue?(queue_id) and valid_authority_app?(env, app_id) and
         valid_group_identity?(head, tree, base, ref, run, attempt) and
         valid_group_members?(entries, head, tree, base) and
         valid_group_env?(env, head, ref, run, attempt)
@@ -112,6 +113,23 @@ defmodule NewYou.Proof.RecoveryLease do
   end
 
   def valid_group_context?(_, _, _), do: false
+
+  defp valid_authority_app?(env, app_id) do
+    with true <- is_integer(app_id) and app_id > 0 and app_id != 15_368,
+         raw when is_binary(raw) <- env["NEWYOU_QUEUE_AUTHORITY_APP"],
+         {:ok,
+          %{
+            "id" => ^app_id,
+            "installation_id" => installation,
+            "slug" => slug,
+            "repository_id" => 1_332_946_467
+          } = app} <- Jason.decode(raw) do
+      map_size(app) == 4 and is_integer(installation) and installation > 0 and
+        is_binary(slug) and Regex.match?(~r/\A[a-z0-9-]+\z/, slug)
+    else
+      _ -> false
+    end
+  end
 
   defp valid_group_queue?(queue_id), do: is_binary(queue_id) and byte_size(queue_id) > 0
 

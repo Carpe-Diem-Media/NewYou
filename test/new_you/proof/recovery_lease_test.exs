@@ -34,7 +34,14 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
       "GITHUB_SHA" => head,
       "GITHUB_REF" => ref,
       "GITHUB_RUN_ID" => "10",
-      "GITHUB_RUN_ATTEMPT" => "2"
+      "GITHUB_RUN_ATTEMPT" => "2",
+      "NEWYOU_QUEUE_AUTHORITY_APP" =>
+        Jason.encode!(%{
+          "id" => 9999,
+          "installation_id" => 7777,
+          "slug" => "synthetic-pilot",
+          "repository_id" => 1_332_946_467
+        })
     }
 
     event = %{
@@ -50,7 +57,7 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
     }
 
     binding = %{
-      "kind" => "merge-group-pair-v2",
+      "kind" => "merge-group-pair-v3",
       "event" => "merge_group",
       "repository" => "Carpe-Diem-Media/NewYou",
       "repository_id" => 1_332_946_467,
@@ -63,9 +70,10 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
       "base_ref" => "well-571-merge-queue-pilot",
       "queue_id" => "pilot-queue",
       "policy" => %{
-        "schema" => "newyou-pilot-admin-policy/v1",
+        "schema" => "newyou-pilot-broker-admin-policy/v1",
         "repository_id" => 1_332_946_467,
-        "queue_id" => "pilot-queue"
+        "queue_id" => "pilot-queue",
+        "authority_app_id" => 9999
       },
       "run" => 10,
       "attempt" => 2,
@@ -82,7 +90,8 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
           {"GITHUB_SHA", base},
           {"GITHUB_REF", "refs/heads/main"},
           {"GITHUB_RUN_ID", "11"},
-          {"GITHUB_RUN_ATTEMPT", "3"}
+          {"GITHUB_RUN_ATTEMPT", "3"},
+          {"NEWYOU_QUEUE_AUTHORITY_APP", "{}"}
         ] do
       refute RecoveryLease.valid_group_context?(Map.put(env, key, invalid), event, binding)
     end
@@ -109,6 +118,18 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
            )
 
     refute RecoveryLease.valid_group_context?(env, event, Map.delete(binding, "policy"))
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             put_in(binding, ["policy", "authority_app_id"], 15_368)
+           )
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             Map.put(binding, "kind", "merge-group-pair-v2")
+           )
 
     refute RecoveryLease.valid_group_context?(
              env,

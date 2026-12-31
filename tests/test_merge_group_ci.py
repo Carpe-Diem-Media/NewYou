@@ -272,44 +272,18 @@ class MergeGroupContractTest(unittest.TestCase):
             q.pinned(provider.event, dict(provider.env, GITHUB_RUN_ATTEMPT="2"),
                      provider.checked, json.dumps(binding))
 
-    def test_actual_ci_pair_entrypoint_routes_group_without_faking_pr(self):
+    def test_legacy_v2_native_context_cannot_authorize_new_hosted_group(self):
+        from tests.test_merge_group_broker_contract import APP
         provider = Provider()
-        binding = provider.bind()
-        with patch.dict(os.environ, provider.env, clear=True), patch.object(ci_pair, "event", return_value=provider.event), \
-                patch.object(ci_pair, "checkout", return_value=provider.checked), \
-                patch.object(q, "GitHub", return_value=provider), patch.object(q, "bind", return_value=binding) as bind, \
-                patch("sys.argv", ["ci_pair", "bind"]), contextlib.redirect_stdout(io.StringIO()) as output:
-            ci_pair.main()
-            bind.assert_called_once()
-            self.assertIn("pair=", output.getvalue())
-            self.assertIn("head=" + G2, output.getvalue())
-        env = {**provider.env, "CI_PAIR": json.dumps(binding)}
+        v2 = provider.bind()
+        env = {**provider.env, "CI_PAIR": json.dumps(v2),
+               "NEWYOU_QUEUE_AUTHORITY_APP": json.dumps(APP)}
         with patch.dict(os.environ, env, clear=True), patch.object(ci_pair, "event", return_value=provider.event), \
                 patch.object(ci_pair, "checkout", return_value=provider.checked):
-            self.assertEqual(ci_pair.bound_checkout(), binding)
-        self.assertTrue(ci_pair.group_hosted_context(env))
-        self.assertFalse(ci_pair.group_hosted_context(dict(env, GITHUB_SHA=H2)))
+            with self.assertRaises(ValueError):
+                ci_pair.bound_checkout()
+        self.assertFalse(ci_pair.group_hosted_context(env))
         self.assertFalse(ci_pair.group_hosted_context(dict(env, GITHUB_EVENT_NAME="push")))
-        self.assertFalse(ci_pair.group_hosted_context(dict(env, RUNNER_ENVIRONMENT="self-hosted")))
-        studio_env = dict(env, RUNNER_ENVIRONMENT="github-hosted", GITHUB_JOB="studio", MIX_ENV="test",
-                          TEST_DATABASE_HOST="127.0.0.1", TEST_DATABASE_PORT=str(exunit_ci.STUDIO_PORT),
-                          TEST_DATABASE_USERNAME="new_you_test", TEST_DATABASE_NAME="new_you_test")
-        self.assertEqual(studio_hosted_test.hosted_context(studio_env), "99:1")
-        with self.assertRaises(ValueError):
-            studio_hosted_test.hosted_context(dict(studio_env, CI_PAIR="{}"))
-
-    def test_queue_receipt_cli_emits_distinct_verified_group_not_pr_receipt(self):
-        provider = Provider()
-        binding = provider.bind()
-        expected = provider.recheck(binding)
-        env = {**provider.env, "CI_PAIR": json.dumps(binding)}
-        with patch.dict(os.environ, env, clear=True), patch.object(ci_pair, "event", return_value=provider.event), \
-                patch.object(ci_pair, "checkout", return_value=provider.checked), \
-                patch.object(q, "GitHub", return_value=provider), patch.object(q, "recheck", return_value=expected) as verify, \
-                patch("sys.argv", ["ci_pair", "queue-receipt"]), contextlib.redirect_stdout(io.StringIO()) as output:
-            ci_pair.main()
-            verify.assert_called_once_with(binding, provider)
-            self.assertEqual(json.loads(output.getvalue()), expected)
 
     def test_provider_rule_readback_returns_only_visible_observation_and_fails_closed(self):
         api = q.GitHub()

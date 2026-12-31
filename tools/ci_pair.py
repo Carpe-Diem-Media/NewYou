@@ -122,8 +122,8 @@ def match_pinned(binding, value):
 def bound_checkout():
     payload, checked = event(), checkout()
     if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
-        from tools import merge_group_ci
-        return merge_group_ci.pinned(payload, os.environ, checked, os.environ["CI_PAIR"])
+        from tools import merge_group_hosted
+        return merge_group_hosted.pinned(payload, os.environ, checked, os.environ["CI_PAIR"])
     binding = snapshot(payload, os.environ, checked)
     match_pinned(binding, os.environ["CI_PAIR"])
     return binding
@@ -133,9 +133,10 @@ def group_hosted_context(env):
     """Early job guard; actual capture must also call bound_checkout()."""
     if env.get("GITHUB_EVENT_NAME") != "merge_group":
         return False
-    from tools import merge_group_ci
+    from tools import merge_group_broker_contract as authority, merge_group_hosted as hosted
     try:
-        binding = merge_group_ci.validate_binding(merge_group_ci.strict_json(env["CI_PAIR"]))
+        app = hosted.configured_app(env)
+        binding = authority.validate_broker_binding(hosted.q.strict_json(env["CI_PAIR"]), app["id"])
         return (env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
                 and env.get("GITHUB_SHA") == binding["sha"] and env.get("GITHUB_REF") == binding["group_ref"]
                 and env.get("GITHUB_REPOSITORY") == binding["repository"]
@@ -148,22 +149,32 @@ def group_hosted_context(env):
 
 def main():
     parser = argparse.ArgumentParser(description="Bind or recheck the current PR integration pair")
-    parser.add_argument("stage", choices=("bind", "recheck", "queue-receipt"))
+    parser.add_argument("stage", choices=("queue-event", "bind", "recheck", "queue-receipt"))
     stage = parser.parse_args().stage
     if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
-        from tools import merge_group_ci
-        provider = merge_group_ci.GitHub()
-        binding = (merge_group_ci.bind(event(), os.environ, checkout(), provider)
-                   if stage == "bind" else bound_checkout())
-        if stage != "bind":
-            receipt = merge_group_ci.recheck(binding, provider)
+        from tools import merge_group_hosted as hosted
+        provider = hosted.HostedProvider()
+        payload, checked = event(), checkout()
+        if stage == "queue-event":
+            observed = hosted.genuine_event(payload, os.environ, checked, provider)
+            print(json.dumps(observed, separators=(",", ":"), sort_keys=True))
+            return
+        if stage == "bind":
+            binding, initial = hosted.bind(payload, os.environ, checked, provider)
+        else:
+            binding = hosted.pinned(payload, os.environ, checked, os.environ["CI_PAIR"])
+            app = hosted.configured_app(os.environ)
+            observed = hosted.genuine_event(payload, os.environ, checked, provider)
+            receipt = hosted.recheck(binding, hosted.stored_initial(os.environ), provider, app, observed)
             if stage == "queue-receipt":
                 print(json.dumps(receipt, separators=(",", ":"), sort_keys=True))
                 return
         print(f"Native pilot group {binding['sha']} tree {binding['tree']}: "
               f"{binding['base']} with {len(binding['entries'])} ordered members", file=sys.stderr)
+        if stage == "bind":
+            print("authority=" + json.dumps(initial, separators=(",", ":")))
     else:
-        require(stage != "queue-receipt", "queue receipt requires a genuine merge-group event")
+        require(stage not in ("queue-event", "queue-receipt"), "queue receipt requires a genuine merge-group event")
         binding = (snapshot(event(), os.environ, checkout()) if stage == "bind" else bound_checkout())
         check_refs(binding, read_ref)
         check_pr(binding, read_pr(binding["repository"], binding["pr"]))

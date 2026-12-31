@@ -166,12 +166,26 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", route.split("Verify PR author", 1)[1])
         self.assertIn("HEAD_SHA: ${{ steps.binding.outputs.head }}", route)
         self.assertIn("queue-binding-${{ github.run_id }}-${{ github.run_attempt }}", route)
+        self.assertLess(route.index("Capture genuine queue event identity"),
+                        route.index("Preserve genuine queue event identity"))
+        self.assertLess(route.index("Preserve genuine queue event identity"),
+                        route.index("Bind current named refs"))
+        self.assertIn("queue-event-${{ github.run_id }}-${{ github.run_attempt }}", route)
+        self.assertIn("tools.ci_pair queue-event", route)
+        self.assertIn("checks: read", route)
+        self.assertNotIn("checks: write", workflow)
+        self.assertNotIn("secrets.", workflow)
+        self.assertIn("NEWYOU_QUEUE_AUTHORITY_APP: ${{ vars.NEWYOU_QUEUE_AUTHORITY_APP }}", route)
+        self.assertIn("authority: ${{ steps.binding.outputs.authority }}", route)
         self.assertIn("CI_HEAD_REPOSITORY: ${{ fromJSON(inputs.pair).head_repository_id }}", application)
         aggregate = workflow.split("  foundation-integrity:\n", 1)[1]
         self.assertLess(aggregate.index("Require Smoke and routed Application CI"),
                         aggregate.index("Preserve verified queue integration"))
         self.assertIn("queue-integration-${{ github.run_id }}-${{ github.run_attempt }}", aggregate)
         self.assertIn("tools.ci_pair queue-receipt", aggregate)
+        self.assertIn("CI_QUEUE_AUTHORITY: ${{ needs.route.outputs.authority }}", aggregate)
+        self.assertIn("checks: read", aggregate)
+        self.assertNotIn("NewYou Queue Authority", aggregate)  # Foundation never posts App success.
         self.assertNotIn("continue-on-error", aggregate)
 
     def test_attestation_regressions_run_in_smoke(self):
