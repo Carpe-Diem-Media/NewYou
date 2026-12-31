@@ -2613,7 +2613,9 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
   defp disclosure_records(case_id) do
     EvidenceObligation
-    |> Ash.Query.filter(case_id == ^case_id and evidence_type == :fixture_commercial_case_disclosed)
+    |> Ash.Query.filter(
+      case_id == ^case_id and evidence_type == :fixture_commercial_case_disclosed
+    )
     |> Ash.read!(authorize?: false)
     |> Enum.map(
       &Map.take(&1, [
