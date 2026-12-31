@@ -8,9 +8,10 @@ defmodule NewYou.Proof.CommercialCurrencyMarker do
   @forms ["case-refresh", "case-language"]
   @actions ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"]
   # Pinned root layout, Phoenix.Component.form and Commercial case template
-  # spellings. Changed or ambiguous raw/DOM context deliberately fails closed.
+  # spellings, including config/config.exs root_tag_attribute: "phx-r".
+  # Changed or ambiguous raw/DOM context deliberately fails closed.
   @meta ~r/(<meta[ \t\r\n]+name="csrf-token"[ \t\r\n]+content=")([^"<>]*)("[ \t\r\n]*\/?>)/
-  @form ~r/(<form[ \t\r\n]+action="(\/dev\/operator\/commercial-case\/(?:en|af))"[ \t\r\n]+method="post"[ \t\r\n]+id="(case-refresh|case-language)"[ \t\r\n]*>)(.*?)(<\/form[ \t\r\n]*>)/s
+  @form ~r/(<form[ \t\r\n]+phx-r[ \t\r\n]+action="(\/dev\/operator\/commercial-case\/(?:en|af))"[ \t\r\n]+method="post"[ \t\r\n]+id="(case-refresh|case-language)"[ \t\r\n]*>)(.*?)(<\/form[ \t\r\n]*>)/s
   @csrf ~r/(<input[ \t\r\n]+name="_csrf_token"[ \t\r\n]+type="hidden"[ \t\r\n]+hidden[ \t\r\n]+value=")([^"<>]*)("[ \t\r\n]*\/?>)/
   @state ~r/(<input[ \t\r\n]+type="hidden"[ \t\r\n]+name="state"[ \t\r\n]+value=")([^"<>]*)("[ \t\r\n]*\/?>)/
   @intent ~r/<input[ \t\r\n]+type="hidden"[ \t\r\n]+name="intent"[ \t\r\n]+value="refresh"[ \t\r\n]*\/?>/
@@ -133,7 +134,8 @@ defmodule NewYou.Proof.CommercialCurrencyMarker do
   defp collect_form(:error, _acc), do: {:halt, :error}
 
   defp parsed_form(document, selector, id, attrs) do
-    with {:ok, action} <- exact_value(attrs, "action", [{"id", id}, {"method", "post"}]),
+    with {:ok, action} <-
+           exact_value(attrs, "action", [{"id", id}, {"method", "post"}, {"phx-r", ""}]),
          true <- action in @actions,
          {:ok, "refresh"} <-
            child_value(document, selector, "intent", [{"type", "hidden"}]),

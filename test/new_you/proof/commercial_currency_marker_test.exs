@@ -71,6 +71,9 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
     correct = form("case-refresh", @fields)
 
     for wrong_context <- [
+          String.replace(correct, "<form phx-r ", "<form "),
+          String.replace(correct, "<form phx-r ", ~s(<form phx-r="wrong" )),
+          String.replace(correct, "<form phx-r ", "<form phx-r phx-r "),
           String.replace(correct, ~s(method="post"), ~s(method="get")),
           String.replace(
             correct,
@@ -110,6 +113,30 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
     assert html =~ "case-propose"
   end
 
+  test "pinned Phoenix form renders the exact configured Boolean root attribute" do
+    html =
+      __MODULE__.PinnedForm.render(%{csrf: @csrf, state: @state, __changed__: nil})
+      |> Phoenix.HTML.Safe.to_iodata()
+      |> IO.iodata_to_binary()
+
+    unless String.contains?(html, "ZAR") and not Marker.present?(html) do
+      flunk("pinned form renderer did not satisfy the strict opaque comparison")
+    end
+
+    for replacement <- [
+          "<form ",
+          ~s(<form phx-r="wrong" ),
+          "<form phx-r phx-r ",
+          ~s(<form phx-r data-unknown="other" )
+        ] do
+      changed = String.replace(html, "<form phx-r ", replacement, global: false)
+
+      unless changed != html and Marker.present?(changed) do
+        flunk("pinned form comparator accepted an unverified root attribute")
+      end
+    end
+  end
+
   test "assertion failure contains only a fixed sanitized category" do
     failure =
       assert_raise ExUnit.AssertionError, fn ->
@@ -122,9 +149,48 @@ defmodule NewYou.Proof.CommercialCurrencyMarkerTest do
     refute Exception.message(failure) =~ "sensitive synthetic canary"
   end
 
+  defmodule PinnedForm do
+    use Phoenix.Component
+
+    def render(assigns) do
+      ~H"""
+      <!DOCTYPE html>
+      <html lang="en">
+        <head><meta charset="utf-8" /></head>
+        <body>
+          <main>
+            <.form
+              for={%{}}
+              id="case-refresh"
+              action="/dev/operator/commercial-case/en"
+              method="post"
+              csrf_token={@csrf}
+            >
+              <input type="hidden" name="intent" value="refresh" />
+              <input type="hidden" name="state" value={@state} />
+              <button type="submit">Refresh</button>
+            </.form>
+            <.form
+              for={%{}}
+              id="case-language"
+              action="/dev/operator/commercial-case/af"
+              method="post"
+              csrf_token={@csrf}
+            >
+              <input type="hidden" name="intent" value="refresh" />
+              <input type="hidden" name="state" value={@state} />
+              <button type="submit">Language</button>
+            </.form>
+          </main>
+        </body>
+      </html>
+      """
+    end
+  end
+
   defp doc(meta, body), do: "<!doctype html><html><head>#{meta}</head><body>#{body}</body></html>"
 
   defp form(id, inputs, locale \\ "en"),
     do:
-      ~s(<form action="/dev/operator/commercial-case/#{locale}" method="post" id="#{id}">#{inputs}</form>)
+      ~s(<form phx-r action="/dev/operator/commercial-case/#{locale}" method="post" id="#{id}">#{inputs}</form>)
 end
