@@ -11,7 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import ci_pair, exunit_ci, merge_group_ci as q, newyou_attest
+from tools import ci_pair, exunit_ci, merge_group_ci as q, merge_group_policy as policy, newyou_attest
+from tests.test_merge_group_policy import fixture, public_fixture
 from tools.ci import studio_hosted_test
 from tools import foundation_integrity_routing as routing
 
@@ -46,6 +47,9 @@ class Provider:
         self.refs = {"heads/" + q.PILOT: B, self.env["GITHUB_REF"].removeprefix("refs/"): self.checked[0]}
         self.queue_value = {"id": "queue-1", "configuration": dict(q.CONFIG),
                             "entries": {"totalCount": count, "pageInfo": {"hasNextPage": False}, "nodes": []}}
+        admin_data = fixture()
+        self.certified = policy.capture(**admin_data, admin=True, actor=policy.ADMIN)
+        self.rule_data = public_fixture(admin_data)
         self.prs, self.review_rows, self.commits = {}, {}, {}
         self.git_commits = {row[0]: row for row in NODES + SOURCES}
         self.changes, self.source_files = {}, {}
@@ -82,7 +86,7 @@ class Provider:
             scope_record = {"schema": q.SCOPE, "ticket": "WELL-571", "plane_decision": UUID,
                             "decision": "eligible", "local_required": False, "manual_required": False,
                             "rights_required": False, "hold": False, "pr": number, "head": head,
-                            "base_ref": q.PILOT, "path": path, "blob": blob}
+                            "base_ref": q.PILOT, "path": path, "blob": blob, "policy": copy.deepcopy(self.certified)}
             self.review_rows[number] = [
                 self.review(number, head, 10 * number, "COMMENTED", json.dumps(scope_record)),
                 self.review(number, head, 10 * number + 1, "APPROVED", "scoped pilot approval"),
@@ -96,8 +100,8 @@ class Provider:
                 "submitted_at": f"2026-12-30T10:00:{rid:02d}Z",
                 "html_url": f"https://github.com/{q.REPO}/pull/{number}#pullrequestreview-{rid}"}
 
-    def rules(self):
-        pass
+    def rules(self, queue_id):
+        return policy.capture(**{**self.rule_data, "queue_id": queue_id})
 
     def ref(self, ref):
         return self.refs[ref]
@@ -153,6 +157,8 @@ class MergeGroupContractTest(unittest.TestCase):
             self.assertEqual(binding["head"], provider.checked[0])  # Actions head, not member head.
             self.assertNotIn("pr", binding)
             self.assertEqual(binding["base"], B)
+            self.assertEqual(binding["policy"], provider.certified)
+            self.assertTrue(all(len(m["scope_sha256"]) == 64 for m in binding["entries"]))
             self.assertEqual([m["pr"] for m in binding["entries"]], list(range(1, count + 1)))
             self.assertEqual([m["source_head"] for m in binding["entries"]], [H1, H2][:count])
             self.assertEqual(binding["event_base"], B if count == 1 else G1)
@@ -218,6 +224,15 @@ class MergeGroupContractTest(unittest.TestCase):
                 body=json.dumps({**json.loads(p.review_rows[2][0]["body"]), "local_required": True})),
             "scope-withdrawn": lambda p: p.review_rows[2].append(
                 p.review(2, H2, 22, "COMMENTED", '{"schema":"newyou-merge-queue-pilot-scope/v1"}')),
+            "old-scope-schema": lambda p: p.review_rows[2][0].update(
+                body=json.dumps({**json.loads(p.review_rows[2][0]["body"]), "schema": "newyou-merge-queue-pilot-scope/v1"})),
+            "scope-body-edited-same-review-id": lambda p: p.review_rows[2][0].update(
+                body=json.dumps({**json.loads(p.review_rows[2][0]["body"]),
+                                 "plane_decision": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"})),
+            "same-config-new-provider-revision": lambda p: p.rule_data["pilot_rule"].update(
+                updated_at="2026-12-30T07:00:00.169Z"),
+            "visible-bypass-contradicts-witness": lambda p: p.rule_data["main_rule"].update(
+                bypass_actors=[{"actor_id": 1}]),
             "config": lambda p: p.queue_value["configuration"].update(mergingStrategy="HEADGREEN"),
             "paginated": lambda p: p.queue_value["entries"]["pageInfo"].update(hasNextPage=True),
             "unknown-path": lambda p: p.changes.update({G2: ("lib/new_you/runtime.ex", L2)}),
@@ -296,84 +311,77 @@ class MergeGroupContractTest(unittest.TestCase):
             verify.assert_called_once_with(binding, provider)
             self.assertEqual(json.loads(output.getvalue()), expected)
 
-    def test_provider_rule_readback_requires_exact_bypass_free_protected_pilot(self):
+    def test_provider_rule_readback_returns_only_visible_observation_and_fails_closed(self):
         api = q.GitHub()
-        rid = 123
-        pull = {"allowed_merge_methods": ["merge"], "required_approving_review_count": 1,
-                "require_code_owner_review": True, "dismiss_stale_reviews_on_push": True,
-                "require_last_push_approval": True, "required_review_thread_resolution": True}
-        rules = [{"type": "pull_request", "parameters": pull},
-                 {"type": "required_status_checks", "parameters": {
-                     "strict_required_status_checks_policy": False, "do_not_enforce_on_create": False,
-                     "required_status_checks": [{"context": "Foundation Integrity", "integration_id": 15368}]}},
-                 {"type": "non_fast_forward"}, {"type": "deletion"},
-                 {"type": "merge_queue", "parameters": dict(q.REST_CONFIG)}]
-        configured = {"id": rid, "source": q.REPO, "source_type": "Repository", "target": "branch",
-                      "enforcement": "active", "bypass_actors": [], "current_user_can_bypass": "never",
-                      "conditions": {"ref_name": {"include": [f"refs/heads/{q.PILOT}"], "exclude": []}},
-                      "rules": rules}
-        effective = [{**row, "ruleset_id": rid, "ruleset_source": q.REPO,
-                      "ruleset_source_type": "Repository"} for row in rules]
-        main_rules = copy.deepcopy(rules[:-1])
-        main_rules[1]["parameters"]["strict_required_status_checks_policy"] = True
-        main_rules[1]["parameters"]["required_status_checks"] = [{"context": "Foundation Integrity"}]
-        main_configured = {**copy.deepcopy(configured), "id": 24191860,
-                           "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
-                           "rules": main_rules}
-        main_effective = [{**row, "ruleset_id": 24191860, "ruleset_source": q.REPO,
-                           "ruleset_source_type": "Repository"} for row in main_rules]
+        data = public_fixture()
         def response(path):
-            if path == f"repos/{q.REPO}":
-                return {"id": q.REPO_ID, "full_name": q.REPO, "visibility": "public",
-                        "private": False, "default_branch": "main"}
-            if path.endswith("/branches/main") and "/rules/" not in path:
-                return {"name": "main", "protected": True}
-            if path.endswith("/rules/branches/main"):
-                return main_effective
-            if path.endswith("/rulesets/24191860"):
-                return main_configured
-            if "/rules/branches/" in path:
-                return effective
-            if f"/rulesets/{rid}" in path:
-                return configured
-            if "/git/ref/" in path:
-                return {"ref": "refs/heads/" + q.PILOT, "object": {"type": "commit", "sha": B}}
+            endpoints = {
+                f"repos/{q.REPO}": "repo",
+                f"repos/{q.REPO}/branches/main": "main_branch",
+                f"repos/{q.REPO}/rules/branches/main": "main_effective",
+                f"repos/{q.REPO}/rulesets/24191860?includes_parents=true": "main_rule",
+                f"repos/{q.REPO}/branches/{q.PILOT}": "pilot_branch",
+                f"repos/{q.REPO}/rules/branches/{q.PILOT}": "pilot_effective",
+                f"repos/{q.REPO}/rulesets/123?includes_parents=true": "pilot_rule",
+            }
+            if path in endpoints:
+                return data[endpoints[path]]
             raise AssertionError(path)
-        with patch.object(api, "api", side_effect=response), \
+        with patch.object(api, "fresh", side_effect=response), patch.object(api, "ref", return_value=B), \
                 patch.object(q.subprocess, "check_output", return_value=newyou_attest.CODEOWNERS):
-            api.rules()
-            configured["bypass_actors"] = [{"actor_id": 1}]
-            with self.assertRaisesRegex(ValueError, "bypass-free"):
-                api.rules()
-            configured["bypass_actors"] = []
-            configured["current_user_can_bypass"] = "always"
-            with self.assertRaisesRegex(ValueError, "bypass-free"):
-                api.rules()
-            configured["current_user_can_bypass"] = "never"
-            rules[-1]["parameters"]["max_entries_to_merge"] = 2
-            with self.assertRaisesRegex(ValueError, "REST native queue configuration"):
-                api.rules()
-            rules[-1]["parameters"]["max_entries_to_merge"] = 1
-            effective.append({"type": "creation", "ruleset_id": rid,
-                              "ruleset_source": q.REPO, "ruleset_source_type": "Repository"})
+            observed = api.rules("queue-1")
+            self.assertEqual(observed, policy.capture(**data))
+            self.assertNotIn("admin", observed)
+            self.assertNotIn("bypass_actors", observed["pilot"])
+            for key, value in (("bypass_actors", [{"actor_id": 1}]), ("current_user_can_bypass", "always")):
+                data["pilot_rule"][key] = value
+                with self.assertRaisesRegex(ValueError, "contradictory"):
+                    api.rules("queue-1")
+                del data["pilot_rule"][key]
+            for kind, value in (("pilot", 2), ("main", 1)):
+                if kind == "pilot":
+                    data["pilot_rule"]["rules"][-1]["parameters"]["max_entries_to_merge"] = value
+                    with self.assertRaisesRegex(ValueError, "effective protection parameters"):
+                        api.rules("queue-1")
+                    data["pilot_rule"]["rules"][-1]["parameters"]["max_entries_to_merge"] = 1
+                else:
+                    data["main_rule"]["rules"][1]["parameters"]["required_status_checks"][0]["integration_id"] = value
+                    with self.assertRaisesRegex(ValueError, "effective protection parameters"):
+                        api.rules("queue-1")
+                    del data["main_rule"]["rules"][1]["parameters"]["required_status_checks"][0]["integration_id"]
+            data["pilot_effective"].append({"type": "creation", "ruleset_id": 123,
+                 "ruleset_source": q.REPO, "ruleset_source_type": "Repository"})
             with self.assertRaisesRegex(ValueError, "unexpected exact protection set"):
-                api.rules()
-            effective.pop()
-            main_effective.append({**effective[-1], "ruleset_id": 24191860})
-            with self.assertRaisesRegex(ValueError, "unexpected exact protection set"):
-                api.rules()
-            main_effective.pop()
-            main_rules[1]["parameters"]["required_status_checks"][0]["integration_id"] = 1
-            with self.assertRaisesRegex(ValueError, "main required native protection"):
-                api.rules()
-            del main_rules[1]["parameters"]["required_status_checks"][0]["integration_id"]
-            effective[0] = {**effective[0], "parameters": dict(pull, required_review_thread_resolution=False)}
-            with self.assertRaisesRegex(ValueError, "protection source or parameters"):
-                api.rules()
-            effective[0] = {**effective[0], "parameters": pull}
-            rules[1]["parameters"]["required_status_checks"][0]["integration_id"] = 1
-            with self.assertRaisesRegex(ValueError, "producer"):
-                api.rules()
+                api.rules("queue-1")
+
+    def test_v2_scope_must_be_current_shared_and_authentically_admin_certified(self):
+        for mutation in (
+            lambda r: r.pop("policy"),
+            lambda r: r["policy"]["admin"].update(id=1),
+            lambda r: r["policy"]["pilot"].update(bypass_actors=[{"actor_id": 99}]),
+            lambda r: r["policy"]["pilot"].update(effective_sha256="f"*64),
+        ):
+            provider = Provider()
+            stale = json.loads(provider.review_rows[2][0]["body"])
+            mutation(stale)
+            provider.review_rows[2][0]["body"] = json.dumps(stale)
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                provider.bind()
+        provider = Provider()
+        binding = provider.bind()
+        old = {**binding, "kind": "merge-group-pair-v1"}
+        with self.assertRaises(ValueError):
+            q.validate_binding(old)
+
+    def test_final_live_policy_read_cannot_reuse_earlier_public_revision(self):
+        provider = Provider()
+        binding = provider.bind()
+        public = provider.rules("queue-1")
+        drift = copy.deepcopy(provider.rule_data)
+        drift["pilot_rule"]["updated_at"] = "2026-12-30T07:00:00.169Z"
+        with patch.object(provider, "rules", side_effect=[public, policy.capture(**drift)]):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                provider.recheck(binding)
 
     def test_native_pilot_requires_each_exact_source_blob_and_registered_identity(self):
         binding = Provider().bind()

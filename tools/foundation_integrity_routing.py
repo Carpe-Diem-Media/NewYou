@@ -96,6 +96,7 @@ APPLICATION_FILES = frozenset(
         "tools/exunit_ci.py",
         "tools/ci_pair.py",
         "tools/merge_group_ci.py",
+        "tools/merge_group_policy.py",
         "tools/merge_group_attestation.py",
         ".github/workflows/draft-source.yml",
         "tools/local_verification.py",

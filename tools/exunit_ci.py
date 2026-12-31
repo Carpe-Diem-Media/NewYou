@@ -370,7 +370,7 @@ def fingerprint(files):
 
 def require_pilot_inventory(binding, files, identities):
     """Each admitted pilot member must actually declare and execute a test."""
-    if binding.get("kind") != "merge-group-pair-v1":
+    if binding.get("kind") != "merge-group-pair-v2":
         return
     for entry in binding["entries"]:
         require(files.get(entry["path"]) == entry["blob"]
@@ -437,7 +437,7 @@ def exact_attempt_jobs(api, binding):
                                   "PROD environment exclusion"}
     expected = {"conclusion": "success", "run_id": binding["run"],
                 "run_attempt": binding["attempt"], "head_sha": binding["head"]}
-    if binding.get("kind") == "merge-group-pair-v1":
+    if binding.get("kind") == "merge-group-pair-v2":
         expected.update(runner_group_name="GitHub Actions", labels=["ubuntu-latest"])
     for delay in (*JOB_METADATA_RETRY_DELAYS, None):
         jobs = unique(github(endpoint)["jobs"], "name")
@@ -484,7 +484,7 @@ def verified_job(evidence, jobs, artifacts, name, key, binding):
     require(job["conclusion"] == "success" and job["run_id"] == binding["run"]
             and job["run_attempt"] == binding["attempt"] and job["head_sha"] == binding["head"],
             f"{name}: missing, failed or stale job")
-    if binding.get("kind") == "merge-group-pair-v1":
+    if binding.get("kind") == "merge-group-pair-v2":
         require(job.get("runner_group_name") == "GitHub Actions"
                 and job.get("labels") == ["ubuntu-latest"], f"{name}: pilot runner differs")
     artifact = artifacts.get(key)

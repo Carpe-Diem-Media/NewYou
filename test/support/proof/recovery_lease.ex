@@ -80,7 +80,7 @@ defmodule NewYou.Proof.RecoveryLease do
            }
          } <- event,
          %{
-           "kind" => "merge-group-pair-v1",
+           "kind" => "merge-group-pair-v2",
            "event" => "merge_group",
            "repository" => "Carpe-Diem-Media/NewYou",
            "repository_id" => 1_332_946_467,
@@ -91,11 +91,18 @@ defmodule NewYou.Proof.RecoveryLease do
            "event_base" => ^base,
            "group_ref" => ^ref,
            "base_ref" => "well-571-merge-queue-pilot",
+           "queue_id" => queue_id,
+           "policy" => %{
+             "schema" => "newyou-pilot-admin-policy/v1",
+             "repository_id" => 1_332_946_467,
+             "queue_id" => queue_id
+           },
            "run" => run,
            "attempt" => attempt,
            "entries" => entries
          } <- binding do
       not Map.has_key?(event, "pull_request") and not Map.has_key?(binding, "pr") and
+        valid_group_queue?(queue_id) and
         valid_group_identity?(head, tree, base, ref, run, attempt) and
         valid_group_members?(entries, head, tree, base) and
         valid_group_env?(env, head, ref, run, attempt)
@@ -105,6 +112,8 @@ defmodule NewYou.Proof.RecoveryLease do
   end
 
   def valid_group_context?(_, _, _), do: false
+
+  defp valid_group_queue?(queue_id), do: is_binary(queue_id) and byte_size(queue_id) > 0
 
   defp valid_group_identity?(head, tree, base, ref, run, attempt) do
     prefix = "refs/heads/gh-readonly-queue/well-571-merge-queue-pilot/"

@@ -50,7 +50,7 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
     }
 
     binding = %{
-      "kind" => "merge-group-pair-v1",
+      "kind" => "merge-group-pair-v2",
       "event" => "merge_group",
       "repository" => "Carpe-Diem-Media/NewYou",
       "repository_id" => 1_332_946_467,
@@ -61,6 +61,12 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
       "event_base" => base,
       "group_ref" => ref,
       "base_ref" => "well-571-merge-queue-pilot",
+      "queue_id" => "pilot-queue",
+      "policy" => %{
+        "schema" => "newyou-pilot-admin-policy/v1",
+        "repository_id" => 1_332_946_467,
+        "queue_id" => "pilot-queue"
+      },
       "run" => 10,
       "attempt" => 2,
       "entries" => [%{"candidate" => head, "tree" => tree, "base" => base}]
@@ -94,6 +100,20 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
              env,
              event,
              Map.put(binding, "kind", "integration-pair-v1")
+           )
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             Map.put(binding, "kind", "merge-group-pair-v1")
+           )
+
+    refute RecoveryLease.valid_group_context?(env, event, Map.delete(binding, "policy"))
+
+    refute RecoveryLease.valid_group_context?(
+             env,
+             event,
+             put_in(binding, ["policy", "queue_id"], "other")
            )
 
     refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "pr", 1))

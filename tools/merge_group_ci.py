@@ -13,13 +13,14 @@ import subprocess
 from datetime import datetime
 from urllib.parse import quote
 
-from tools import ci_attestation, newyou_attest
+from tools import ci_attestation, merge_group_policy as policy, newyou_attest
 
 REPO = newyou_attest.REPOSITORY
 REPO_ID = newyou_attest.REPOSITORY_ID
 PILOT = "well-571-merge-queue-pilot"
-KIND = "merge-group-pair-v1"
-SCOPE = "newyou-merge-queue-pilot-scope/v1"
+KIND = "merge-group-pair-v2"
+SCOPE = "newyou-merge-queue-pilot-scope/v2"
+SCOPE_PREFIX = "newyou-merge-queue-pilot-scope/"
 SHA = re.compile(r"[0-9a-f]{40}")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 PILOT_PATH = re.compile(r"test/new_you/merge_queue_pilot_[a-z0-9]+_test\.exs")
@@ -32,21 +33,16 @@ CONFIG = {
     "minimumEntriesToMergeWaitTime": 60, "mergeMethod": "MERGE",
     "mergingStrategy": "ALLGREEN",
 }
-REST_CONFIG = {
-    "check_response_timeout_minutes": 45, "max_entries_to_build": 2,
-    "max_entries_to_merge": 1, "min_entries_to_merge": 1,
-    "min_entries_to_merge_wait_minutes": 1, "merge_method": "MERGE",
-    "grouping_strategy": "ALLGREEN",
-}
+REST_CONFIG = policy.REST_CONFIG
 MEMBER_FIELDS = {
     "entry_id", "position", "pr", "source_head", "source_ref", "source_tree",
     "base", "candidate", "tree", "author", "approval_review", "scope_review",
-    "plane_decision", "path", "blob",
+    "plane_decision", "path", "blob", "scope_sha256",
 }
 BINDING_FIELDS = {
     "kind", "event", "repository", "repository_id", "head_repository_id",
     "sha", "head", "tree", "base", "event_base", "base_ref", "group_ref",
-    "run", "attempt", "queue_id", "entries",
+    "run", "attempt", "queue_id", "entries", "policy",
 }
 
 
@@ -276,11 +272,13 @@ def run_context(identity, provider):
     return provider_time(record.get("run_started_at"))
 
 
-def scope_review(pr, reviews, node, path, blob, approval, start):
+def scope_review(pr, reviews, node, path, blob, approval, start, public_policy):
     counterpart = newyou_attest.counterpart(pr["user"])
+    require(counterpart == newyou_attest.FOUNDER_LOGIN,
+            "pilot scope must be the independent authenticated founder administrator")
     eligible = [r for r in reviews if r.get("user", {}).get("login") == counterpart
                 and r.get("user", {}).get("id") == newyou_attest.PR_ACCOUNTS[counterpart]
-                and isinstance(r.get("body"), str) and SCOPE in r["body"]]
+                and isinstance(r.get("body"), str) and SCOPE_PREFIX in r["body"]]
     require(eligible and all(positive(r.get("id")) for r in eligible), "pilot scope review absent")
     review = max(eligible, key=lambda r: r["id"])
     require(review.get("state") == "COMMENTED" and review.get("commit_id") == node["source_head"]
@@ -296,20 +294,24 @@ def scope_review(pr, reviews, node, path, blob, approval, start):
     require(not any(r.get("user", {}).get("id") == newyou_attest.PR_ACCOUNTS[counterpart]
                     and r["id"] > review["id"]
                     and (r.get("state") in ("CHANGES_REQUESTED", "DISMISSED")
-                         or SCOPE in (r.get("body") or "")) for r in reviews),
+                         or SCOPE_PREFIX in (r.get("body") or "")) for r in reviews),
             "newer scope or hold supersedes member")
     record = strict_json(review["body"])
     require(isinstance(record, dict) and valid_uuid(record.get("plane_decision")),
             "missing owner-authorized pilot Plane decision")
+    certified = policy.verify_policy(record.get("policy"), public_policy)
+    require(all(provider_time(certified[k]["updated_at"]) <= scope_time for k in ("main", "pilot")),
+            "admin scope predates the current provider policy revision")
     expected = {"schema": SCOPE, "ticket": "WELL-571", "plane_decision": record["plane_decision"],
                 "decision": "eligible", "local_required": False, "manual_required": False,
                 "rights_required": False, "hold": False, "pr": pr["number"],
-                "head": node["source_head"], "base_ref": PILOT, "path": path, "blob": blob}
+                "head": node["source_head"], "base_ref": PILOT, "path": path, "blob": blob,
+                "policy": certified}
     require(same_json(record, expected), "pilot eligibility scope is not exact or asks to waive another gate")
-    return review["id"], record["plane_decision"]
+    return review["id"], record["plane_decision"], policy.digest(record), certified
 
 
-def member_evidence(node, row, provider, start, change=pilot_change, commit_tree=checkout_commit):
+def member_evidence(node, row, provider, start, public_policy, change=pilot_change, commit_tree=checkout_commit):
     queued = member_row(row, node)
     pr = provider.pr(queued["number"])
     source, base = pr["head"], pr["base"]
@@ -321,6 +323,7 @@ def member_evidence(node, row, provider, start, change=pilot_change, commit_tree
         require(repo.get("id") == REPO_ID and repo.get("full_name") == REPO, "fork or wrong PR repository")
     no_hold(pr)
     author = newyou_attest.pr_account(pr["user"])
+    require(author == newyou_attest.AGENT_LOGIN, "isolated v2 pilot source must be independently founder-reviewed JC-Agents")
     signed = provider.commit(node["source_head"])
     source_tree = commit_tree(node["source_head"])[1]
     verification = signed.get("commit", {}).get("verification", {})
@@ -336,11 +339,11 @@ def member_evidence(node, row, provider, start, change=pilot_change, commit_tree
     approval = ci_attestation.verify_native_review(pr, reviews)
     path, blob = change(node)
     source_files(pr, provider, path, blob)
-    scope, plane = scope_review(pr, reviews, node, path, blob, approval, start)
+    scope, plane, scope_sha, certified = scope_review(pr, reviews, node, path, blob, approval, start, public_policy)
     return {**node, "entry_id": row["id"], "position": row["position"], "pr": pr["number"],
             "source_ref": source["ref"], "source_tree": source_tree, "author": author,
             "approval_review": approval["id"], "scope_review": scope, "plane_decision": plane,
-            "path": path, "blob": blob}
+            "path": path, "blob": blob, "scope_sha256": scope_sha}, certified
 
 
 def validate_binding(binding):
@@ -354,6 +357,8 @@ def validate_binding(binding):
             and binding["sha"] == binding["head"] and positive(binding["run"])
             and positive(binding["attempt"]) and text(binding["queue_id"]),
             "invalid merge-group binding")
+    policy.validate_policy(binding["policy"])
+    require(binding["policy"]["queue_id"] == binding["queue_id"], "policy witness queue differs")
     rows = binding["entries"]
     require(isinstance(rows, list) and 1 <= len(rows) <= MAX_PREFIX
             and all(isinstance(row, dict) and set(row) == MEMBER_FIELDS for row in rows),
@@ -365,8 +370,9 @@ def validate_binding(binding):
                 and row["candidate"] not in (prior, row["source_head"])
                 and positive(row["pr"]) and text(row["entry_id"]) and ref_name(row["source_ref"])
                 and type(row["position"]) is int and row["position"] >= 0
-                and isinstance(row["author"], str) and row["author"] in newyou_attest.PR_ACCOUNTS
+                and row["author"] == newyou_attest.AGENT_LOGIN
                 and positive(row["scope_review"]) and positive(row["approval_review"])
+                and isinstance(row["scope_sha256"], str) and policy.SHA256.fullmatch(row["scope_sha256"])
                 and row["scope_review"] < row["approval_review"] and valid_uuid(row["plane_decision"])
                 and isinstance(row["path"], str) and PILOT_PATH.fullmatch(row["path"]),
                 "invalid member identity/ordered ancestry/scope")
@@ -383,7 +389,6 @@ def validate_binding(binding):
 
 def bind(payload, env, checked, provider, read_commit=checkout_commit, change=pilot_change):
     identity = event_identity(payload, env, checked)
-    provider.rules()
     start = run_context(identity, provider)
     root = provider.ref("heads/" + PILOT)
     require(provider.ref(identity["group_ref"].removeprefix("refs/")) == identity["sha"],
@@ -391,10 +396,15 @@ def bind(payload, env, checked, provider, read_commit=checkout_commit, change=pi
     nodes = merge_spine(root, checked, read_commit)
     queue = provider.queue()
     ordered = queue_entries(queue)
+    public_policy = provider.rules(queue["id"])
     require(len(ordered) >= len(nodes), "native queue does not contain full ordered group")
-    entries = [member_evidence(node, row, provider, start, change, read_commit)
-               for node, row in zip(nodes, ordered)]
-    binding = validate_binding({**identity, "base": root, "queue_id": queue["id"], "entries": entries})
+    pairs = [member_evidence(node, row, provider, start, public_policy, change, read_commit)
+             for node, row in zip(nodes, ordered)]
+    certified = pairs[0][1]
+    require(all(same_json(witness, certified) for _, witness in pairs),
+            "pilot members have mixed admin policy scope witnesses")
+    binding = validate_binding({**identity, "base": root, "queue_id": queue["id"],
+                                "entries": [row for row, _ in pairs], "policy": certified})
     recheck(binding, provider, read_commit, change)
     return binding
 
@@ -408,7 +418,7 @@ def pinned(payload, env, checked, value):
     return binding
 
 
-def verify_landed(row, provider, start):
+def verify_landed(row, provider, start, public_policy, certified):
     pr = provider.pr(row["pr"])
     require(pr.get("number") == row["pr"] and pr.get("state") == "closed"
             and pr.get("merged") is True and pr.get("merge_commit_sha") == row["candidate"]
@@ -425,15 +435,16 @@ def verify_landed(row, provider, start):
     source_files(pr, provider, row["path"], row["blob"])
     reviews = provider.reviews(row["pr"])
     approval = ci_attestation.verify_native_review(pr, reviews)
-    scope, plane = scope_review(pr, reviews, row, row["path"], row["blob"], approval, start)
+    scope, plane, scope_sha, witness = scope_review(
+        pr, reviews, row, row["path"], row["blob"], approval, start, public_policy)
     require(approval["id"] == row["approval_review"] and scope == row["scope_review"]
-            and plane == row["plane_decision"], "landed prefix review/scope differs")
+            and plane == row["plane_decision"] and scope_sha == row["scope_sha256"]
+            and same_json(witness, certified), "landed prefix review/scope/policy differs")
 
 
 def recheck(binding, provider, read_commit=checkout_commit, change=pilot_change):
     """Allow only an exactly landed prefix, never speculative churn/reassociation."""
     validate_binding(binding)
-    provider.rules()
     start = run_context(binding, provider)
     require(provider.ref(binding["group_ref"].removeprefix("refs/")) == binding["sha"],
             "native group reference changed/removed")
@@ -442,16 +453,19 @@ def recheck(binding, provider, read_commit=checkout_commit, change=pilot_change)
     roots = [binding["base"], *(row["candidate"] for row in entries[:-1])]
     require(current in roots, "pilot base changed outside bound proper prefix")
     landed = roots.index(current)
-    for row in entries[:landed]:
-        verify_landed(row, provider, start)
     queue = provider.queue()
     require(queue.get("id") == binding["queue_id"], "native queue identity replaced")
     ordered = queue_entries(queue)
+    public_policy = provider.rules(queue["id"])
+    certified = policy.verify_policy(binding["policy"], public_policy)
+    for row in entries[:landed]:
+        verify_landed(row, provider, start, public_policy, certified)
     remaining = entries[landed:]
     require(len(ordered) >= len(remaining), "native queue member removed")
     for expected, actual in zip(remaining, ordered):
         node = {key: expected[key] for key in ("candidate", "tree", "base", "source_head")}
-        observed = member_evidence(node, actual, provider, start, change, read_commit)
+        observed, witness = member_evidence(node, actual, provider, start, public_policy, change, read_commit)
+        require(same_json(witness, certified), "member admin policy scope changed")
         # Position may shift ONLY because an exact preceding member actually landed.
         require(observed["position"] == expected["position"] - landed,
                 "native queue order changed")
@@ -461,6 +475,20 @@ def recheck(binding, provider, read_commit=checkout_commit, change=pilot_change)
             and provider.ref(binding["group_ref"].removeprefix("refs/")) == binding["sha"],
             "pilot base/group changed while rechecking")
     require(run_context(binding, provider) == start, "native run changed while rechecking")
+    final_queue = provider.queue()
+    require(final_queue.get("id") == binding["queue_id"], "native queue identity changed while rechecking")
+    final_ordered = queue_entries(final_queue)
+    require(len(final_ordered) >= len(remaining), "native queue member removed during final policy read")
+    for expected, actual in zip(remaining, final_ordered):
+        node = {key: expected[key] for key in ("candidate", "tree", "base", "source_head")}
+        pr = member_row(actual, node)
+        require(pr["number"] == expected["pr"] and actual["id"] == expected["entry_id"]
+                and actual["position"] == expected["position"] - landed,
+                "native queue membership changed during final policy read")
+    policy.verify_policy(certified, provider.rules(final_queue["id"]))
+    require(provider.ref("heads/" + PILOT) == current
+            and provider.ref(binding["group_ref"].removeprefix("refs/")) == binding["sha"],
+            "pilot base/group changed during final policy read")
     return {"binding": binding, "status": "verified", "current_base": current,
             "landed_prefix": [row["candidate"] for row in entries[:landed]]}
 
@@ -486,18 +514,6 @@ query($owner:String!, $name:String!, $branch:String!) {
  }
 }
 """
-
-
-def exact_rules(configured, effective, ruleset_id, expected):
-    left = {row["type"]: row for row in configured}
-    right = {row["type"]: row for row in effective}
-    require(len(left) == len(configured) and len(right) == len(effective)
-            and set(left) == set(right) == expected, "unexpected exact protection set")
-    require(all(row.get("ruleset_id") == ruleset_id and row.get("ruleset_source") == REPO
-                and row.get("ruleset_source_type") == "Repository" for row in effective)
-            and all(same_json(left[key].get("parameters"), right[key].get("parameters")) for key in expected),
-            "effective protection source or parameters differ")
-    return left
 
 
 class GitHub:
@@ -548,56 +564,31 @@ class GitHub:
     def commit(self, sha):
         return self.api(f"repos/{REPO}/commits/{sha}")
 
-    def rules(self):
-        repo = self.api(f"repos/{REPO}")
-        main = self.api(f"repos/{REPO}/branches/main")
-        main_rule = self.api(f"repos/{REPO}/rulesets/24191860")
-        main_effective = self.api(f"repos/{REPO}/rules/branches/main")
-        ci_attestation.verify_trust_mode("public-protected", repo, main, main_rule, main_effective)
-        ci_attestation.verify_native_review_rules(main_effective)
-        main_types = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
-        require(same_json(main_rule.get("conditions"),
-                          {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}),
-                "main rule target differs")
-        main_rules = exact_rules(main_rule["rules"], main_effective, 24191860, main_types)
-        ci_attestation.verify_native_review_rules(main_rule["rules"])
-        require(same_json(main_rules["required_status_checks"].get("parameters"), {
-            "do_not_enforce_on_create": False, "strict_required_status_checks_policy": True,
-            "required_status_checks": [{"context": "Foundation Integrity"}],
-        }), "main required native protection differs")
-        rules = self.api(f"repos/{REPO}/rules/branches/{quote(PILOT, safe='')}")
-        require(isinstance(rules, list), "pilot effective rules unavailable")
-        queues = [row for row in rules if row.get("type") == "merge_queue"]
+    def fresh(self, path):
+        return policy.fresh_json(path)
+
+    def rules(self, queue_id):
+        """Only fresh live visible protections. Admin evidence comes from the exact scope."""
+        repo = self.fresh(f"repos/{REPO}")
+        main = self.fresh(f"repos/{REPO}/branches/main")
+        main_rule = self.fresh(f"repos/{REPO}/rulesets/{policy.MAIN_ID}?includes_parents=true")
+        main_effective = self.fresh(f"repos/{REPO}/rules/branches/main")
+        pilot = self.fresh(f"repos/{REPO}/branches/{quote(PILOT, safe='')}")
+        effective = self.fresh(f"repos/{REPO}/rules/branches/{quote(PILOT, safe='')}")
+        require(isinstance(effective, list), "pilot effective rules unavailable")
+        queues = [row for row in effective if row.get("type") == "merge_queue"]
         require(len(queues) == 1 and positive(queues[0].get("ruleset_id"))
-                and queues[0]["ruleset_id"] != 24191860 and queues[0].get("ruleset_source") == REPO
+                and queues[0]["ruleset_id"] != policy.MAIN_ID
+                and queues[0].get("ruleset_source") == REPO
                 and queues[0].get("ruleset_source_type") == "Repository",
                 "pilot queue rule missing or ambiguous")
-        rid = queues[0]["ruleset_id"]
-        effective = rules
-        require(all(row.get("ruleset_id") == rid and row.get("ruleset_source") == REPO
-                    and row.get("ruleset_source_type") == "Repository" for row in effective),
-                "pilot effective rule source differs")
-        configured = self.api(f"repos/{REPO}/rulesets/{rid}")
-        require(configured.get("id") == rid and configured.get("source") == REPO
-                and configured.get("source_type") == "Repository" and configured.get("target") == "branch"
-                and configured.get("enforcement") == "active" and configured.get("bypass_actors") == []
-                and configured.get("current_user_can_bypass") == "never"
-                and same_json(configured.get("conditions"),
-                              {"ref_name": {"include": [f"refs/heads/{PILOT}"], "exclude": []}}),
-                "pilot ruleset is not exact active bypass-free branch scope")
-        types = exact_rules(configured["rules"], effective, rid, main_types | {"merge_queue"})
-        ci_attestation.verify_native_review_rules(configured["rules"])
-        require(all(same_json(types[k].get("parameters"), main_rules[k].get("parameters"))
-                    for k in ("pull_request", "non_fast_forward", "deletion")),
-                "pilot must retain exact existing main review and branch protections")
-        require(same_json(types["merge_queue"].get("parameters"), REST_CONFIG),
-                "pilot REST native queue configuration differs")
-        require(same_json(types["required_status_checks"].get("parameters"), {
-            "do_not_enforce_on_create": False, "strict_required_status_checks_policy": False,
-            "required_status_checks": [{"context": "Foundation Integrity", "integration_id": 15368}],
-        }), "pilot required native check is not the exact Foundation producer")
+        configured = self.fresh(f"repos/{REPO}/rulesets/{queues[0]['ruleset_id']}?includes_parents=true")
+        require(configured.get("id") == queues[0]["ruleset_id"], "pilot ruleset identity differs")
+        observed = policy.capture(repo, main, main_rule, main_effective, pilot, configured,
+                                  effective, queue_id)
         # Existing reviewed CODEOWNERS must still govern the tested pilot base.
         owners = subprocess.check_output(
             ["git", "show", f"{self.ref('heads/' + PILOT)}:.github/CODEOWNERS"], text=True, timeout=30
         )
         require(owners == newyou_attest.CODEOWNERS, "pilot CODEOWNERS differs from reviewed authority")
+        return observed
