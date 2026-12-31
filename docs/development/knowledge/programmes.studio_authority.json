@@ -1,0 +1,601 @@
+{
+  "schema_version": 1,
+  "capability_id": "programmes.studio_authority",
+  "purpose": "WELL-558 proves that current Identity authority controls one private working name on an empty unpublished Programme.",
+  "implementing_tickets": [
+    "WELL-558"
+  ],
+  "implementation_revision": {
+    "git_sha": "5b0415687902ad9bd0f1b762c33cf87198e76a53",
+    "semantics": "Committed source and disposable proof, before this map update."
+  },
+  "authoritative_domain": "Programmes & Challenges",
+  "collaborating_domains": [
+    {
+      "domain": "Identity & Access",
+      "interface": "NewYou.Identity.Studio",
+      "ownership": "Current staff session, MFA, purpose, decisions and grants. Retains source confirmation of rejected E1 attempts during an Audit outage.",
+      "source_ids": [
+        "identity",
+        "elevation",
+        "grant",
+        "rejection"
+      ]
+    },
+    {
+      "domain": "Audit & Evidence",
+      "interface": "NewYou.Audit.StudioEvent",
+      "ownership": "Append-only admissions and outcomes. Existing E2 obligations handle revocation.",
+      "source_ids": [
+        "audit",
+        "narrow"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Programmes",
+      "resource": "NewYou.Programmes.Programme",
+      "actions": [
+        "establish",
+        "read",
+        "rename",
+        "change_eligibility"
+      ],
+      "caller_boundary": "Private owner actions. Use the scoped proof interfaces.",
+      "source_ids": [
+        "programme"
+      ]
+    },
+    {
+      "domain": "NewYou.Programmes",
+      "resource": "NewYou.Programmes.RenameReceipt",
+      "actions": [
+        "read",
+        "record"
+      ],
+      "caller_boundary": "Private owner actions. Use the scoped proof interfaces.",
+      "source_ids": [
+        "receipt"
+      ]
+    },
+    {
+      "domain": "NewYou.Identity",
+      "resource": "NewYou.Identity.IdentityGrant",
+      "actions": [
+        "read",
+        "assign_programme",
+        "revoke"
+      ],
+      "caller_boundary": "Private owner actions. Use the scoped proof interfaces.",
+      "source_ids": [
+        "grant"
+      ]
+    },
+    {
+      "domain": "NewYou.Identity",
+      "resource": "NewYou.Identity.StudioDecision",
+      "actions": [
+        "read",
+        "approve",
+        "withdraw"
+      ],
+      "caller_boundary": "Private owner actions. Use the scoped proof interfaces.",
+      "source_ids": [
+        "approval"
+      ]
+    },
+    {
+      "domain": "NewYou.Audit",
+      "resource": "NewYou.Audit.StudioEvent",
+      "actions": [
+        "record",
+        "read"
+      ],
+      "caller_boundary": "Private owner actions. Use the scoped proof interfaces.",
+      "source_ids": [
+        "audit"
+      ]
+    },
+    {
+      "domain": "NewYou.Identity",
+      "resource": "NewYou.Identity.StudioRejection",
+      "actions": [
+        "read",
+        "confirm"
+      ],
+      "caller_boundary": "Private source confirmation for an E1 rejection when both Audit writes fail.",
+      "source_ids": [
+        "rejection"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Programmes",
+      "function": "rename",
+      "arity": 4,
+      "arguments": [
+        "credentials",
+        "programme_id",
+        "working_name map",
+        "request_id"
+      ],
+      "visibility": "internal",
+      "returns": [
+        "{:ok, result} or {:error, reason}"
+      ],
+      "side_effects": [
+        "Writes the name and receipt with evidence."
+      ],
+      "caller_constraints": [
+        "Explicitly enabled synthetic proof on disposable TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "receipt",
+        "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Programmes",
+      "function": "read_assigned",
+      "arity": 2,
+      "arguments": [
+        "credentials",
+        "programme_id"
+      ],
+      "visibility": "internal",
+      "returns": [
+        "{:ok, result} or {:error, reason}"
+      ],
+      "side_effects": [
+        "Returns a restricted view and records the decision."
+      ],
+      "caller_constraints": [
+        "Explicitly enabled synthetic proof on disposable TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "identity"
+      ]
+    },
+    {
+      "module": "NewYou.Identity.Studio",
+      "function": "issue",
+      "arity": 4,
+      "arguments": [
+        "credentials",
+        "authority",
+        "decision",
+        "programme"
+      ],
+      "visibility": "internal",
+      "returns": [
+        "{:ok, result} or {:error, reason}"
+      ],
+      "side_effects": [
+        "Issues a single author grant after E1 admission."
+      ],
+      "caller_constraints": [
+        "Explicitly enabled synthetic proof on disposable TEST only."
+      ],
+      "source_ids": [
+        "identity",
+        "grant",
+        "approval"
+      ]
+    },
+    {
+      "module": "NewYou.Identity.Studio",
+      "function": "revoke",
+      "arity": 4,
+      "arguments": [
+        "credentials",
+        "authority",
+        "grant",
+        "programme"
+      ],
+      "visibility": "internal",
+      "returns": [
+        "{:ok, result} or {:error, reason}"
+      ],
+      "side_effects": [
+        "Clears elevated sessions once and establishes an obligation."
+      ],
+      "caller_constraints": [
+        "Explicitly enabled synthetic proof on disposable TEST only."
+      ],
+      "source_ids": [
+        "identity",
+        "narrow"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261229182811_well558_programmes.exs",
+      "tables": [
+        "programmes"
+      ],
+      "constraints": [
+        "primary_key"
+      ],
+      "source_ids": [
+        "db_programmes"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261229183005_well558_studio.exs",
+      "tables": [
+        "identity_studio_decisions",
+        "identity_grants"
+      ],
+      "constraints": [
+        "identity_grants_one_active_programme_index",
+        "identity_grants_one_decision_index",
+        "identity_grants_scope"
+      ],
+      "source_ids": [
+        "db_studio"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261229183222_well558_receipts.exs",
+      "tables": [
+        "programme_rename_receipts"
+      ],
+      "constraints": [
+        "primary_key"
+      ],
+      "source_ids": [
+        "db_receipts"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261229183311_well558_events.exs",
+      "tables": [
+        "audit_studio_events"
+      ],
+      "constraints": [
+        "audit_studio_events_assertion_index",
+        "studio_history"
+      ],
+      "source_ids": [
+        "db_events"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261230044322_well558_studio_rejections.exs",
+      "tables": [
+        "identity_studio_rejections"
+      ],
+      "constraints": [
+        "primary_key",
+        "studio_history"
+      ],
+      "source_ids": [
+        "db_rejections"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Start with studio_proof_test.exs under the disposable wrapper. Establish A and B through Programmes. Identity records provision_approve and provision_revoke separately, elevates staff, approves and issues. Programmes locks the selected row before each protected operation. Audit commits admission before elevation or activation and outcomes with the effect. No external delivery.",
+      "source_ids": [
+        "studio_proof",
+        "owner",
+        "identity",
+        "audit"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "unassigned",
+      "approved",
+      "active",
+      "closed"
+    ],
+    "transitions": [
+      {
+        "from_state": "unassigned",
+        "to_state": "approved",
+        "guards": [
+          "Independent approver with current scope"
+        ],
+        "side_effects": [
+          "Supersede earlier pending decisions for this subject and Programme across approvers. Record immutable decision bindings."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "identity",
+          "approval"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "active",
+        "guards": [
+          "Matching live decision and E1 admission"
+        ],
+        "side_effects": [
+          "Issue a unique assignment."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "identity",
+          "grant",
+          "audit"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "closed",
+        "guards": [
+          "Withdrawal or supersession"
+        ],
+        "side_effects": [
+          "Retire pending authority."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "identity",
+          "approval"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "active",
+        "guards": [
+          "Current author and eligible target"
+        ],
+        "side_effects": [
+          "Read or rename within the current assignment."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "identity"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "closed",
+        "guards": [
+          "Withdrawal, elapsed validity or revocation"
+        ],
+        "side_effects": [
+          "Structural ineligibility never prevents narrowing. Time bars use immediately. Scoped reconciliation or revocation invalidates assurance once and records E2. Reissue requires a new decision."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "identity",
+          "narrow"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "The proof uses separate management and authoring elevation, a 15-minute staff idle limit and one-hour absolute limit. Only permitted identifiers, actions and private name leave the owner. Audit retains restricted references and categorical outcomes. The TEST clock applies to Studio step-up creation and checks. Synthetic management scope lasts at most one hour and can expire sooner than the Session.",
+      "source_ids": [
+        "elevation",
+        "identity",
+        "audit",
+        "owner"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Lock the Programme and verify Identity under row locks. Repeat checks after the evidence insert. Independent backends and pg_blocking_pids establish transaction order.",
+      "source_ids": [
+        "owner",
+        "identity",
+        "studio_proof"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Bind request ID to Programme, grant and name digest. Reauthorize a replay and return the current state without overwriting later changes. A revoked grant cannot clear renewed assurance again.",
+      "source_ids": [
+        "owner",
+        "receipt",
+        "narrow"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Roll back failed protected outcomes. Audit retries a known denial from denial_due. If both denial writes fail for E1, Identity retains only the rejected attempt ID and time. Audit pages open admissions by actor and cursor, at most 50 per call. Reconcile only confirmed denials without replay. Preserve successes and leave unconfirmed admissions unresolved, including if the source store also fails. Materialise E2 independently. Disable entry and recover forward with names, receipts and history intact.",
+      "source_ids": [
+        "owner",
+        "audit",
+        "rejection",
+        "narrow",
+        "db_events",
+        "db_rejections"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/programmes/studio_authority_test.exs",
+      "cases": [
+        "the proof is closed without explicit disposable TEST enablement"
+      ],
+      "proves": "The proof rejects entry when disabled.",
+      "limits": "Real committed scenarios require the disposable wrapper. No UI or production exercise.",
+      "source_ids": [
+        "studio_authority"
+      ]
+    },
+    {
+      "path": "test/new_you/programmes/studio_proof_test.exs",
+      "cases": [
+        "S4: setup is stable and does not permit anonymous reads or writes",
+        "S2: an unused decision binds its original approver and expires before issuance",
+        "S2: no earlier pending decision survives another approver's assignment and narrowing",
+        "S2: matching actor with alternate operation or target cannot approve, issue, revoke or replay",
+        "S5: a sustained Audit outage preserves known E1 rejections and leaves uncertainty open",
+        "S5: a missing denial outcome is recoverable without repeating either protected operation",
+        "S5: manager provisioning binds the requested scope before assignment and on denial",
+        "S3/S5: withdrawal, lost acknowledgement, independent reissue and single recovery",
+        "S4: PostgreSQL orders the owner write and revocation in both directions",
+        "S4: manager scope and Programme state change under a blocked request",
+        "S3: losing structural eligibility bars access but never prevents narrowing",
+        "S4/S5: final boundary denies elapsed assignment, elevation or disabled entry",
+        "S2/S3: superseded decisions, self approval, self revocation and lost management scope",
+        "S3: every protected operation requires its own current staff authority",
+        "S3: no staff privilege from another session, inactive MFA, old step-up or stale session",
+        "S4: actual lock wait crosses the grant and step-up boundaries",
+        "S2: approval alone cannot author and assignment is scoped to one Programme"
+      ],
+      "proves": "S2 independent approval and scope, S3 elevation and single revocation, S4 blocked transactions in both orders, S5 evidence failures, recovery and replay.",
+      "limits": "Real committed scenarios require the disposable wrapper. No UI or production exercise.",
+      "source_ids": [
+        "studio_proof"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Keep structural checks in Programmes and route any future browser actions through current Identity checks.",
+      "source_ids": [
+        "owner",
+        "identity"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Reuse IdentityGrant, privileged session locking and existing Audit obligation materialisation.",
+      "source_ids": [
+        "grant",
+        "elevation",
+        "narrow"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "No inferred rights from assessment, approval or navigation. Do not substitute a UI filter for the locked owner check.",
+      "source_ids": [
+        "identity",
+        "studio_proof"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Synthetic PostgreSQL TEST proof only. WELL-472 retains S1 and S6 browser journeys and full feature acceptance."
+  ],
+  "follow_up_tickets": [
+    "WELL-472"
+  ],
+  "sources": [
+    {
+      "id": "owner",
+      "path": "lib/new_you/programmes.ex",
+      "symbol": "def rename(",
+      "sha256": "37427e632a8f093980f73f97ae45685eed84c962c8128dda248e06a2a942f48b"
+    },
+    {
+      "id": "programme",
+      "path": "lib/new_you/programmes/programme.ex",
+      "symbol": "update :rename",
+      "sha256": "a94fb0325530fed93fde8baa784790dfe0cee4be4c8b537e52ce4be3dab8380f"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/programmes/rename_receipt.ex",
+      "symbol": "create :record",
+      "sha256": "bcfa8d6efb1a2b00bdab7b41f6a2cfeb060e2fa14107f52663a31ce1042e086a"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity/studio.ex",
+      "symbol": "def issue(",
+      "sha256": "25adfc58b23e98ddcafb8351a81bd7d2cfbb84b037117c5e685015ee6e5ea6d1"
+    },
+    {
+      "id": "grant",
+      "path": "lib/new_you/identity/identity_grant.ex",
+      "symbol": "create :assign_programme",
+      "sha256": "379341268edc60ab26a4f10a2877e19c958038b7646d578d91c0d1b5d5016ca5"
+    },
+    {
+      "id": "approval",
+      "path": "lib/new_you/identity/studio_decision.ex",
+      "symbol": "create :approve",
+      "sha256": "056d91d581c01660bcbf476f9bbe2c5720e9d0aa617d421d8f93145f964a0121"
+    },
+    {
+      "id": "elevation",
+      "path": "lib/new_you/identity/privileged_access.ex",
+      "symbol": "def studio_session(",
+      "sha256": "81a21a4a3bbc7c46e655457ca7bd4b91e63602b1e971bd32b48dfc0f17623845"
+    },
+    {
+      "id": "narrow",
+      "path": "lib/new_you/identity/changes/invalidate_grant_assurance.ex",
+      "symbol": "defp establish_revocation_evidence",
+      "sha256": "44f58167a5f746cdfd290158c75e2e283d8f3d3d17b11a696d098cdf1150ac1e"
+    },
+    {
+      "id": "audit",
+      "path": "lib/new_you/audit/studio_event.ex",
+      "symbol": "def start(",
+      "sha256": "b833f11abb76aaef89dfb1d29a2e33be4f125be7b21f5647fbbb003cf4d8dbe5"
+    },
+    {
+      "id": "db_programmes",
+      "path": "priv/repo/migrations/20261229182811_well558_programmes.exs",
+      "symbol": "def up do",
+      "sha256": "17abbaaec33357c0929d520c8b006d8200cf1d91e4e4cd3e6b69a59301341daa"
+    },
+    {
+      "id": "db_studio",
+      "path": "priv/repo/migrations/20261229183005_well558_studio.exs",
+      "symbol": "def up do",
+      "sha256": "87b419f0d911ab06399cb4765b971115fb3407d48f7a7d32261c2df5853c00de"
+    },
+    {
+      "id": "db_receipts",
+      "path": "priv/repo/migrations/20261229183222_well558_receipts.exs",
+      "symbol": "def up do",
+      "sha256": "958012b9331fb6079bfb8530922d00e47d95242ef32c920745eb3b3755be4d2f"
+    },
+    {
+      "id": "db_events",
+      "path": "priv/repo/migrations/20261229183311_well558_events.exs",
+      "symbol": "def up do",
+      "sha256": "29c5376f88bd5ac5f565f8297485ab614130151d51ffe376d90da5aaa6db0296"
+    },
+    {
+      "id": "studio_authority",
+      "path": "test/new_you/programmes/studio_authority_test.exs",
+      "symbol": "the proof is closed without explicit disposable TEST enablement",
+      "sha256": "e10eb17b9e949127fd22d8a531f1ec57481210c0168e5ddfff7f252cea3ffa0b"
+    },
+    {
+      "id": "studio_proof",
+      "path": "test/new_you/programmes/studio_proof_test.exs",
+      "symbol": "S4: setup is stable and does not permit anonymous reads or writes",
+      "sha256": "d8a640c4cfbe038359edaaef40be79a972e86f13e52d8029faa614777de9c1d7"
+    },
+    {
+      "id": "rejection",
+      "path": "lib/new_you/identity/studio_rejection.ex",
+      "symbol": "create :confirm",
+      "sha256": "80f521e7d41e94f4e80dbf536586025478dd989d13a5ddb62a9fcc65b5fab33d"
+    },
+    {
+      "id": "db_rejections",
+      "path": "priv/repo/migrations/20261230044322_well558_studio_rejections.exs",
+      "symbol": "def up do",
+      "sha256": "eefe8fbf1f8045befd60f8724c1c7e379ff98909da172dee674080be8793437c"
+    }
+  ]
+}

@@ -108,6 +108,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             ".ex_dna.exs",
             "tools/architecture/ash_write_boundary.ex",
             "tools/local_verification.py",
+            "tools/hosted_verification.py",
             "tools/parallel_admission.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
@@ -541,6 +542,22 @@ class TopologyTests(unittest.TestCase):
             in path.read_text(encoding="utf-8")
         ]
         self.assertEqual(["nightly-hardening.yml"], callers)
+
+
+    def test_foundation_full_provisions_pinned_beam_before_historical_tests(self):
+        workflow = (WORKFLOWS / "foundation-full.yml").read_text(encoding="utf-8")
+        setup_beam = (
+            "      - name: Set up Erlang and Elixir from .tool-versions\n"
+            "        uses: erlef/setup-beam@v1\n"
+            "        with:\n"
+            "          version-file: .tool-versions\n"
+            "          version-type: strict\n"
+        )
+        self.assertEqual(1, workflow.count(setup_beam))
+        self.assertLess(
+            workflow.index(setup_beam),
+            workflow.index("run: python tools/run_foundation_full_tests.py"),
+        )
 
 
 class NonExecutableDocumentationRoutingTests(unittest.TestCase):

@@ -358,6 +358,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
                NewYou.Proof.DeclarationFixtures.contend(recover, recover)
 
       assert settled == replay
+      assert Enum.sort(Map.keys(settled)) == [:disclosure_id, :observation, :recorded_at]
       assert settled.disclosure_id == event.id
       assert settled.observation == :unknown
       assert {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
@@ -460,8 +461,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
                    NewYou.Proof.DeclarationFixtures.contend(withdrawal, preview, unseen)
 
           assert text(page) =~ "Withdrawn"
-          refute page.resp_body =~ "One"
-          assert admissions(c) == []
+          assert_withdrawal_hidden(page, admissions(c))
         end
 
         before = admissions(c)
@@ -471,6 +471,54 @@ defmodule NewYouWeb.MethodologyControllerTest do
         assert admissions(c) == before
       end)
     end
+  end
+
+  test "withdrawal classification survives credential redaction without exposing input" do
+    page = %{resp_body: ~s(<input name="_csrf_token" value="synthetic-canary-One">)}
+
+    failure =
+      assert_raise NewYou.Proof.FixtureFailure, fn ->
+        P805.with_credential_fixture(fn -> assert_withdrawal_hidden(page, []) end)
+      end
+
+    assert failure.detail == "withdrawal marker in csrf_value, admission absent"
+    refute Exception.message(failure) =~ "synthetic-canary"
+
+    rejected =
+      assert_raise NewYou.Proof.FixtureFailure, fn ->
+        P805.with_credential_fixture(fn ->
+          flunk("withdrawal marker in csrf_value, admission absent synthetic-canary")
+        end)
+      end
+
+    assert rejected.detail == nil
+    refute Exception.message(rejected) =~ "synthetic-canary"
+  end
+
+  defp assert_withdrawal_hidden(page, events) do
+    if page.resp_body =~ "One" do
+      admission = if events == [], do: :absent, else: :present
+      flunk("withdrawal marker in #{withdrawal_marker(page)}, admission #{admission}")
+    end
+
+    assert events == []
+  end
+
+  defp withdrawal_marker(page) do
+    cond do
+      text(page, "#preview") =~ "One" -> :preview_text
+      text(page, "body") =~ "One" -> :body_text
+      marker_in_input?(page, "_csrf_token") -> :csrf_value
+      marker_in_input?(page, "intent") -> :intent_value
+      true -> :other_markup
+    end
+  end
+
+  defp marker_in_input?(page, name) do
+    page
+    |> controls("input[name=#{name}]")
+    |> LazyHTML.attribute("value")
+    |> Enum.any?(&String.contains?(&1, "One"))
   end
 
   defp at_admission(barrier, preview) do

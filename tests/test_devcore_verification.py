@@ -1,5 +1,6 @@
 from contextlib import chdir
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -235,6 +236,38 @@ class ParallelAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(admission.AdmissionError, "after preflight"):
                 admission.recheck(rows)
 
+    def test_preflight_age_uses_monotonic_clock_and_rejects_missing_or_reversed_time(self):
+        rows = self.samples()
+        with patch.object(admission.time, "monotonic", return_value=180):
+            self.assertEqual(admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS, 60)
+            self.assertEqual(admission.preflight_age(rows), 60)
+            with self.assertRaisesRegex(admission.AdmissionError, "no samples"):
+                admission.preflight_age([])
+        with patch.object(admission.time, "monotonic", return_value=119):
+            with self.assertRaisesRegex(admission.AdmissionError, "clock moved backwards"):
+                admission.preflight_age(rows)
+
+    def test_recheck_preserves_actual_rejected_sample_and_original_swap_budget(self):
+        rows = self.samples()
+        current = dict(rows[-1], pressure=dict(rows[-1]["pressure"], cpu=(1.01, 120000)))
+        with patch.object(admission, "sample", return_value=current):
+            with self.assertRaisesRegex(admission.AdmissionError, "cpu PSI changed") as failed:
+                admission.recheck(rows)
+            self.assertEqual(failed.exception.rejected_sample, current)
+
+        original_first = self.samples()[0]
+        for extra in (0, 1):
+            for row in rows:
+                row["swap_out_bytes"] = admission.MAX_SWAP_OUT + extra
+            current = dict(rows[-1], at=121)
+            with patch.object(admission, "sample", return_value=current):
+                if not extra:
+                    self.assertEqual(admission.recheck(rows, original_first=original_first), current)
+                else:
+                    with self.assertRaisesRegex(admission.AdmissionError, "limit 16 MiB") as failed:
+                        admission.recheck(rows, original_first=original_first)
+                    self.assertEqual(failed.exception.rejected_sample, current)
+
     def test_window_rejects_short_memory_and_swap_failures(self):
         with self.assertRaisesRegex(admission.AdmissionError, "120 seconds"):
             admission.check_window(self.samples()[:-1])
@@ -251,10 +284,38 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "sustained"):
             admission.check_window(rows)
 
+    def test_workload_spread_boundaries_are_host_specific_at_each_admission_check(self):
+        for host in ("jc-kubuntu", "acer-server", "dell-server", "jc-kubuntu.example"):
+            for group in ("agent", "browser", "BEAM"):
+                limit = (1024 if host == "jc-kubuntu" and group != "BEAM" else 512) * admission.MIB
+                with self.subTest(host=host, group=group, limit=limit), \
+                     patch.object(admission, "gethostname", return_value=host):
+                    self.assertEqual(admission.is_kubuntu_host(), host == "jc-kubuntu")
+                    rows = self.samples()
+                    middle = rows[len(rows) // 2]
+                    middle["pss"][group] = limit
+                    admission.check_window(rows)
+                    middle["pss"][group] += 1
+                    with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                        admission.check_window(rows)
+                    middle["pss"][group] -= 1
+
+                    now = dict(rows[-1], at=rows[-1]["at"] + 1,
+                               pss=dict(rows[-1]["pss"], **{group: limit}))
+                    with patch.object(admission, "sample", return_value=now):
+                        self.assertEqual(admission.recheck(rows), now)
+                    admission.check_execution_start(rows[0], rows[-1], now)
+                    now["pss"][group] += 1
+                    with patch.object(admission, "sample", return_value=now):
+                        with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                            admission.recheck(rows)
+                    with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                        admission.check_execution_start(rows[0], rows[-1], now)
+
     def test_window_rejects_workload_and_psi_drift(self):
         rows = self.samples()
-        rows[-1]["pss"]["browser"] = admission.MAX_WORKLOAD_SPREAD + 4096
-        with self.assertRaisesRegex(admission.AdmissionError, "browser memory changed"):
+        rows[-1]["pss"]["BEAM"] = 512 * admission.MIB + 1
+        with self.assertRaisesRegex(admission.AdmissionError, "BEAM memory changed"):
             admission.check_window(rows)
         rows = self.samples()
         rows[-1]["pressure"]["memory"] = (0, 200_000)
@@ -298,16 +359,44 @@ class ParallelAdmissionTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(admission.AdmissionError, message):
                 admission.check_execution_start(first, immediate, changed)
 
+    def test_four_or_two_checks_actual_admission_before_preparation(self):
+        first, immediate = self.samples()[::24]
+        with (TemporaryDirectory() as directory,
+              patch.object(admission, "state_directory", return_value=Path(directory)),
+              patch.object(admission, "sample", return_value=immediate),
+              admission.exclusive() as fd):
+            request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
+                           deep=False, evidence=str(Path(directory) / "evidence"))
+            identity = admission.process_identity(os.getpid())
+            admission.bind_launch(fd, request["source"], 17, False, first, immediate, four_or_two=True)
+            with patch.object(admission.os, "getppid", return_value=os.getpid()), \
+                 patch.object(admission, "process_stat", return_value=["S", os.getpid(), *range(18)]), \
+                 patch.object(admission, "process_identity", return_value=identity):
+                for count, generation in [(1, "trial"), (2, "trial"), (3, "trial"), (4, "stale"), (4, "trial")]:
+                    record = dict(generation=generation, source=request["source"], state="preparing",
+                                  allocations=[{}] * count)
+                    (Path(directory) / "state.json").write_text(json.dumps(record))
+                    if count in (2, 4) and generation == "trial":
+                        admission.authorize_execution_start(request)
+                    else:
+                        message = "deferred" if count == 1 else "invalid admission"
+                        with self.assertRaisesRegex(admission.AdmissionError, message):
+                            admission.authorize_execution_start(request)
+
     def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):
         request = dict(protocol=1, generation="generation", source={"head": "h", "tree": "t"},
                        seed=17, evidence="/unused", deep=False)
         with patch.dict("os.environ", DEVCORE_VERIFY_GENERATION="generation"), \
-             patch.object(local_verification.ci, "git", side_effect=["h", "t"]), \
+             patch.object(local_verification.ci, "git", side_effect=["h", "t"] * 2), \
              patch.object(admission, "authorize_execution_start", create=True,
                           side_effect=admission.AdmissionError("preflight expired")) as gate:
             with self.assertRaisesRegex(admission.AdmissionError, "preflight expired"):
                 local_verification.adapter("describe", request)
             gate.assert_called_once_with(request)
+            gate.side_effect = admission.CapacityDeferred("insufficient capacity")
+            with patch("sys.stderr"), self.assertRaises(SystemExit) as stopped:
+                local_verification.adapter("describe", request)
+            self.assertEqual(stopped.exception.code, os.EX_TEMPFAIL)
 
     def test_lock_excludes_other_worktrees_until_engine_descriptor_closes(self):
         with TemporaryDirectory() as directory:

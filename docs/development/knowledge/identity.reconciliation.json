@@ -9,7 +9,7 @@
     "WELL-328"
   ],
   "implementation_revision": {
-    "git_sha": "b913c289012ebaf31d496554758d3b20cb7ce5f7",
+    "git_sha": "8ff551ed232a5ae71286bc0031ac706633fef26b",
     "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -682,13 +682,13 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "open_reconciliation",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "owner",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "defmodule NewYou.Identity.Reconciliation",
-      "sha256": "ca730455e61fb0052bee4f308dce94484dbb8ba7f240617f27ace5a9e4f92bf3"
+      "sha256": "8bb5151837ec9bf7f8e77892d366801bb2fd7d7af9292a1f44f8cb907c18426a"
     },
     {
       "id": "case",
@@ -706,19 +706,19 @@
       "id": "privilege",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "authorize_locked",
-      "sha256": "158aa4a07cd6e869715f628aa0e409f1ba78d5d8f1e6a305cc8008b2c348565d"
+      "sha256": "81a21a4a3bbc7c46e655457ca7bd4b91e63602b1e971bd32b48dfc0f17623845"
     },
     {
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": ":identity_reconciliation",
-      "sha256": "1d35dffa8a3bbcd5882983fb9a563735f5ff4f26b1625d86c733c1afdce5ab76"
+      "sha256": "379341268edc60ab26a4f10a2877e19c958038b7646d578d91c0d1b5d5016ca5"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "admit_reconciliation",
-      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
+      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
     },
     {
       "id": "communications",
@@ -766,7 +766,7 @@
       "id": "chromium",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "operator_reconciliation",
-      "sha256": "98d4fa3eb37b71bd8fa2c2e1b9817e6a04e50e54bc29b060a2611801f4a5b40c"
+      "sha256": "832a433238d7d2b6f25bdcd20c1c26480880155356534a381ad57a551e4839f4"
     },
     {
       "id": "scenarios",

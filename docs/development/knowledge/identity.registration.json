@@ -19,7 +19,7 @@
     "WELL-471"
   ],
   "implementation_revision": {
-    "git_sha": "4cfc9ea7803059dee27109821c6503ce613f81e3",
+    "git_sha": "8ff551ed232a5ae71286bc0031ac706633fef26b",
     "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior. WELL-471 adds restricted synthetic navigation through existing Identity actions."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -701,7 +701,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def register(request)",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "accept",
@@ -731,7 +731,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": ":establish_registration_obligation",
-      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
+      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
     },
     {
       "id": "expiry",
@@ -755,7 +755,7 @@
       "id": "primitives_test",
       "path": "test/new_you/identity/registration_primitives_test.exs",
       "symbol": "defmodule",
-      "sha256": "affbadb692b5706aae8b5f7c1fd09cc9a65b9297d9886fbaded35fd16751efc4"
+      "sha256": "bfa099a1bbcb9945a4d136fe2d7f245a83c5520d72b4e89cb81a4b558111d251"
     },
     {
       "id": "orchestration_test",
@@ -887,7 +887,7 @@
       "id": "fixture_consequence_observation_test",
       "path": "test/new_you/proof/fixture_consequence_observation_test.exs",
       "symbol": "defmodule NewYou.Proof.FixtureConsequenceObservationTest",
-      "sha256": "78ff68a0c618bfac0c53f9d638880bc61413643744a53bfc0034bd0c8d9c833d"
+      "sha256": "277c65c829cee84638f0655486a7f9a7e69ed76e3b650817689219fe90a80937"
     },
     {
       "id": "fault_injection_test",

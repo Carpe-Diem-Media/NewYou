@@ -10,6 +10,7 @@ defmodule NewYou.Proof.FixtureFailure do
   # These exact, value-free controls distinguish an expected proof failure
   # from any other failure in the same phase and exception category.
   @assertion_details [
+    "scanner fixture missing committed recovery case",
     "held email change created a delivery attempt",
     "recovery fixture request did not commit after 3 bounded attempts",
     "pre-checkpoint timeout not proven: transaction committed",
@@ -19,6 +20,11 @@ defmodule NewYou.Proof.FixtureFailure do
     "fixture DeliveryAttempt INSERT did not return its UUID",
     "synthetic listener setup failure"
   ]
+
+  @withdrawal_details for location <-
+                            ~w(preview_text body_text csrf_value intent_value other_markup),
+                          admission <- ~w(absent present),
+                          do: "withdrawal marker in #{location}, admission #{admission}"
 
   @scopes [
     :finance_inspect,
@@ -109,7 +115,7 @@ defmodule NewYou.Proof.FixtureFailure do
   end
 
   defp detail(:error, %ExUnit.AssertionError{message: message})
-       when message in @assertion_details,
+       when message in @assertion_details or message in @withdrawal_details,
        do: message
 
   defp detail(:error, %RuntimeError{message: message}) when message in @runtime_details,
