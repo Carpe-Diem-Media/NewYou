@@ -31,8 +31,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     name: Route CI lanes
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       pair: ${{ steps.binding.outputs.pair }}
       base: ${{ steps.binding.outputs.base }}
@@ -83,7 +84,7 @@ jobs:
 
   foundation-smoke:
     name: Foundation Smoke
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -181,10 +182,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     name: Foundation Integrity
     needs: [route, foundation-smoke, application-ci, hex-security-audit]
     if: always()
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Check out the same immutable candidate for final freshness verification
         if: needs.route.result == 'success'

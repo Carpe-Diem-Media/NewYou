@@ -368,11 +368,23 @@ def fingerprint(files):
     return entries
 
 
+def require_pilot_inventory(binding, files, identities):
+    """Each admitted pilot member must actually declare and execute a test."""
+    if binding.get("kind") != "merge-group-pair-v1":
+        return
+    for entry in binding["entries"]:
+        require(files.get(entry["path"]) == entry["blob"]
+                and any(identity[0] == entry["path"] and count == 1
+                        for identity, count in identities.items()),
+                "native pilot member missing exact discovered test file/blob/identity")
+
+
 def plan(directory, seed):
     capture(directory, "discover", seed)
     declared, _, suite = observe(read_events(directory / "events.jsonl"), "discover", seed)
     meta = json.loads((directory / "job.json").read_text())
     files = fingerprint({key[0] for key in declared})
+    require_pilot_inventory(meta, files, declared)
     profile = compatibility(meta["profile"], suite["max_cases"])
     snapshot, source = timing.trusted_snapshot(github, meta["repository"], meta["base"], profile)
     if snapshot is None:
@@ -554,6 +566,7 @@ def verify(directory, report):
     require(discovery_env["allocation"] not in proof_allocations, "reused discovery database allocation")
     proof_allocations.add(discovery_env["allocation"])
     require(fingerprint({key[0] for key in expected}) == manifest["files"], "wrong file inventory")
+    require_pilot_inventory(binding, manifest["files"], expected)
     groups = manifest["shards"]
     require(len(groups) == SHARDS and all(groups)
             and Counter(file for group in groups for file in group) == Counter(manifest["files"].keys()),
@@ -585,6 +598,7 @@ def verify(directory, report):
                           "prepare_seconds": phase_seconds(steps, "Prepare isolated test environment"),
                           "cache_key": env["cache_key"], "cache_result": env["cache_result"]})
     require(union == expected, "full execution differs from independent inventory")
+    require_pilot_inventory(binding, manifest["files"], union)
     elapsed = [s["runner_seconds"] for s in summaries]
     result = {**binding, "version": 1, "verdict": "complete", "seed": seed, "tests": len(expected),
               "profile": profiles[0], "comparable": all(p == profiles[0] for p in profiles)

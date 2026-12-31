@@ -27,6 +27,7 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
 
     env = %{
       "GITHUB_ACTIONS" => "true",
+      "RUNNER_ENVIRONMENT" => "github-hosted",
       "GITHUB_EVENT_NAME" => "merge_group",
       "GITHUB_REPOSITORY" => "Carpe-Diem-Media/NewYou",
       "GITHUB_REPOSITORY_ID" => "1332946467",
@@ -70,6 +71,7 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
     for {key, invalid} <- [
           {"GITHUB_EVENT_NAME", "push"},
           {"GITHUB_ACTIONS", "false"},
+          {"RUNNER_ENVIRONMENT", "self-hosted"},
           {"GITHUB_REPOSITORY_ID", "1"},
           {"GITHUB_SHA", base},
           {"GITHUB_REF", "refs/heads/main"},
@@ -94,6 +96,7 @@ defmodule NewYou.Proof.RecoveryLeaseTest do
              Map.put(binding, "kind", "integration-pair-v1")
            )
 
+    refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "pr", 1))
     refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "entries", []))
     refute RecoveryLease.valid_group_context?(env, event, Map.put(binding, "tree", base))
   end

@@ -95,7 +95,7 @@ defmodule NewYou.Proof.RecoveryLease do
            "attempt" => attempt,
            "entries" => entries
          } <- binding do
-      not Map.has_key?(event, "pull_request") and
+      not Map.has_key?(event, "pull_request") and not Map.has_key?(binding, "pr") and
         valid_group_identity?(head, tree, base, ref, run, attempt) and
         valid_group_members?(entries, head, tree, base) and
         valid_group_env?(env, head, ref, run, attempt)
@@ -124,6 +124,7 @@ defmodule NewYou.Proof.RecoveryLease do
   defp valid_group_env?(env, head, ref, run, attempt) do
     expected = %{
       "GITHUB_ACTIONS" => "true",
+      "RUNNER_ENVIRONMENT" => "github-hosted",
       "GITHUB_EVENT_NAME" => "merge_group",
       "GITHUB_REPOSITORY" => "Carpe-Diem-Media/NewYou",
       "GITHUB_REPOSITORY_ID" => "1332946467",

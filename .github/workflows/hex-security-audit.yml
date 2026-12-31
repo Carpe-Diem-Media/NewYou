@@ -12,7 +12,7 @@ jobs:
   audit:
     name: Fresh Hex advisory and retirement audit
     if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - name: Check out current main for nightly or exact caller revision

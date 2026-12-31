@@ -1,5 +1,6 @@
 """Pure provider/commit-contract controls. These are not native queue evidence."""
 import contextlib
+from collections import Counter
 import copy
 import io
 import json
@@ -33,6 +34,7 @@ def context(count=2):
              "merge_group": {"head_sha": head, "head_ref": ref, "base_sha": parents[0],
                              "base_ref": f"refs/heads/{q.PILOT}", "head_commit": {"id": head, "tree_id": tree}}}
     env = {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_ACTIONS": "true",
+           "RUNNER_ENVIRONMENT": "github-hosted",
            "GITHUB_REPOSITORY": q.REPO, "GITHUB_REPOSITORY_ID": str(q.REPO_ID),
            "GITHUB_SHA": head, "GITHUB_REF": ref, "GITHUB_RUN_ID": "99", "GITHUB_RUN_ATTEMPT": "1"}
     return event, env, (head, tree, parents)
@@ -46,7 +48,15 @@ class Provider:
                             "entries": {"totalCount": count, "pageInfo": {"hasNextPage": False}, "nodes": []}}
         self.prs, self.review_rows, self.commits = {}, {}, {}
         self.git_commits = {row[0]: row for row in NODES + SOURCES}
-        self.changes = {}
+        self.changes, self.source_files = {}, {}
+        self.run_record = {"id": 99, "run_attempt": 1, "event": "merge_group",
+                           "head_sha": self.checked[0], "status": "in_progress", "conclusion": None,
+                           "head_branch": self.env["GITHUB_REF"].removeprefix("refs/heads/"),
+                           "path": ".github/workflows/foundation-integrity.yml", "workflow_id": 33,
+                           "check_suite_id": 44, "created_at": "2026-12-30T10:00:59Z",
+                           "repository": dict(REPOSITORY), "head_repository": dict(REPOSITORY),
+                           "run_started_at": "2026-12-30T10:01:00Z"}
+        self.run_listing = {"total_count": 1, "workflow_runs": [dict(self.run_record)]}
         for i, (candidate, tree, (base, head)) in enumerate(NODES[:count]):
             number, path, blob = i + 1, PATHS[i], (L1, L2)[i]
             source_ref, source_tree = f"pilot-source-{number}", SOURCES[i][1]
@@ -54,6 +64,7 @@ class Provider:
             self.refs.update({f"heads/{source_ref}": head, f"pull/{number}/head": head})
             self.prs[number] = {"number": number, "state": "open", "draft": False, "merged": False,
                                 "title": "Pilot inert test", "body": "Explicit TEST-only review scope", "labels": [],
+                                "changed_files": 1,
                                 "head": {"sha": head, "ref": source_ref, "repo": dict(REPOSITORY)},
                                 "base": {"sha": B, "ref": q.PILOT, "repo": dict(REPOSITORY)},
                                 "user": dict(AUTHOR)}
@@ -77,6 +88,7 @@ class Provider:
                 self.review(number, head, 10 * number + 1, "APPROVED", "scoped pilot approval"),
             ]
             self.changes[candidate] = (path, blob)
+            self.source_files[number] = [{"filename": path, "status": "added", "sha": blob}]
 
     @staticmethod
     def review(number, head, rid, state, body):
@@ -101,6 +113,15 @@ class Provider:
 
     def commit(self, sha):
         return self.commits[sha]
+
+    def files(self, number):
+        return self.source_files[number]
+
+    def run(self, ident):
+        return self.run_record
+
+    def runs(self, group):
+        return self.run_listing
 
     def read_commit(self, sha):
         return self.git_commits[sha]
@@ -146,6 +167,10 @@ class MergeGroupContractTest(unittest.TestCase):
         self.assertEqual(receipt["current_base"], G1)
         self.assertEqual(receipt["landed_prefix"], [G1])
         self.assertEqual(receipt["binding"], binding)
+        provider.source_files[1].append({"filename": PATHS[1], "status": "added", "sha": L2})
+        with self.assertRaisesRegex(ValueError, "source PR"):
+            provider.recheck(binding)
+        provider.source_files[1].pop()
         provider.prs[1]["merge_commit_sha"] = "f" * 40
         with self.assertRaisesRegex(ValueError, "actually merged"):
             provider.recheck(binding)
@@ -156,6 +181,8 @@ class MergeGroupContractTest(unittest.TestCase):
             ({"action": "destroyed"}, {}),
             ({"pull_request": {}}, {}),
             ({}, {"GITHUB_EVENT_NAME": "push"}),
+            ({}, {"GITHUB_ACTIONS": "false"}),
+            ({}, {"RUNNER_ENVIRONMENT": "self-hosted"}),
             ({}, {"GITHUB_SHA": H2}),
             ({}, {"GITHUB_REF": "refs/heads/main"}),
             ({}, {"GITHUB_REPOSITORY_ID": "1"}),
@@ -194,6 +221,22 @@ class MergeGroupContractTest(unittest.TestCase):
             "config": lambda p: p.queue_value["configuration"].update(mergingStrategy="HEADGREEN"),
             "paginated": lambda p: p.queue_value["entries"]["pageInfo"].update(hasNextPage=True),
             "unknown-path": lambda p: p.changes.update({G2: ("lib/new_you/runtime.ex", L2)}),
+            "source-contains-already-integrated-file": lambda p: p.source_files[2].append(
+                {"filename": PATHS[0], "status": "added", "sha": L1}),
+            "source-listed-count": lambda p: p.prs[2].update(changed_files=2),
+            "source-missing": lambda p: p.source_files[2].clear(),
+            "source-different-blob": lambda p: p.source_files[2][0].update(sha=L1),
+            "source-not-added": lambda p: p.source_files[2][0].update(status="modified"),
+            "source-rename": lambda p: p.source_files[2][0].update(previous_filename=PATHS[0]),
+            "wrong-run": lambda p: p.run_record.update(run_attempt=2),
+            "superseded-run": lambda p: p.run_listing.update(
+                total_count=2, workflow_runs=[{**p.run_record, "id": 100}, p.run_record]),
+            "missing-listing": lambda p: p.run_listing.update(total_count=2),
+            "late-approval": lambda p: (p.run_record.update(run_started_at="2026-12-30T10:00:20Z"),
+                                        p.run_listing["workflow_runs"][0].update(run_started_at="2026-12-30T10:00:20Z")),
+            "intervening-hold-even-if-reapproved": lambda p: p.review_rows[2].extend([
+                p.review(2, H2, 22, "CHANGES_REQUESTED", "Hold"),
+                p.review(2, H2, 23, "APPROVED", "Old scope cannot be reused")]),
         }
         for name, mutate in cases.items():
             with self.subTest(name=name):
@@ -232,6 +275,7 @@ class MergeGroupContractTest(unittest.TestCase):
         self.assertTrue(ci_pair.group_hosted_context(env))
         self.assertFalse(ci_pair.group_hosted_context(dict(env, GITHUB_SHA=H2)))
         self.assertFalse(ci_pair.group_hosted_context(dict(env, GITHUB_EVENT_NAME="push")))
+        self.assertFalse(ci_pair.group_hosted_context(dict(env, RUNNER_ENVIRONMENT="self-hosted")))
         studio_env = dict(env, RUNNER_ENVIRONMENT="github-hosted", GITHUB_JOB="studio", MIX_ENV="test",
                           TEST_DATABASE_HOST="127.0.0.1", TEST_DATABASE_PORT=str(exunit_ci.STUDIO_PORT),
                           TEST_DATABASE_USERNAME="new_you_test", TEST_DATABASE_NAME="new_you_test")
@@ -260,7 +304,7 @@ class MergeGroupContractTest(unittest.TestCase):
                 "require_last_push_approval": True, "required_review_thread_resolution": True}
         rules = [{"type": "pull_request", "parameters": pull},
                  {"type": "required_status_checks", "parameters": {
-                     "strict_required_status_checks_policy": False,
+                     "strict_required_status_checks_policy": False, "do_not_enforce_on_create": False,
                      "required_status_checks": [{"context": "Foundation Integrity", "integration_id": 15368}]}},
                  {"type": "non_fast_forward"}, {"type": "deletion"},
                  {"type": "merge_queue", "parameters": dict(q.REST_CONFIG)}]
@@ -270,7 +314,24 @@ class MergeGroupContractTest(unittest.TestCase):
                       "rules": rules}
         effective = [{**row, "ruleset_id": rid, "ruleset_source": q.REPO,
                       "ruleset_source_type": "Repository"} for row in rules]
+        main_rules = copy.deepcopy(rules[:-1])
+        main_rules[1]["parameters"]["strict_required_status_checks_policy"] = True
+        main_rules[1]["parameters"]["required_status_checks"] = [{"context": "Foundation Integrity"}]
+        main_configured = {**copy.deepcopy(configured), "id": 24191860,
+                           "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+                           "rules": main_rules}
+        main_effective = [{**row, "ruleset_id": 24191860, "ruleset_source": q.REPO,
+                           "ruleset_source_type": "Repository"} for row in main_rules]
         def response(path):
+            if path == f"repos/{q.REPO}":
+                return {"id": q.REPO_ID, "full_name": q.REPO, "visibility": "public",
+                        "private": False, "default_branch": "main"}
+            if path.endswith("/branches/main") and "/rules/" not in path:
+                return {"name": "main", "protected": True}
+            if path.endswith("/rules/branches/main"):
+                return main_effective
+            if path.endswith("/rulesets/24191860"):
+                return main_configured
             if "/rules/branches/" in path:
                 return effective
             if f"/rulesets/{rid}" in path:
@@ -293,9 +354,63 @@ class MergeGroupContractTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "REST native queue configuration"):
                 api.rules()
             rules[-1]["parameters"]["max_entries_to_merge"] = 1
+            effective.append({"type": "creation", "ruleset_id": rid,
+                              "ruleset_source": q.REPO, "ruleset_source_type": "Repository"})
+            with self.assertRaisesRegex(ValueError, "unexpected exact protection set"):
+                api.rules()
+            effective.pop()
+            main_effective.append({**effective[-1], "ruleset_id": 24191860})
+            with self.assertRaisesRegex(ValueError, "unexpected exact protection set"):
+                api.rules()
+            main_effective.pop()
+            main_rules[1]["parameters"]["required_status_checks"][0]["integration_id"] = 1
+            with self.assertRaisesRegex(ValueError, "main required native protection"):
+                api.rules()
+            del main_rules[1]["parameters"]["required_status_checks"][0]["integration_id"]
+            effective[0] = {**effective[0], "parameters": dict(pull, required_review_thread_resolution=False)}
+            with self.assertRaisesRegex(ValueError, "protection source or parameters"):
+                api.rules()
+            effective[0] = {**effective[0], "parameters": pull}
             rules[1]["parameters"]["required_status_checks"][0]["integration_id"] = 1
             with self.assertRaisesRegex(ValueError, "producer"):
                 api.rules()
+
+    def test_native_pilot_requires_each_exact_source_blob_and_registered_identity(self):
+        binding = Provider().bind()
+        files = {PATHS[0]: L1, PATHS[1]: L2}
+        identities = Counter({(PATHS[0], "Module1", "test one"): 1,
+                              (PATHS[1], "Module2", "test two"): 1})
+        exunit_ci.require_pilot_inventory(binding, files, identities)
+        exunit_ci.require_pilot_inventory({"kind": "integration-pair-v1"}, {}, Counter())
+        for changed_files, changed_ids in (
+            ({PATHS[0]: L1}, identities),
+            ({PATHS[0]: L1, PATHS[1]: L1}, identities),
+            (files, Counter({(PATHS[0], "Module1", "test one"): 1})),
+            (files, Counter({(PATHS[0], "Module1", "test one"): 1,
+                             (PATHS[1], "Module2", "test two"): 0})),
+        ):
+            with self.subTest(files=changed_files, identities=changed_ids), self.assertRaisesRegex(
+                    ValueError, "native pilot member missing"):
+                exunit_ci.require_pilot_inventory(binding, changed_files, changed_ids)
+        # The actual required discovery and execution verifier both call the helper.
+        import inspect
+        self.assertIn("require_pilot_inventory(meta, files, declared)", inspect.getsource(exunit_ci.plan))
+        self.assertIn('require_pilot_inventory(binding, manifest["files"], expected)', inspect.getsource(exunit_ci.verify))
+        self.assertIn('require_pilot_inventory(binding, manifest["files"], union)', inspect.getsource(exunit_ci.verify))
+
+    def test_graphql_must_positively_show_main_queue_absent(self):
+        api = q.GitHub()
+        queue = Provider().queue_value
+        repo = {"databaseId": q.REPO_ID, "nameWithOwner": q.REPO, "mainQueue": None,
+                "mergeQueue": queue}
+        with patch.object(api, "api", return_value={"data": {"repository": repo}}):
+            self.assertEqual(api.queue(), queue)
+            repo["mainQueue"] = {"id": "forbidden"}
+            with self.assertRaisesRegex(ValueError, "main queue is active"):
+                api.queue()
+            del repo["mainQueue"]
+            with self.assertRaisesRegex(ValueError, "main queue is active"):
+                api.queue()
 
     def test_artifact_origin_uses_actual_group_sha_not_member_head(self):
         provider = Provider()

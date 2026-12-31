@@ -10,6 +10,20 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 
 class FoundationMergeGateTopologyTests(unittest.TestCase):
+    def test_native_pilot_and_pilot_pr_use_github_hosted_not_mutable_runner_variable(self):
+        runner = ("runs-on: ${{ (github.event_name == 'merge_group' || "
+                  "github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') "
+                  "&& 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}")
+        for f in ("foundation-integrity.yml", "application-ci.yml", "hex-security-audit.yml"):
+            with self.subTest(workflow=f):
+                content = (WORKFLOWS / f).read_text()
+                selected = [line.strip() for line in content.splitlines() if line.strip().startswith("runs-on:")]
+                self.assertTrue(selected)
+                self.assertTrue(all(line in (runner, "runs-on: ubuntu-latest") for line in selected))
+        app = (WORKFLOWS / "application-ci.yml").read_text()
+        self.assertIn("P815_BLACKSMITH_RUNNER: ${{ !(github.event_name == 'merge_group' || "
+                      "github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && contains(", app)
+
     def test_path_routing_regressions_run_in_always_on_smoke_job(self):
         workflow = (WORKFLOWS / "foundation-integrity.yml").read_text(encoding="utf-8")
 
@@ -25,7 +39,7 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
                              ("workload", "tools.exunit_ci workload"), ("shards", "tools.exunit_ci execute")):
             with self.subTest(job=job):
                 block = re.split(r"\n  [\w-]+:\n", workflow.split(f"  {job}:\n", 1)[1])[0]
-                self.assertIn("runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}", block)
+                self.assertIn(" && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}", block)
                 self.assertIn("postgres: ${{ job.services.postgres.id }}", block)
                 self.assertLess(block.index("application-test-setup"), block.index(command))
         for step in ("Restore exact trusted-main cache", "Prepare locked dependencies",

@@ -50,6 +50,17 @@ class CurrentPairTest(unittest.TestCase):
         self.assertEqual(receipt["kind"], "integration-pair-v1")
         self.assertEqual(self.stage("recheck", REFS, CI_PAIR=routed["pair"]), {})
 
+    def test_exact_pilot_pr_prequalification_requires_actual_github_hosted_context(self):
+        event = deepcopy(EVENT)
+        event["pull_request"]["base"]["ref"] = "well-571-merge-queue-pilot"
+        hosted = dict(ENV, GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted")
+        self.assertEqual(ci_pair.snapshot(event, hosted, CHECKOUT)["kind"], "integration-pair-v1")
+        for bad in (ENV, dict(hosted, GITHUB_ACTIONS="false"),
+                    dict(hosted, RUNNER_ENVIRONMENT="self-hosted")):
+            with self.assertRaisesRegex(ValueError, "pilot PR prequalification"):
+                ci_pair.snapshot(event, bad, CHECKOUT)
+        self.assertEqual(ci_pair.snapshot(EVENT, ENV, CHECKOUT)["kind"], "integration-pair-v1")
+
     def test_live_ref_drift_before_or_after_route_never_rebinds_this_attempt(self):
         saved = self.stage("bind", REFS)["pair"]
         for key in REFS:

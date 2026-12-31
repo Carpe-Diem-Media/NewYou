@@ -33,7 +33,7 @@ env:
   TEST_DATABASE_USERNAME: new_you_test
   TEST_DATABASE_NAME: new_you_test
   # Supported Blacksmith disposable runner profiles
-  P815_BLACKSMITH_RUNNER: ${{ contains(fromJSON('["blacksmith-2vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404"]'), vars.CI_RUNNER) }}
+  P815_BLACKSMITH_RUNNER: ${{ !(github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && contains(fromJSON('["blacksmith-2vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404"]'), vars.CI_RUNNER) }}
   DESIGN_SYSTEM_BASE_SHA: ${{ fromJSON(inputs.pair).base }}
   CI_PAIR: ${{ inputs.pair }}
   CI_HEAD_REPOSITORY: ${{ fromJSON(inputs.pair).head_repository_id }}
@@ -41,7 +41,7 @@ env:
 jobs:
   discover:
     name: Discover application tests
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 12
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -89,7 +89,7 @@ jobs:
 
   static:
     name: Static application checks
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -110,7 +110,7 @@ jobs:
 
   dev-exclusion:
     name: DEV environment exclusion
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -138,7 +138,7 @@ jobs:
 
   prod-exclusion:
     name: PROD environment exclusion
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -165,7 +165,7 @@ jobs:
     name: Paystack fast proof
     env:
       PAYSTACK_PROOF_LANE: fast
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -200,7 +200,7 @@ jobs:
     name: Paystack worker recovery
     env:
       PAYSTACK_PROOF_LANE: worker
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -235,7 +235,7 @@ jobs:
     name: Paystack PostgreSQL recovery
     env:
       PAYSTACK_PROOF_LANE: postgres
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -270,7 +270,7 @@ jobs:
     name: Paystack unexpected Repo recovery
     env:
       PAYSTACK_PROOF_LANE: repo-exit
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -303,7 +303,7 @@ jobs:
 
   workload:
     name: Integrated workload proof
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     services: *isolated_services
     steps:
@@ -382,7 +382,7 @@ jobs:
   shards:
     name: Test shard ${{ matrix.shard }}
     needs: discover
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -414,7 +414,7 @@ jobs:
     name: Verify application coverage
     needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload, studio]
     if: always()
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Require complete and successful prerequisites
@@ -473,7 +473,7 @@ jobs:
   mix-check-deep:
     name: mix check.deep
     if: inputs.deep_application_changes
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.base.ref == 'well-571-merge-queue-pilot') && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 35
     services:
       postgres:

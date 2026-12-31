@@ -29,6 +29,11 @@ def checkout(repo=None):
 def snapshot(payload, env, checked):
     """Bind trusted workflow identity and immutable checkout; live refs are checked separately."""
     pr = payload["pull_request"]
+    # The isolated pilot prequalification also runs only on a GitHub-hosted
+    # runner; the existing main/non-pilot PR configuration stays unchanged.
+    if pr["base"]["ref"] == "well-571-merge-queue-pilot":
+        require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted",
+                "pilot PR prequalification requires GitHub-hosted execution")
     number = payload["number"]
     repo = env["GITHUB_REPOSITORY"]
     base, head = pr["base"], pr["head"]
@@ -131,7 +136,8 @@ def group_hosted_context(env):
     from tools import merge_group_ci
     try:
         binding = merge_group_ci.validate_binding(merge_group_ci.strict_json(env["CI_PAIR"]))
-        return (env.get("GITHUB_SHA") == binding["sha"] and env.get("GITHUB_REF") == binding["group_ref"]
+        return (env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                and env.get("GITHUB_SHA") == binding["sha"] and env.get("GITHUB_REF") == binding["group_ref"]
                 and env.get("GITHUB_REPOSITORY") == binding["repository"]
                 and env.get("GITHUB_REPOSITORY_ID") == str(binding["repository_id"])
                 and env.get("GITHUB_RUN_ID") == str(binding["run"])
