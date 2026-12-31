@@ -74,19 +74,22 @@ def free_loopback_port():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        if port >= 1024 and port not in (5432, 55432, 55433, 55438):
+        if port >= 1024 and port not in (5432, 55432, 55433, 55438, *range(55680, 55688)):
             return port
 
 
 def lease_python_shim(directory, *, mock_port=False):
-    """Patch the state location only inside the synthetic Python fixture."""
+    """Patch state and reviewed executable selection only inside the synthetic fixture."""
     shim = directory / "python3"
     shim.write_text(f"#!{sys.executable}\n" + f"""import os,sys
 from pathlib import Path
 if sys.argv[1:3] == ['-m', 'tools.full_verification_lease']:
     sys.path.insert(0, os.getcwd())
-    from tools import full_verification_lease, parallel_admission
+    from tools import full_verification_lease, parallel_admission, local_verification
     parallel_admission.state_directory = lambda: Path({str(directory / 'lease-state')!r})
+    # The synthetic Docker/mise wrapper must never consult the real installed
+    # DevCore or canonical registry. Pin/digest behavior has separate tests.
+    local_verification.select_executable = lambda **_: local_verification.EngineSelection('/synthetic/devcore-project', local_verification.legacy_pin())
     if {mock_port!r}:
         from unittest.mock import patch
         with patch.object(full_verification_lease.socket, "socket"):
@@ -162,7 +165,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
                 "PATH": str(directory) + os.pathsep + os.environ["PATH"],
                 "PORT_PROBE_OBSERVED": str(observed),
             }
-            for port in (5432, 55432, 55433, 55438):
+            for port in (5432, 55432, 55433, 55438, *range(55680, 55688)):
                 with self.subTest(port=port):
                     result = subprocess.run(
                         ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
@@ -178,10 +181,10 @@ class DisposableTestRunnerTests(unittest.TestCase):
             with self.subTest(eligible=eligible), patch.object(socket, "socket") as make:
                 probe = make.return_value.__enter__.return_value
                 probe.getsockname.side_effect = [
-                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, eligible)
+                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, *range(55680, 55688), eligible)
                 ]
                 self.assertEqual(eligible, free_loopback_port())
-                self.assertEqual(5, probe.bind.call_count)
+                self.assertEqual(13, probe.bind.call_count)
 
     def test_eligible_ports_still_reach_exact_disposable_cleanup(self):
         for port in (55434, 55439):
@@ -294,7 +297,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
 
     def test_failed_start_leaves_container_with_an_unverified_label_untouched(self):
         getsockname = socket.socket.getsockname
-        for first_port in (None, 55432, 55433, 5432, 55438):
+        for first_port in (None, 55432, 55433, 5432, 55438, *range(55680, 55688)):
             with self.subTest(first_port=first_port):
                 ports = [first_port] if first_port is not None else []
 

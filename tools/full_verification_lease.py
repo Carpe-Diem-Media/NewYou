@@ -28,7 +28,7 @@ TAG = "NEWYOU_FULL_OPERATION"
 MODES = {"serial", "parallel", "direct-disposable"}
 KINDS = {"asset", "focused", "shared", "parallel", "disposable"}
 PHASES = {"launch-intent", "wrapper-started", "create-uncertain", "known-id", "clean"}
-PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438})
+PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438, *admission.EIGHT_PORTS})
 STOCK_PARALLEL_PORTS = frozenset(range(55434, 55438))
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -125,6 +125,16 @@ def validate(row):
                 and op.get("phase") in PHASES
                 and (op.get("launch") is None or valid_identity(op["launch"]))
                 and type(op.get("processes_drained", False)) is bool, "invalid verification operation")
+        if "launch_disposition" in op:
+            require(op["kind"] == "parallel" and op["launch_disposition"] == "not-submitted"
+                    and op["launch"] is None and op["phase"] == "clean" and op["processes_drained"] is True,
+                    "invalid unsubmitted parallel disposition")
+        if op["kind"] == "parallel" and ("profile" in op or "engine_pin" in op):
+            require(op.get("profile") in (None, admission.EXACT_EIGHT), "unsupported common lease profile")
+            pin = local_verification.reviewed_pin(op.get("engine_pin"))
+            # Historical already-recorded expanded operations remain readable.
+            # New begin/peer/witness gates still require only the current pin.
+            require(op.get("profile") is None or pin in admission.reviewed_eight_pins(), "unreviewed exact-eight lease pin")
         if op["kind"] == "disposable":
             require(identifier(op.get("execution")) and valid_disposable_port(op.get("port"))
                     and op.get("name") == "newyou-test-" + op["execution"]
@@ -209,6 +219,48 @@ def held_fd(root, fd):
             and os.path.samestat(info, os.fstat(fd)), "descriptor is not the existing held full-verification lease")
 
 
+def held_peer_fd(root, peer, fd):
+    """Read only the exact live engine's inherited lock identity."""
+    require(valid_identity(peer) and identity(peer[1]) == peer and type(fd) is int and fd >= 3,
+            "invalid verification peer identity")
+    private_root = root.lstat()
+    require(stat.S_ISDIR(private_root.st_mode) and root.resolve() == root and private_root.st_uid == os.getuid()
+            and private_root.st_mode & 0o077 == 0, "unsafe full-verification directory")
+    path = root / "parallel.lock"
+    info = path.lstat()
+    inherited = Path(f"/proc/{peer[1]}/fd/{fd}")
+    require(private_file(info) and os.path.samestat(info, inherited.stat()), "wrong inherited verification peer descriptor")
+    matches = []
+    for line in Path(f"/proc/{peer[1]}/fdinfo/{fd}").read_text().splitlines():
+        fields = line.split()
+        if len(fields) == 9 and fields[:1] == ["lock:"] and fields[2:5] == ["FLOCK", "ADVISORY", "WRITE"] and fields[7:] == ["0", "EOF"]:
+            dev = fields[6].split(":")
+            if len(dev) == 3 and (int(dev[0],16), int(dev[1],16), int(dev[2])) == (os.major(info.st_dev), os.minor(info.st_dev), info.st_ino):
+                matches.append(fields)
+    require(len(matches) == 1 and identity(peer[1]) == peer and os.path.samestat(info, inherited.stat())
+            and os.path.samestat(info, path.lstat()), "verification peer does not hold the existing common lease")
+    return [info.st_dev, info.st_ino]
+
+
+def require_exact_eight_peer(approval, request, engine):
+    """Exact-eight adapter authority is the active, durable common operation."""
+    root = admission.state_directory()
+    row = read(root)
+    require(row is not None and row["status"] == "active" and row["mode"] == "parallel"
+            and row["owner"] == approval["handoff"] and identity(row["owner"][1]) == row["owner"]
+            and row["checkout"] == approval["checkout"] and ancestor(row["owner"], engine[1])
+            and {key: row["binding"][key] for key in ("head", "tree")} == request["source"],
+            "exact-eight adapter common lease owner/source differs")
+    op = row["operation"]
+    require(op is not None and op["kind"] == "parallel" and op["phase"] == "launch-intent"
+            and op.get("profile") == admission.EXACT_EIGHT and op.get("engine_pin") == admission.eight_pin()
+            and op.get("launch") == engine and approval.get("lease_binding") == {"lease": row["lease"], "operation": op["id"]},
+            "exact-eight adapter common lease operation/launch differs")
+    lock_identity = held_peer_fd(root, engine, approval["fd"])
+    require(read(root) == row and identity(row["owner"][1]) == row["owner"], "exact-eight common lease changed during peer proof")
+    return lock_identity
+
+
 def tagged(operation, owners=()):
     marker = f"{TAG}={operation}".encode()
     for proc in Path("/proc").iterdir():
@@ -271,8 +323,12 @@ class Lease:
     def __init__(self, root, fd, row):
         self.root, self.fd, self.row = root, fd, row
         self.success_expected = False
+        self._pending_parallel_launch = None
 
     def expect_success(self):
+        row = self.load()
+        require(row["operation"] is None or row["operation"].get("launch_disposition") is None,
+                "unsubmitted verification cannot produce a success receipt")
         self.success_expected = True
 
     def load(self):
@@ -282,16 +338,27 @@ class Lease:
         self.row = row
         return row
 
-    def begin(self, kind, *, execution=None, port=None):
+    def begin(self, kind, *, execution=None, port=None, profile=None, engine_pin=None, operation_id=None):
         row = self.load()
         require(row["status"] == "active" and (row["operation"] is None or row["operation"]["phase"] == "clean"),
                 "previous full-verification operation is unresolved")
-        op = dict(id=uuid4().hex, kind=kind, phase="launch-intent", launch=None, processes_drained=False)
+        require(operation_id is None or kind == "parallel" and identifier(operation_id), "invalid planned parallel operation")
+        op = dict(id=operation_id or uuid4().hex, kind=kind, phase="launch-intent", launch=None, processes_drained=False)
+        require(profile is None or kind == "parallel" and profile == admission.EXACT_EIGHT
+                and engine_pin == admission.eight_pin(), "unsupported common lease profile")
+        if kind == "parallel" and engine_pin is not None:
+            op.update(profile=profile, engine_pin=local_verification.reviewed_pin(engine_pin))
         if kind == "disposable":
             op.update(execution=execution, name="newyou-test-" + execution, port=port, container=None, wrapper=None)
         row["operation"] = op
         save(self.root, row)
+        self._pending_parallel_launch = op["id"] if kind == "parallel" else None
         return op
+
+    def parallel_launch_attempted(self, operation_id):
+        """One-shot local boundary immediately before invoking Popen."""
+        require(self._pending_parallel_launch == operation_id, "parallel launch was not prepared or already attempted")
+        self._pending_parallel_launch = None
 
     def record_launch(self, pid):
         """Bind the actual spawned ordinary/parallel PID and birth when observable.
@@ -305,12 +372,50 @@ class Lease:
         op = row["operation"]
         require(op is not None and op["kind"] != "disposable" and op["phase"] == "launch-intent"
                 and op["launch"] is None, "invalid verification launch binding")
+        self._pending_parallel_launch = None
         launch = identity(pid)
         if launch is not None:
             require(valid_identity(launch) and launch[1] == pid and launch[0] == row["owner"][0],
                     "invalid verification launch identity")
             op["launch"] = launch
             save(self.root, row)
+
+    def planned_parallel_environment(self, operation_id):
+        """Prepare child environment before writing durable engine launch intent."""
+        row = self.load()
+        require(identifier(operation_id) and row["status"] == "active" and row["mode"] == "parallel"
+                and row["owner"] == identity(os.getpid())
+                and (row["operation"] is None or row["operation"]["phase"] == "clean"),
+                "invalid planned parallel operation environment")
+        env = dict(os.environ)
+        for key in (FD, LEASE, EXEC):
+            env.pop(key, None)
+        env[TAG] = operation_id
+        return env
+
+    def parallel_not_started(self, operation_id):
+        """Certify a latched cancellation before Popen, by the live owner only.
+
+        The caller uses this only on the explicitly uncalled launch branch.
+        Neither launch exception, unknown owner, recovery nor an empty later
+        process scan can turn an attempted launch into this disposition.
+        """
+        held_fd(self.root, self.fd)
+        row = self.load()
+        op = row.get("operation")
+        require(self._pending_parallel_launch == operation_id and row["status"] == "active" and row["mode"] == "parallel"
+                and row["owner"] == identity(os.getpid()) and op is not None
+                and op["id"] == operation_id and op["kind"] == "parallel"
+                and op["phase"] == "launch-intent" and op["launch"] is None
+                and not surviving_children() and not list(tagged(operation_id, (row["owner"],))),
+                "parallel not-submitted disposition lacks live-owner no-launch proof")
+        op.update(phase="clean", launch_disposition="not-submitted", processes_drained=True)
+        # The still-held OFD remains the exclusion boundary. Persist both
+        # clean dispositions atomically so a crash before context finish
+        # cannot strand an affirmatively unsubmitted operation.
+        row["status"] = "clean"
+        save(self.root, row)
+        self._pending_parallel_launch = None
 
     def environment(self, *, disposable=False):
         env = dict(os.environ)
@@ -328,7 +433,8 @@ class Lease:
         require(not surviving_children(), "owned verification descendants remain")
         row = self.load()
         op = row["operation"]
-        require(op is not None, "no verification operation recorded")
+        require(op is not None and op.get("launch_disposition") is None,
+                "unsubmitted or missing verification operation cannot complete successfully")
         require(op.get("launch") is None or identity(op["launch"][1]) != op["launch"],
                 "owned launch remains live")
         if disposable:
@@ -343,14 +449,33 @@ class Lease:
     def finish(self):
         row = self.load()
         op = row["operation"]
-        drained = not surviving_children() and (op is None or (
-            (op.get("launch") is None or identity(op["launch"][1]) != op["launch"])
-            and not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))))
+        def revoke_unsubmitted():
+            # This should be unreachable after an affirmatively uncalled
+            # launch. If final readback discovers unexpected residue or is
+            # uncertain, do not let the earlier clean disposition survive.
+            if op is not None and op.get("launch_disposition") == "not-submitted":
+                op.pop("launch_disposition")
+                op.update(phase="launch-intent", processes_drained=False)
+                row["status"] = "quarantined"
+
+        try:
+            drained = not surviving_children() and (op is None or (
+                (op.get("launch") is None or identity(op["launch"][1]) != op["launch"])
+                and not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))))
+        except (OSError, ValueError):
+            if op is not None and op.get("launch_disposition") == "not-submitted":
+                revoke_unsubmitted()
+                save(self.root, row)
+            raise
+        if not drained:
+            revoke_unsubmitted()
         if op is not None:
             # Only the still-live dedicated supervisor may record authoritative
             # descendant drain. A dead owner's later empty tag scan cannot.
             op["processes_drained"] = drained
         clean = drained and (op is None or op["phase"] == "clean")
+        require(not self.success_expected or op is None or op.get("launch_disposition") is None,
+                "unsubmitted verification cannot produce a success receipt")
         row["status"] = "clean" if clean else "quarantined"
         save(self.root, row)
         return clean
@@ -442,9 +567,9 @@ def ordinary_shared(argv):
     # Reuse the existing pinned release/path/digest/capability contract in
     # the actual Mise environment. Do not search PATH again after validation.
     try:
-        checked = local_verification.executable()
-        approved = Path.home() / ".local/bin/devcore-project"
-        require(Path(checked).resolve(strict=True) == approved,
+        checked = local_verification.select_executable().path
+        approved = Path(checked)
+        require(approved.is_absolute() and approved.resolve(strict=True) == approved,
                 "reviewed user-local DevCore executable changed")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise admission.AdmissionError("reviewed DevCore executable is missing, shadowed or incompatible") from error
@@ -562,6 +687,7 @@ def direct(port, handoff, argv):
     require(broad_tasks(argv), "only documented broad disposable tasks require a direct full lease")
     execution = handoff or uuid4().hex
     with acquire("direct-disposable") as lease:
+        local_verification.select_executable()  # same installed pin / legacy barrier before full work
         lease.begin("disposable", execution=execution, port=port)
         command = ["bash", "tools/disposable_test.sh", str(port)]
         if handoff:
@@ -601,7 +727,7 @@ def direct(port, handoff, argv):
 
 
 def canonical_run_record(run):
-    """Strict read-only stock 1.3.1 registry parser, including historical rows."""
+    """Strict read-only reviewed registry parser, including historical stock rows."""
     info = run.lstat()
     require(re.fullmatch(r"run-[0-9a-f]{32}", run.name) is not None
             and stat.S_ISDIR(info.st_mode) and run.resolve() == run
@@ -629,16 +755,30 @@ def canonical_run_record(run):
             and isinstance(source, dict) and set(source) == {"head", "tree"}
             and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) for value in source.values())
             and state.get("cleanup") == "clean" and state.get("state") in ("completed", "failed", "cancelled", "incomplete")
-            and identity(owner[1]) != owner and isinstance(allocations, list) and len(allocations) in (0, 1, 2, 4),
+            and identity(owner[1]) != owner and isinstance(allocations, list),
             "canonical DevCore verification must be reconciled before lease recovery")
+    profile = state.get("profile")
+    require(profile in (None, admission.EXACT_EIGHT), "unreviewed canonical profile")
+    exact = profile == admission.EXACT_EIGHT
+    require(len(allocations) in ((0, 8) if exact else (0, 1, 2, 4)), "invalid canonical allocation count")
+    if exact:
+        require(state["state"] != "completed" or (len(allocations) == 8
+                and all(isinstance(a, dict) and isinstance(a.get("id"), str)
+                        and re.fullmatch(r"[0-9a-f]{64}",a["id"]) and a.get("creation") == "absent" for a in allocations)),
+                "completed exact-eight generation lacks complete terminal allocation identities")
+        require(type(state.get("seed")) is int and 0 <= state["seed"] <= 1_000_000
+                and type(state.get("deep")) is bool and state.get("schedulers") == 2
+                and (not allocations or [a.get("port") for a in allocations if isinstance(a, dict)] == list(admission.EIGHT_PORTS)),
+                "invalid exact-eight registry profile")
+    pool = set(admission.EIGHT_PORTS) if exact else STOCK_PARALLEL_PORTS
     ports, labels, ids = set(), set(), set()
     for allocation in allocations:
         require(isinstance(allocation, dict), "invalid canonical allocation")
         port, aid, name, cid = (allocation.get(key) for key in ("port", "identity", "name", "id"))
-        require("id" in allocation and type(port) is int and port in STOCK_PARALLEL_PORTS and port not in ports
+        require("id" in allocation and type(port) is int and port in pool and port not in ports
                 and identifier(aid) and aid not in labels and name == f"dc-verify-{generation}-{port}"
                 and (cid is None or (isinstance(cid, str) and re.fullmatch(r"[0-9a-f]{64}", cid) and cid not in ids))
-                and ("creation" not in allocation or allocation["creation"] in ("absent", "not-submitted"))
+                and ((not exact and "creation" not in allocation) or allocation.get("creation") in ("absent", "not-submitted"))
                 and (allocation.get("creation") != "not-submitted" or cid is None),
                 "unsupported, malformed or duplicate canonical allocation")
         ports.add(port)
@@ -675,13 +815,20 @@ def canonical_registry_clean(lease_row):
     # A missing/ambiguous registry row is not permission to clear unknown work.
     require(len(matched) == 1, "exact canonical DevCore generation is missing or ambiguous")
     run, state = matched[0]
+    op = lease_row["operation"]
+    require(state.get("profile") == op.get("profile"), "canonical registry profile differs from durable launch")
+    if op.get("profile") == admission.EXACT_EIGHT:
+        require(op.get("engine_pin") in admission.reviewed_eight_pins(), "unreviewed exact-eight recovery pin")
+        admission.require_clean_cache_publication()
+        require(strict_stat(run / "work") is None and not any(path.name.endswith(".admin") for path in run.iterdir()),
+                "exact-eight recovery private workspace/admin residue remains")
     generation = state["generation"]
     # Old clean historical rows may omit the creation field. They are not
     # accepted as the selected current generation's physical drain proof.
     require(all(a.get("creation") in ("absent", "not-submitted") for a in state["allocations"]),
             "unresolved canonical allocation")
     # Validate the entire registry before making any Docker/socket query, and
-    # never probe a port outside the pinned stock allocation pool.
+    # never probe a port outside its validated reviewed allocation pool.
     for allocation in state["allocations"]:
         port, aid, name, cid = (allocation[key] for key in ("port", "identity", "name", "id"))
         require((cid is None or docker_absent("id=" + cid)) and docker_absent("name=^/" + name + "$")
@@ -734,6 +881,13 @@ def recover(expected, *, reviewed_drained, evidence_ref):
             elif op["kind"] == "parallel":
                 # Canonical registry cleanup alone does not prove markerless
                 # descendants after a same-boot supervisor/engine death.
+                # Recovery is not a new exact request. Inspect the actual
+                # reviewed executable (including its expanded-format help
+                # when applicable), then require the original recorded pin.
+                # A version change is not authority to recover an old launch.
+                selection = local_verification.select_executable()
+                require(op.get("engine_pin") is None or selection.pin == op["engine_pin"],
+                        "installed DevCore differs from the recorded recovery launcher pin")
                 canonical_registry_clean(row)
             # The reviewed assertion also attests to underlying backend drain;
             # never claim custody of shared TEST or synthesize a DevCore receipt.
