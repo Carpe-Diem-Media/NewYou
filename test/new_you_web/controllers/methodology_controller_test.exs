@@ -358,6 +358,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
                NewYou.Proof.DeclarationFixtures.contend(recover, recover)
 
       assert settled == replay
+      assert Enum.sort(Map.keys(settled)) == [:disclosure_id, :observation, :recorded_at]
       assert settled.disclosure_id == event.id
       assert settled.observation == :unknown
       assert {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
