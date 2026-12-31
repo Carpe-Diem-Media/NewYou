@@ -1,5 +1,20 @@
 import Config
 
+if System.get_env("NEWYOU_EXECUTION_LANE") &&
+     (config_env() != :test || System.get_env("PHX_SERVER") ||
+        System.get_env("NEW_YOU_PORT") || System.get_env("NEWYOU_DOT_DB_RECORD") ||
+        System.get_env("NEWYOU_DOT_DB_RECORD_SHA256") ||
+        Enum.any?(System.get_env(), fn {name, _} ->
+          String.starts_with?(name, [
+            "NEWYOU_CAMPAIGN_",
+            "DEVCORE_CAMPAIGN_",
+            "NEWYOU_PAYSTACK_",
+            "PAYSTACK_"
+          ])
+        end)) do
+  raise ArgumentError, "Dual verification cannot use DEV, production, campaign or persistent endpoints"
+end
+
 campaign = NewYou.CampaignBinding.load!(config_env())
 
 # Enable only in DEV for the approved synthetic error verification.

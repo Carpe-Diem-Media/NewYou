@@ -115,6 +115,55 @@ defmodule NewYou.LocalConfigTest do
     end
   end
 
+  test "dual reserved pools require exact lane, lease and generation markers before runtime proof" do
+    id = String.duplicate("a", 32)
+
+    for port <- Enum.to_list(55800..55803) ++ Enum.to_list(55810..55813) ++ [55820, 55821] do
+      assert_raise ArgumentError, fn ->
+        LocalConfig.repo(
+          :test,
+          environment(%{
+            "NEWYOU_DISPOSABLE_TEST_ID" => id,
+            "TEST_DATABASE_PORT" => Integer.to_string(port)
+          })
+        )
+      end
+    end
+
+    dual = %{
+      "NEWYOU_DISPOSABLE_TEST_ID" => id,
+      "NEWYOU_EXECUTION_LANE" => "dot",
+      "NEWYOU_DUAL_LANE_LEASE" => String.duplicate("b", 32),
+      "NEWYOU_DUAL_GENERATION" => String.duplicate("c", 32),
+      "TEST_DATABASE_PORT" => "55800"
+    }
+
+    # This is only the expected configuration; actual connection still
+    # requires the live authority helper and the database role/marker.
+    assert LocalConfig.repo(:test, environment(dual))[:port] == 55800
+
+    for override <- [
+          %{"NEWYOU_EXECUTION_LANE" => "shared"},
+          %{"NEWYOU_EXECUTION_LANE" => "unknown"},
+          %{"NEWYOU_DUAL_LANE_LEASE" => nil},
+          %{"NEWYOU_DUAL_GENERATION" => "wrong"},
+          %{"NEWYOU_DISPOSABLE_TEST_ID" => nil},
+          %{"TEST_DATABASE_PORT" => "55820"},
+          %{"TEST_DATABASE_PORT" => "55434"}
+        ] do
+      assert_raise ArgumentError, fn ->
+        LocalConfig.repo(:test, environment(Map.merge(dual, override)))
+      end
+    end
+
+    assert LocalConfig.repo(
+             :test,
+             environment(Map.merge(dual, %{"NEWYOU_EXECUTION_LANE" => "shared", "TEST_DATABASE_PORT" => "55810"}))
+           )[:port] == 55810
+
+    assert_raise ArgumentError, fn -> LocalConfig.repo(:dev, environment(dual)) end
+  end
+
   test "primary checkout uses only 4220" do
     assert LocalConfig.port(false, nil) == 4220
     assert LocalConfig.port(false, "4220") == 4220

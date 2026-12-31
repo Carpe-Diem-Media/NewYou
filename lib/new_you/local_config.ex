@@ -5,8 +5,18 @@ defmodule NewYou.LocalConfig do
   """
 
   @disposable_test_id "NEWYOU_DISPOSABLE_TEST_ID"
+  @dual_lane "NEWYOU_EXECUTION_LANE"
+  @dual_lease "NEWYOU_DUAL_LANE_LEASE"
+  @dual_generation "NEWYOU_DUAL_GENERATION"
+  @dual_dot 55800..55803
+  @dual_shared 55810..55813
+  @dual_reserved Enum.to_list(@dual_dot) ++ Enum.to_list(@dual_shared) ++ [55820, 55821]
 
   def repo(env, get_env \\ &System.get_env/1) when env in [:dev, :test] do
+    if env == :dev and Enum.any?([@dual_lane, @dual_lease, @dual_generation], &get_env.(&1)) do
+      reject_disposable_test!()
+    end
+
     if env == :test and get_env.("MIX_TEST_PARTITION") not in [nil, ""] do
       raise ArgumentError, "MIX_TEST_PARTITION is unsupported while TEST has NOCREATEDB"
     end
@@ -45,6 +55,8 @@ defmodule NewYou.LocalConfig do
   @doc false
   def verify_disposable_test!(configuration) do
     if id = System.get_env(@disposable_test_id) do
+      verify_dual_context!(id, configuration)
+
       with {:ok, _} <- Application.ensure_all_started(:postgrex),
            {:ok, connection} <-
              Postgrex.start_link(configuration ++ [sync_connect: true, connect_timeout: 3_000]),
@@ -80,16 +92,65 @@ defmodule NewYou.LocalConfig do
   end
 
   defp test_port(get_env) do
+    lane = get_env.(@dual_lane)
+    lease = get_env.(@dual_lease)
+    generation = get_env.(@dual_generation)
+
     case get_env.(@disposable_test_id) do
       nil ->
+        if Enum.any?([lane, lease, generation]), do: reject_disposable_test!()
         55433
 
       id ->
-        with true <- Regex.match?(~r/\A[0-9a-f]{32}\z/, id),
+        with true <- valid_identity?(id),
              {port, ""} <- Integer.parse(get_env.("TEST_DATABASE_PORT") || ""),
-             true <- port in 1024..65535 and port not in [5432, 55432, 55433, 55438] do
+             true <- port in 1024..65535 and port not in [5432, 55432, 55433, 55438],
+             true <- valid_lane_port?(lane, lease, generation, port) do
           port
         else
+          _ -> reject_disposable_test!()
+        end
+    end
+  end
+
+  defp valid_identity?(value), do: is_binary(value) and Regex.match?(~r/\A[0-9a-f]{32}\z/, value)
+
+  defp valid_lane_port?(nil, nil, nil, port), do: port not in @dual_reserved
+
+  defp valid_lane_port?(lane, lease, generation, port) do
+    valid_identity?(lease) and valid_identity?(generation) and
+      case lane do
+        "dot" -> port in @dual_dot
+        "shared" -> port in @dual_shared
+        _ -> false
+      end
+  end
+
+  # The marker selects an expected pool, never authorizes a database. A
+  # read-only actual launch/lease/registry/FD check in the effective spawned
+  # BEAM context precedes PostgreSQL's existing role and generation marker.
+  defp verify_dual_context!(id, configuration) do
+    case System.get_env(@dual_lane) do
+      nil ->
+        :ok
+
+      lane ->
+        args = [
+          "-E",
+          "-s",
+          "-B",
+          "-m",
+          "tools.dual_verification_lease",
+          "verify-app",
+          lane,
+          System.get_env(@dual_lease) || "",
+          System.get_env(@dual_generation) || "",
+          id,
+          Integer.to_string(Keyword.fetch!(configuration, :port))
+        ]
+
+        case System.cmd("/usr/bin/python3", args, stderr_to_stdout: true) do
+          {_, 0} -> :ok
           _ -> reject_disposable_test!()
         end
     end

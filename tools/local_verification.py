@@ -15,7 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from tools import exunit_ci as ci
-from tools import parallel_admission
+from tools import parallel_admission, dual_verification_lease as dual
 
 ADAPTER = ".devcore/verify"
 VERSION = "1.3.1"
@@ -44,16 +44,34 @@ def executable():
     return path
 
 
-def database_environment(allocation):
+def database_environment(allocation, *, dual_binding=None):
     value = {name: os.environ.get("DEVCORE_VERIFY_DB_" + name)
              for name in ("HOST", "PORT", "ROLE", "NAME", "PASSWORD", "ID")}
-    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in set(map(str, PORTS))
+    ports=PORTS
+    if dual_binding is not None:
+        row,state,profile=dual_binding
+        expected=[a for a in state["allocations"] if a["identity"]==allocation]
+        ci.require(len(expected)==1 and expected[0].get("creation")=="verified"
+                   and isinstance(expected[0].get("pg_scope"),dict) and value["PORT"]==str(expected[0]["port"]),
+                   "dual database endpoint is not the exact owned live allocation")
+        ports=profile["ports"]
+    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in set(map(str, ports))
                and value["ROLE"] == value["NAME"] == DATABASE and value["PASSWORD"]
                and value["ID"] == allocation and ALLOCATION.fullmatch(allocation or ""),
                "invalid DevCore disposable database allocation")
     os.environ.update(TEST_DATABASE_HOST=value["HOST"], TEST_DATABASE_PORT=value["PORT"],
                       TEST_DATABASE_USERNAME=value["ROLE"], TEST_DATABASE_NAME=value["NAME"],
                       TEST_DATABASE_PASSWORD=value["PASSWORD"], NEWYOU_DISPOSABLE_TEST_ID=allocation)
+    if dual_binding is not None:
+        ci.require(not any(os.environ.get(key) for key in ("NEWYOU_DOT_DB_RECORD","NEWYOU_DOT_DB_RECORD_SHA256",
+                   "NEWYOU_CAMPAIGN_BINDING","PHX_SERVER","NEW_YOU_PORT")),
+                   "dual canonical database cannot share persistent/campaign/server context")
+        os.environ.update(NEWYOU_EXECUTION_LANE=row["lane"],NEWYOU_DUAL_LANE_LEASE=row["lease"],
+                          NEWYOU_DUAL_GENERATION=state["generation"])
+    else:
+        ci.require(not any(os.environ.get(key) for key in
+                   ("NEWYOU_EXECUTION_LANE","NEWYOU_DUAL_LANE_LEASE","NEWYOU_DUAL_GENERATION")),
+                   "ordinary database cannot use a dual marker")
 
 
 def response(evidence, phase):
@@ -103,6 +121,25 @@ def validate_receipt(record, verdict, source, base, seed, deep):
                "NewYou verification evidence missing or stale")
     return {"generation": generation, "workers": len(allocations), "tests": verdict["tests"],
             "seed": seed, "deep": deep, "devcore_release": RELEASE, "devcore_sha256": SHA256}
+
+
+def dual_receipt(record,verdict,row):
+    profile=dual.validate_engine_record(record,row,terminal=True)
+    expected=dict(protocol=PROTOCOL,status="complete",source=record["source"],base=row["binding"]["base"],
+                  generation=record["generation"],seed=row["seed"],deep=row["deep"],
+                  allocations=[a["identity"] for a in record["allocations"]],execution_profile=profile)
+    observed=verdict.get("execution_profile")
+    ci.require(isinstance(observed,dict) and set(observed)==set(profile)
+               and all(type(observed[key]) is type(value) for key,value in profile.items())
+               and all(type(port) is int for port in observed["ports"])
+               and all(verdict.get(k)==v and type(verdict.get(k)) is type(v) for k,v in expected.items())
+               and type(verdict.get("tests")) is int and verdict["tests"]>0,
+               "dual NewYou canonical execution/coverage receipt differs")
+    focused=validate_dual_focus(row,verdict.get("focused"))
+    return dict(generation=record["generation"],workers=profile["workers"],tests=verdict["tests"],
+                seed=row["seed"],deep=row["deep"],devcore_release=record["engine_pin"]["release"],
+                devcore_sha256=record["engine_pin"]["sha256"],execution_profile=profile,
+                consumer_mode=record["consumer_mode"],focused=focused)
 
 
 def evidence_directory(log, checkout):
@@ -194,6 +231,51 @@ def events(mode, seed, units=()):
     return ci.read_events(output)
 
 
+DUAL_FOCUSED_PREFIX=["mise","exec","--","devcore-project","run","test","--","mix","test"]
+
+
+def dual_mix_focus(row):
+    scoped=[]
+    for index,argv in enumerate(row["focus"]):
+        if argv[:len(DUAL_FOCUSED_PREFIX)]!=DUAL_FOCUSED_PREFIX:
+            continue
+        targets=argv[len(DUAL_FOCUSED_PREFIX):]
+        ci.require(targets and all(re.fullmatch(r"test/[^\s:]+_test\.exs(?::[1-9][0-9]*)*",target)
+                   and Path(target.split(":",1)[0]).resolve().is_relative_to(Path("test").resolve())
+                   and Path(target.split(":",1)[0]).is_file() for target in targets),
+                   "invalid dual ticket-focused Mix target")
+        scoped.append((index,argv,targets))
+    return scoped
+
+
+def execute_dual_focus(row):
+    receipts=[]
+    for index,argv,targets in dual_mix_focus(row):
+        env=dict(os.environ,GIT_CONFIG_COUNT="1",GIT_CONFIG_KEY_0="commit.gpgsign",GIT_CONFIG_VALUE_0="false")
+        completed=subprocess.run(["mise","exec","--","mix","test",*targets],env=env,
+                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=False)
+        # DevCore's private phase log redacts its owned DB secret. Do not
+        # put raw command output or credentials in structured verdicts.
+        sys.stderr.write(completed.stdout)
+        ci.require(completed.returncode==0,"dual focused Mix command failed")
+        counts=re.findall(r"(?m)^Result: ([1-9][0-9]*) passed$",completed.stdout)
+        ci.require(len(counts)==1,"dual focused Mix reported no exact passing result")
+        receipts.append(dict(index=index,command=argv,tests=int(counts[0]),status="passed"))
+    return receipts
+
+
+def validate_dual_focus(row,receipts):
+    expected=dual_mix_focus(row)
+    ci.require(isinstance(receipts,list) and len(receipts)==len(expected),
+               "dual ticket-focused inventory differs")
+    for receipt,(index,argv,_) in zip(receipts,expected):
+        ci.require(isinstance(receipt,dict) and set(receipt)=={"index","command","tests","status"}
+                   and type(receipt["index"]) is int and receipt["index"]==index and receipt["command"]==argv
+                   and receipt["status"]=="passed" and type(receipt["tests"]) is int and receipt["tests"]>0,
+                   "dual focused result missing or differs")
+    return receipts
+
+
 def adapter(phase, request):
     source, generation, seed, evidence = (request[k] for k in ("source", "generation", "seed", "evidence"))
     evidence = Path(evidence)
@@ -201,16 +283,24 @@ def adapter(phase, request):
                and request["source"] == dict(head=ci.git("rev-parse", "HEAD"), tree=ci.git("rev-parse", "HEAD^{tree}")),
                "wrong DevCore protocol or candidate")
     result = {"protocol": PROTOCOL}
+    dual_binding=None
+    if "execution_profile" in request:
+        dual_binding=dual.adapter_authority(request)
+        dual_row,_,profile=dual_binding
+        result.update(execution_profile=profile,source=source,generation=generation,seed=seed,deep=request["deep"])
     if phase in ("discover", "gates", "shard"):
-        database_environment(request["allocation"])
+        database_environment(request["allocation"],dual_binding=dual_binding)
     if phase == "describe":
-        try:
-            parallel_admission.authorize_execution_start(request)
-        except parallel_admission.CapacityDeferred as error:
-            print(error, file=sys.stderr)
-            raise SystemExit(os.EX_TEMPFAIL) from error
-        result.update(cache_paths=["deps", "_build"], cache_inputs=[ADAPTER,
-                      "tools/local_verification.py", "assets"], role=DATABASE, database=DATABASE,
+        if dual_binding is None:
+            try:
+                parallel_admission.authorize_execution_start(request)
+            except parallel_admission.CapacityDeferred as error:
+                print(error, file=sys.stderr)
+                raise SystemExit(os.EX_TEMPFAIL) from error
+        inputs=[ADAPTER,"tools/local_verification.py","assets"]
+        if dual_binding is not None:
+            inputs.append("tools/dual_verification_lease.py")
+        result.update(cache_paths=["deps", "_build"], cache_inputs=inputs, role=DATABASE, database=DATABASE,
                       marker="newyou-disposable")
     elif phase == "prepare":
         install_tailwind()
@@ -224,6 +314,9 @@ def adapter(phase, request):
                       allocation=request["allocation"], source=source, generation=generation)
     elif phase == "gates":
         current_base = base()
+        if dual_binding is not None:
+            ci.require(current_base==dual_row["binding"]["base"],"dual focus base differs")
+            result["focused"]=execute_dual_focus(dual_row)
         checks = ["do", "check.static"]
         if request["deep"]:
             checks.extend(("+", "check.deep"))
@@ -247,6 +340,14 @@ def adapter(phase, request):
             ci.require(all(proof.get(key) == value for key, value in expected.items()),
                        "discovery or gate evidence is stale")
         results = [response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
+        if dual_binding is not None:
+            ci.require(current_base==dual_row["binding"]["base"],"dual verify base differs")
+            for observed in (discovery,gates,*results):
+                expected={"source":source,"generation":generation,"seed":seed,"deep":request["deep"],
+                          "execution_profile":profile}
+                ci.require(all(observed.get(key)==value and type(observed.get(key)) is type(value)
+                               for key,value in expected.items()),"wrong dual phase attribution")
+            result["focused"]=validate_dual_focus(dual_row,gates.get("focused"))
         count, durations = verify_inventory(discovery["events"], shards, allocations, units, results,
                                             source, generation, seed)
         result.update(status="complete", source=source, base=current_base, generation=generation,
