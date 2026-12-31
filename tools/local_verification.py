@@ -160,19 +160,31 @@ def retained_unit_blobs(checkout,source,units):
     ci.require(entries==units,"retained dual discovered file blobs differ from actual source")
 
 
-def retained_paging_frame(frame,row,admission=None, *, runtime=False):
-    """Replay the retained raw byte/clock bracket and scope/CPU invariants."""
+def retained_paging_frame(frame,row,admission=None, *, floor="setup"):
+    """Replay raw bracket and custody; only accepted capacity gates prove capacity.
+
+    Failed admission polls and the initial execution observation are measured
+    paging points, not permissions for heavy work. The separate accepted
+    before-execution gate must still prove raw reserve, disk and pressure.
+    """
     before,after,start,_,_,end,available,_=dual.paging_bracket(frame)
     scope=frame.get("scope_observation")
     ci.require(isinstance(scope,dict) and ci.ci_pair.same_json(scope.get("scope"),row["scope"])
                and all(type(scope.get(k)) is int and scope[k]==0 for k in ("swap","oom","oom_kill"))
                and type(scope.get("current")) is int and 0<=scope["current"]<=row["scope"]["memory_max"]
                and type(scope.get("anon")) is int and 0<=scope["anon"]<=row["scope"]["memory_max"]
-               and type(frame.get("disk_free")) is int
-               and frame["disk_free"] >= (5*dual.GIB if runtime else dual.DISK_FLOOR)
-               and available>=dual.HOST_MEMORY and type(frame.get("cpus")) is int and frame["cpus"]>0
+               and type(frame.get("disk_free")) is int and frame["disk_free"]>=0
+               and type(frame.get("cpus")) is int and frame["cpus"]>0
                and isinstance(frame.get("affinity"),list) and frame["affinity"]
-               and isinstance(frame.get("cpu_limits"),list),"retained dual resource scope or hard reserve differs")
+               and isinstance(frame.get("cpu_limits"),list),"retained dual resource scope or metrics differ")
+    ci.require(floor in ("observation","setup","runtime"),"unknown retained capacity gate")
+    if floor!="observation":
+        ci.require(available>=dual.HOST_MEMORY
+                   and frame["disk_free"] >= (5*dual.GIB if floor=="runtime" else dual.DISK_FLOOR),
+                   "retained dual accepted capacity hard reserve differs")
+    if floor=="setup":
+        ci.require(all(mem<=1 and io<=5 for mem,io in frame["paging_pressure"]),
+                   "retained dual accepted capacity pressure differs")
     if admission is not None:
         ci.require(all(ci.ci_pair.same_json(frame[k],admission[k]) for k in ("cpus","affinity","cpu_limits")),
                    "retained dual CPU quota or affinity changed")
@@ -225,7 +237,8 @@ def replay_dual_paging(run,evidence,row,record,hashes):
                    and dual.same_consumer_witness(current,point["paging_before"]),
                    "retained dual atomic admission point changed or reset history")
         frame=point["current"]
-        _,_,_,end=retained_paging_frame(frame,row,samples[0])
+        _,_,_,end=retained_paging_frame(frame,row,samples[0],
+                                        floor="setup" if point["accepted"] else "observation")
         ci.require(end-samples[-1]["paging_after_at"]<=5,"retained dual admission window expired")
         current=dual.dual_paging_step(current,frame,prelaunch=True)
         ci.require(dual.same_consumer_witness(current,point["paging_after"]),
@@ -251,13 +264,16 @@ def replay_dual_paging(run,evidence,row,record,hashes):
                and ci.ci_pair.same_json(point["current"],baseline)
                and dual.same_consumer_witness(admitted_paging,point["paging_before"]),
                "retained dual first execution point differs or is incomplete")
-    retained_paging_frame(baseline,row,admitted)
+    retained_paging_frame(baseline,row,floor="observation")
     current=dual.dual_paging_step(admitted_paging,baseline,prelaunch=True)
     ci.require(dual.same_consumer_witness(current,resources["prelaunch_paging"])
                and dual.same_consumer_witness(current,point["paging"]),
                "retained dual execution baseline reset the original paging budget")
     stages=["before-execution","post-describe",
             *[f"before-focus-{i}" for i in dual.expected_focus_indices(row)],"before-databases"]
+    ci.require({p.name for p in evidence.glob("exact-profile-*.json")}==
+               {"exact-profile-execution-baseline.json",*(f"exact-profile-{name}.json" for name in stages)},
+               "retained dual setup stage inventory differs")
     timeline=[]
     last_stage=baseline["observed_at"]
     for name in stages:
@@ -280,7 +296,7 @@ def replay_dual_paging(run,evidence,row,record,hashes):
         phase=frame.get("phase") if isinstance(frame,dict) else None
         ci.require(phase in phases and phases[phase]>=prior_phase,"retained dual runtime phase order differs")
         prior_phase=phases[phase];seen.add(phase)
-        _,_,start,end=retained_paging_frame(frame,row,admitted,runtime=True)
+        _,_,start,end=retained_paging_frame(frame,row,admitted,floor="runtime")
         ci.require(start>=last_sample,"retained dual runtime samples reordered")
         last_sample=end
         timeline.append((start,frame,None,phase in ("admitted","preparing")))

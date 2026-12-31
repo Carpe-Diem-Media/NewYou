@@ -75,20 +75,28 @@ def engine_record(lease,workers=2,generation="7"*32):
                 focus_indices=[],focus_allocations=[],cache="hit")
 
 
-def synthetic_paging_evidence(run,evidence,lease,record):
+def synthetic_paging_evidence(run,evidence,lease,record, *, benign_observations=False):
     scope=lease["scope"]
     witness=deepcopy(lease["swap_witness"])
     samples=[paging_frame(scope,5+5*i) for i in range(25)]
     for frame in samples:witness=dual.dual_paging_step(witness,frame,prelaunch=True)
     dual.write_json(run/"exact-profile-preflight.json",dict(profile=record["profile"],requested=lease["requested"],
                     samples=samples,paging=witness))
+    points=[]
+    if benign_observations:
+        frame=dict(paging_frame(scope,125.2,available=7*dual.GIB),disk_free=10*dual.GIB)
+        prior=witness
+        witness=dual.dual_paging_step(witness,frame,prelaunch=True)
+        points.append(dict(current=frame,paging_before=prior,paging_after=witness,accepted=False))
     admitted=paging_frame(scope,125.5)
     prior=witness
     witness=dual.dual_paging_step(witness,admitted,prelaunch=True)
-    dual.write_json(run/"exact-profile-admission-points.json",dict(profile=record["profile"],generation=record["generation"],
-                    points=[dict(current=admitted,paging_before=prior,paging_after=witness,accepted=True)]))
+    points.append(dict(current=admitted,paging_before=prior,paging_after=witness,accepted=True))
+    dual.write_json(run/"exact-profile-admission-points.json",dict(profile=record["profile"],generation=record["generation"],points=points))
     record["admission"]=dict(admitted,paging=witness)
     baseline=paging_frame(scope,126)
+    if benign_observations:
+        baseline.update(available=7*dual.GIB,disk_free=10*dual.GIB,paging_pressure=[[1.1,5.1],[0,0]])
     prior=witness
     witness=dual.dual_paging_step(witness,baseline,prelaunch=True)
     dual.write_json(evidence/"exact-profile-execution-baseline.json",dict(profile=record["profile"],generation=record["generation"],
@@ -112,10 +120,10 @@ def synthetic_paging_evidence(run,evidence,lease,record):
                     prelaunch_paging=prelaunch,admission_paging=witness,paging_origin_bytes=lease["swap_witness"]["origin"]))
 
 
-def synthetic_evidence(root,lease,record):
+def synthetic_evidence(root,lease,record, *, benign_observations=False):
     run=root/("run-"+record["generation"]);run.mkdir(mode=0o700)
     evidence=run/"evidence";evidence.mkdir(mode=0o700)
-    synthetic_paging_evidence(run,evidence,lease,record)
+    synthetic_paging_evidence(run,evidence,lease,record,benign_observations=benign_observations)
     dual.write_json(run/"state.json",record)
     profile=dual.engine_profile(lease,len(record["allocations"]))
     common=local_verification.common_request(record,profile,evidence)
@@ -399,6 +407,28 @@ class DualLeaseTests(TestCase):
                 dual.write_json(pre,original)
                 wrong=deepcopy(dot);wrong["swap_witness"]["origin"]=ORIGIN-PAGE
                 with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,wrong,run)
+
+    def test_unaccepted_poll_and_baseline_are_observations_not_capacity_permission(self):
+        dot=row();record=engine_record(dot)
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);run,verdict=synthetic_evidence(root,dot,record,benign_observations=True)
+            stage=run/"evidence/exact-profile-before-execution.json"
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",return_value=None),
+                  patch.object(dual,"engine_registry_root",return_value=root),patch.object(local_verification,"retained_unit_blobs")):
+                receipt=local_verification.dual_receipt(record,verdict,dot,run)
+                self.assertEqual(receipt["paging"]["origin_bytes"],ORIGIN)
+                self.assertEqual(receipt["paging"]["cumulative_bytes"],0)
+                original=dual.read_json(stage)
+                for change in ({"available":7*dual.GIB},{"disk_free":14*dual.GIB},
+                               {"paging_pressure":[[1.1,0],[0,0]]}):
+                    bad=deepcopy(original);bad["current"].update(change);dual.write_json(stage,bad)
+                    with self.subTest(change=change),self.assertRaisesRegex(ValueError,"accepted capacity"):
+                        local_verification.dual_receipt(record,verdict,dot,run)
+                    dual.write_json(stage,original)
+                extra=run/"evidence/exact-profile-before-focus-99.json"
+                dual.write_json(extra,original)
+                with self.assertRaisesRegex(ValueError,"setup stage inventory"):
+                    local_verification.dual_receipt(record,verdict,dot,run)
 
     def test_same_common_inode_shared_but_per_lane_exclusive(self):
         with TemporaryDirectory() as temporary:
