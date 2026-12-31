@@ -356,7 +356,7 @@ exec "$@"
                     self.assertEqual(lease.read(state)["status"], "clean")
 
     def test_protected_direct_transition_and_journal_deny_before_lock_docker_or_socket(self):
-        for port in (5432, 55432, 55433, 55438, 1023, 65536):
+        for port in (5432, 55432, 55433, 55438, 55820, 55821, 1023, 65536):
             with self.subTest(port=port), patch.object(lease, "acquire") as held, \
                  patch.object(admission, "state_directory") as state, \
                  patch.object(lease, "docker_absent") as docker, patch.object(lease.socket, "socket") as probe:
@@ -373,7 +373,7 @@ exec "$@"
                 with self.assertRaisesRegex(admission.AdmissionError, "synthetic stop"):
                     lease.direct(port, "", ["mix", "check"])
                 held.assert_called_once_with("direct-disposable")
-        for port in (5432, 55432, 55433, 55438):
+        for port in (5432, 55432, 55433, 55438, 55820, 55821):
             with self.subTest(corrupt_port=port):
                 state = self.scratch / ("corrupt-" + str(port))
                 with patch.object(admission, "state_directory", return_value=state):

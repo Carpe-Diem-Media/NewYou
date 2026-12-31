@@ -16,6 +16,9 @@ defmodule NewYou.CampaignWatcherConfigTest do
     def probe!(_), do: :ok
     def repo_options(_), do: [hostname: "127.0.0.1"]
   end
+  # Use the real persistent-profile binding with its opt-in deliberately
+  # absent. The simulated receiver/repo remain isolated and never start a DB.
+  Code.require_file("lib/new_you/dot_database_binding.ex")
   defmodule NewYou.LocalConfig do
     def repo(:dev), do: [hostname: "localhost"]
     def port(_, _), do: 4000
@@ -34,11 +37,15 @@ defmodule NewYou.CampaignWatcherConfigTest do
 
   defp endpoint_config(campaign?, receiver \\ nil) do
     {output, status} =
-      System.cmd(System.find_executable("elixir"), ["-e", @config_probe],
+      System.cmd(
+        System.find_executable("elixir"),
+        ["-pa", Path.dirname(List.to_string(:code.which(Jason))), "-e", @config_probe],
         env: [
           {"WATCHER_CONFIG_CAMPAIGN", if(campaign?, do: "yes", else: "no")},
           {"ERL_FLAGS", "+S 2:2"},
           {"PHX_SERVER", nil},
+          {"NEWYOU_DOT_DB_RECORD", nil},
+          {"NEWYOU_DOT_DB_RECORD_SHA256", nil},
           {"NEWYOU_CAMPAIGN_SIGNED_RECEIVER", receiver}
         ],
         stderr_to_stdout: true
