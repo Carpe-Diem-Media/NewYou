@@ -1,5 +1,6 @@
 """Deterministic handoff proofs. No network, OCR subscription, or database calls."""
 import copy
+from collections import Counter
 import importlib.util
 import json
 import os
@@ -9,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -33,7 +34,7 @@ FOUNDATION_JOBS = ('Route CI lanes', 'Foundation Smoke', 'Foundation Integrity')
 APPLICATION_JOBS = ('Application CI / Discover application tests',
                     'Application CI / Static application checks',
                     *(f'Application CI / {name}' for name in ('DEV environment exclusion',
-                       'PROD environment exclusion', 'Integrated workload proof', 'Paystack fast proof',
+                       'PROD environment exclusion', 'Integrated workload proof', 'Studio committed-state proof', 'Paystack fast proof',
                        'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                     *(f'Application CI / Test shard {n}' for n in range(1, 9)),
                     'Application CI / Verify application coverage')
@@ -68,6 +69,19 @@ class HandoffTests(unittest.TestCase):
         # Existing tests isolate the handoff from local asset/tool availability.
         self.serial_tailwind = self.enterContext(patch.object(
             gate.local_verification, 'supports_serial_tailwind', return_value=False))
+        # Existing handoff tests mock command/receipt behavior. Keep their
+        # actual descriptor in an isolated directory and test the journal
+        # protocol independently in test_full_verification_lease.
+        scratch = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(gate.parallel_admission, 'state_directory', return_value=Path(scratch)/'state'))
+        @contextmanager
+        def lease_fixture(*_args, **_kwargs):
+            with gate.parallel_admission.exclusive() as fd:
+                yield SimpleNamespace(fd=fd, begin=lambda *_a, **_k: None,
+                                      complete=lambda **_k: None, expect_success=lambda: None,
+                                      environment=lambda **_k: dict(os.environ), record_launch=lambda *_a: None)
+        self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
+        self.enterContext(patch.object(gate.full_verification_lease, 'require_ordinary_shared'))
 
     def test_serial_tailwind_preflight_first_and_fail_closed(self):
         self.serial_tailwind.return_value = True
@@ -88,7 +102,7 @@ class HandoffTests(unittest.TestCase):
                     options['stdout'].write('synthetic asset evidence\n')
                     return SimpleNamespace(returncode=1 if fail else 0)
 
-                def run(argv, output):
+                def run(argv, output, **options):
                     self.assertEqual(argv[:4], ['bash', 'tools/disposable_test.sh', '55434', '--handoff-id'])
                     events.append(argv[7])
                     output.write(f'Result: 2 passed\nDisposable TEST cleaned: {argv[4]} 55434 {argv[4]*2}\n')
@@ -96,7 +110,7 @@ class HandoffTests(unittest.TestCase):
 
                 with patch.object(gate, 'ROOT', root), patch.object(gate, 'worktree', return_value=(BINDING, [])), \
                      patch.object(gate, 'verify_base'), patch.object(gate, 'run_disposable', side_effect=run), \
-                     patch.object(gate.subprocess, 'run', side_effect=asset), patch('builtins.print'):
+                     patch.object(gate, 'run_owned', side_effect=asset), patch('builtins.print'):
                     focused = 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs:12'
                     if fail:
                         with self.assertRaisesRegex(gate.GateError, 'no tests started'):
@@ -204,7 +218,7 @@ class HandoffTests(unittest.TestCase):
                     return SimpleNamespace(returncode=0)
                 with self.subTest(report=report), patch.object(gate, 'ROOT', root), \
                      patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, 'run', side_effect=passed), \
+                     patch.object(gate, 'run_owned', side_effect=passed), \
                      patch('builtins.print'), self.assertRaisesRegex(gate.GateError, 'no tests'):
                     gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_skipped -q'])
                 self.assertFalse((root/'state.json').exists())
@@ -241,7 +255,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=passed), patch('builtins.print'):
+                 patch.object(gate, 'run_owned', side_effect=passed), patch('builtins.print'):
                 gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_mixed -q'])
             saved = json.loads((root/'state.json').read_text())
             self.assertEqual([item['exit_code'] for item in saved['local']], [0, 0])
@@ -474,7 +488,7 @@ class HandoffTests(unittest.TestCase):
             path = Path(directory)/'state.json'
             with patch.object(gate, 'ROOT', Path(directory)), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
+                 patch.object(gate, 'run_owned', return_value=SimpleNamespace(returncode=0)), \
                  patch('builtins.print'), self.assertRaisesRegex(gate.GateError, 'focused'):
                 gate.local(path, BINDING, [], ['true'])
             self.assertFalse(path.exists())
@@ -487,7 +501,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), patch('builtins.print'), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=empty_run), \
+                 patch.object(gate, 'run_owned', side_effect=empty_run), \
                  self.assertRaisesRegex(gate.GateError, 'no tests'):
                 gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_empty -q'])
             self.assertFalse((root/'state.json').exists())
@@ -512,7 +526,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), patch('builtins.print'), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=passed) as invoke, \
+                 patch.object(gate, 'run_owned', side_effect=passed) as invoke, \
                  self.assertRaisesRegex(gate.GateError, 'focused'):
                 gate.local(root/'state.json', BINDING, [], [gate.shlex.join(argv)])
             invoke.assert_not_called()
@@ -548,7 +562,7 @@ class HandoffTests(unittest.TestCase):
                             ['test/inside_test.exs', '--dry-run'], ['test/inside_test.exs.bak']]:
                 with self.subTest(targets=targets), patch.object(gate, 'ROOT', root), \
                      patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, 'run', side_effect=passed) as invoke, \
+                     patch.object(gate, 'run_owned', side_effect=passed) as invoke, \
                      patch('builtins.print'), self.assertRaises(gate.GateError):
                     gate.local(root/'state.json', BINDING, [], [gate.shlex.join(prefix+targets)])
                 invoke.assert_not_called()
@@ -584,7 +598,7 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / 'state.json'
 
-            def run(argv, output):
+            def run(argv, output, **options):
                 self.assertEqual(argv[:4], ['bash', 'tools/disposable_test.sh', '55434', '--handoff-id'])
                 output.write(f'Result: 2 passed\nDisposable TEST cleaned: {argv[4]} 55434 {argv[4]*2}\n')
                 return 0
@@ -615,7 +629,7 @@ class HandoffTests(unittest.TestCase):
                 state = Path(directory) / 'state.json'
                 state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
 
-                def run(argv, output):
+                def run(argv, output, **options):
                     execution = '0'*32 if marker == 'stale' else argv[4]
                     port = 55435 if marker == 'wrong port' else 55434
                     output.write('Result: 2 passed\n')
@@ -684,8 +698,11 @@ class HandoffTests(unittest.TestCase):
             self.assertIn('cleaned', output.read())
 
     def test_disposable_port_does_not_allow_unsafe_targets_or_parallel(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, 'run') as invoke:
-            for port, options, target in [(55433, {}, 'test/new_you/local_config_test.exs'),
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate, 'run_owned') as invoke:
+            for port, options, target in [(5432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55433, {}, 'test/new_you/local_config_test.exs'),
+                                          (55438, {}, 'test/new_you/local_config_test.exs'),
                                           (55434, {}, '--dry-run'),
                                           (55434, dict(verification='parallel', parallel_approved=True),
                                            'test/new_you/local_config_test.exs')]:
@@ -695,6 +712,39 @@ class HandoffTests(unittest.TestCase):
                                disposable_port=port, **options)
             invoke.assert_not_called()
 
+    def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for port in (5432, 55432, 55433, 55438):
+                with (self.subTest(port=port),
+                      patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
+                      patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),
+                      patch.object(gate, 'ROOT', root), patch('sys.stderr') as stderr,
+                      patch.object(gate, 'command') as command,
+                      patch.object(gate, 'worktree') as worktree,
+                      patch.object(Path, 'mkdir') as mkdir,
+                      patch.object(gate, 'private_output') as output,
+                      patch.object(gate, 'local') as local):
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn('select an unreserved serial disposable TEST port',
+                                  ''.join(call.args[0] for call in stderr.write.call_args_list))
+                    for untouched in (command, worktree, mkdir, output, local):
+                        untouched.assert_not_called()
+                    self.assertEqual(list(root.iterdir()), [])
+
+    def test_disposable_serial_accepts_eligible_ports(self):
+        focused = ["mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs"]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            for port in (55434, 55439):
+                with self.subTest(port=port), patch.object(gate, "run_local", return_value={}) as run:
+                    gate.local(state, BINDING, [], focused, disposable_port=port)
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.args[:7], (state, BINDING, [], focused, False, None, None))
+                    self.assertIsInstance(run.call_args.args[7].fd, int)
+                    self.assertEqual(run.call_args.args[8], port)
+                    self.assertEqual(run.call_args.kwargs, {"verification": "serial"})
+
     def test_serial_zero_exit_requires_a_complete_exunit_result(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
         for summary in ("", "Result: 1/2 passed\nFailed: 1 test\n", "Result: 2 passed\n"):
@@ -702,7 +752,7 @@ class HandoffTests(unittest.TestCase):
                 root = Path(directory)
                 state = root / "state.json"
 
-                def run(argv, *, cwd, stdout, stderr):
+                def run(argv, *, cwd, stdout, stderr, **options):
                     if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                     else:
@@ -711,7 +761,7 @@ class HandoffTests(unittest.TestCase):
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, "run", side_effect=run):
+                     patch.object(gate, "run_owned", side_effect=run):
                     if summary == "Result: 2 passed\n":
                         gate.local(state, BINDING, [], [focused])
                         self.assertTrue(state.exists())
@@ -722,7 +772,7 @@ class HandoffTests(unittest.TestCase):
 
     def test_parallel_requires_approval_and_caps_workers_before_any_commands(self):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
-        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, "run") as invoke:
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate, "run_owned") as invoke:
             state = Path(directory) / "state.json"
             with self.assertRaisesRegex(gate.GateError, "approve-parallel"):
                 gate.local(state, BINDING, [], focused, verification="parallel")
@@ -732,6 +782,20 @@ class HandoffTests(unittest.TestCase):
             invoke.assert_not_called()
             self.assertFalse(state.exists())
 
+    def test_four_or_two_requires_approved_parallel_on_kubuntu_without_override(self):
+        with patch.object(gate, "run_local") as run:
+            for options, message in [
+                ({}, "four-or-two"),
+                (dict(verification="parallel"), "approve-parallel"),
+                (dict(verification="parallel", parallel_approved=True, workers=2), "four-or-two"),
+            ]:
+                with self.assertRaisesRegex(gate.GateError, message):
+                    gate.local(None, BINDING, [], [], four_or_two=True, **options)
+            with patch.object(gate.parallel_admission, "gethostname", return_value="another-machine"), \
+                 self.assertRaisesRegex(gate.GateError, "jc-kubuntu"):
+                gate.local(None, BINDING, [], [], verification="parallel", parallel_approved=True, four_or_two=True)
+            run.assert_not_called()
+
     def test_parallel_preflight_defers_before_focused_or_engine_commands(self):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         with tempfile.TemporaryDirectory() as directory, patch('builtins.print'):
@@ -740,7 +804,7 @@ class HandoffTests(unittest.TestCase):
             with patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                  patch.object(gate.parallel_admission, "observe", side_effect=ValueError("swap-out exceeded")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
-                 patch.object(gate.subprocess, "run") as invoke:
+                 patch.object(gate, "run_owned") as invoke:
                 with self.assertRaisesRegex(ValueError, "swap-out exceeded"):
                     gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True)
                 invoke.assert_not_called()
@@ -752,7 +816,7 @@ class HandoffTests(unittest.TestCase):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         with tempfile.TemporaryDirectory() as directory, patch('builtins.print'):
             root = Path(directory)
-            def pass_focused(argv, *, cwd, stdout, stderr):
+            def pass_focused(argv, *, cwd, stdout, stderr, **options):
                 self.assertEqual(argv, focused[0].split())
                 stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                 return SimpleNamespace(returncode=0)
@@ -760,20 +824,168 @@ class HandoffTests(unittest.TestCase):
             with patch.object(gate, "ROOT", root), patch.object(gate, "verify_base"), \
                  patch.object(gate, "worktree", return_value=(BINDING, [])), \
                  patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                 patch.object(gate.parallel_admission, "observe"), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                 patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                  patch.object(gate.parallel_admission, "recheck", side_effect=ValueError("pressure changed")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
-                 patch.object(gate.subprocess, "run", side_effect=pass_focused) as invoke:
+                 patch.object(gate, "run_owned", side_effect=pass_focused) as invoke:
                 with self.assertRaisesRegex(ValueError, "pressure changed"):
                     gate.local(root/"state.json", BINDING, [], focused,
                                verification="parallel", parallel_approved=True)
                 invoke.assert_called_once()
             self.assertFalse((root/"state.json").exists())
 
-    def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self):
+    def test_aged_parallel_preflight_is_refreshed_once_before_the_first_engine_request(self):
+        real_focus = ("python3 -m unittest tests.test_foundation_lane_routing "
+                      "tests.test_knowledge_capture tests.test_exunit_ci_events")
+        cases = (
+            ("boundary", 60, None, False),
+            ("long", 74, None, False),
+            ("mixed", 74, None, True),
+            ("observed fresh swap", 74, None, False),
+            ("first window fails", 74, "first", False),
+            ("focus fails", 74, "focus", False),
+            ("refresh fails", 74, "refresh", False),
+            ("refresh too old", 74, "age", False),
+            ("quick recheck fails", 60, "recheck", False),
+            ("fresh recheck fails", 74, "recheck", False),
+            ("cumulative swap fails", 74, "swap", False),
+            ("unsampled gap swap", 74, "gap swap", False),
+            ("swap counter rollback", 74, "rollback", False),
+        )
+        for name, age, failure, mix_focus in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root/"state.json"
+                state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
+                events = []
+                def window(start):
+                    return [dict(at=start+i, available_bytes=9*1024**3, swap_out_bytes=0,
+                                 pss={"BEAM": 0, "browser": 0, "agent": 0},
+                                 pressure={resource: (0, i*1000) for resource in gate.parallel_admission.PSI_LIMITS})
+                            for i in range(0, 121, 5)]
+
+                original, fresh = window(0), window(194)
+                if failure == "swap":
+                    for row in fresh:
+                        row["swap_out_bytes"] = gate.parallel_admission.MAX_SWAP_OUT + 1
+                if failure == "rollback":
+                    original[-1]["swap_out_bytes"] = 4096
+                if failure == "gap swap":
+                    for row in fresh:
+                        row["swap_out_bytes"] = 4096
+                if name == "observed fresh swap":
+                    fresh[-1]["swap_out_bytes"] = 4096
+
+                @contextmanager
+                def held():
+                    events.append("lease acquired")
+                    try:
+                        yield 7
+                    finally:
+                        events.append("lease released")
+
+                def observe(rows):
+                    phase = "first" if "first" not in events else "refresh"
+                    events.append(phase)
+                    if failure == phase:
+                        raise gate.parallel_admission.AdmissionError(f"{phase} failed")
+                    rows.extend(original if phase == "first" else fresh)
+
+                last = fresh[-1] if age > 60 else original[-1]
+                immediate = dict(last, at=last["at"]+1)
+                rejected = dict(immediate, pressure=dict(immediate["pressure"], cpu=(2.0, 0)))
+
+                def recheck(rows, **options):
+                    events.append("recheck")
+                    self.assertEqual(rows, fresh if age > 60 else original)
+                    self.assertEqual(options, {"original_first": original[0]} if age > 60 else {})
+                    if failure == "recheck":
+                        error = gate.parallel_admission.AdmissionError("cpu PSI changed after preflight")
+                        error.rejected_sample = rejected
+                        raise error
+                    return immediate
+
+                def bind(fd, source, seed, deep, first, current, **options):
+                    events.append("bind")
+                    self.assertEqual(fd, 7)
+                    self.assertEqual(first, original[0])
+                    self.assertEqual(current, immediate)
+
+                focused = real_focus
+                if mix_focus:
+                    test = root/"test/preview_test.exs"
+                    test.parent.mkdir()
+                    test.touch()
+                    focused = "mise exec -- devcore-project run test -- mix test test/preview_test.exs"
+
+                def run(argv, *, cwd, stdout, stderr, **options):
+                    if argv[0] == "/reviewed/devcore-project":
+                        events.append("engine")
+                        self.assertEqual(options["pass_fds"], (7,))
+                        self.assertIn("env", options)
+                        return SimpleNamespace(returncode=0)
+                    events.append("focus")
+                    self.assertEqual(argv, focused.split())
+                    stdout.write("Result: 1 passed\n" if mix_focus else "Ran 1 test in 0.01s\n\nOK\n")
+                    return SimpleNamespace(returncode=1 if failure == "focus" else 0)
+
+                execution = root/"owned-generation"
+                with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                     patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                     patch.object(gate.parallel_admission, "exclusive", side_effect=held), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=observe), \
+                     patch.object(gate.parallel_admission, "preflight_age", side_effect=[age, 61 if failure == "age" else 1]), \
+                     patch.object(gate.parallel_admission, "recheck", side_effect=recheck), \
+                     patch.object(gate.parallel_admission, "bind_launch", side_effect=bind), \
+                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "evidence_directory", return_value=(execution, {})), \
+                     patch.object(gate.local_verification, "response", return_value={}), \
+                     patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 2}), \
+                     patch.object(gate, "run_owned", side_effect=run):
+                    if failure:
+                        with self.assertRaises(ValueError):
+                            gate.local(state, BINDING, [], [focused], verification="parallel", parallel_approved=True)
+                    else:
+                        gate.local(state, BINDING, [], [focused], verification="parallel", parallel_approved=True)
+
+                evidence = json.loads(next(root.glob("parallel-preflight-*.json")).read_text())
+                expected = ["lease acquired", "first"]
+                if failure != "first":
+                    expected.append("focus")
+                    if failure != "focus":
+                        if age > 60:
+                            expected.append("refresh")
+                        if failure not in ("refresh", "age", "swap", "rollback", "gap swap"):
+                            expected.append("recheck")
+                            if not failure:
+                                expected += ["bind", "engine"]
+                self.assertEqual(events, expected+["lease released"])
+                self.assertEqual(state.exists(), failure is None)
+                if failure not in ("first", "focus") and age > 60:
+                    self.assertEqual(json.loads(json.dumps(original)), evidence["initial_samples"])
+                    self.assertEqual(age, evidence["refresh"]["age_seconds"])
+                else:
+                    self.assertNotIn("refresh", evidence)
+                if failure == "recheck":
+                    self.assertEqual(json.loads(json.dumps(rejected)), evidence["rejected_sample"])
+                if failure in ("swap", "rollback", "gap swap"):
+                    self.assertEqual(json.loads(json.dumps(fresh[0])), evidence["rejected_sample"])
+                if failure == "gap swap":
+                    self.assertIn("host swapped out between preflight windows", evidence["reason"])
+                if not failure:
+                    self.assertEqual(evidence["status"], "admitted")
+                elif failure != "focus":
+                    self.assertEqual(evidence["status"], "deferred")
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self, _host):
         focused = "python3 -m unittest tests.test_devcore_verification"
-        for case, code in (("worker failure", 1), ("cancelled", -15), ("rejected evidence", 0)):
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+        for case, code, adaptive in (("worker failure", 1, False), ("cancelled", -15, False),
+                                     ("rejected evidence", 0, False), ("worker failure", 1, True),
+                                     ("cancelled", -15, True), ("rejected evidence", 0, True),
+                                     ("one worker", 1, True), ("timeout", 1, True), ("unclean", 1, True)):
+            with self.subTest(case=case, adaptive=adaptive), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 state = root / "state.json"
                 state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
@@ -782,9 +994,16 @@ class HandoffTests(unittest.TestCase):
                     if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                         return SimpleNamespace(returncode=0)
-                    self.assertEqual(options, {"pass_fds": (7,)})
+                    self.assertEqual(options["pass_fds"], (7,))
+                    self.assertIn("env", options)
                     self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
-                                            ".devcore/verify", "--seed", "123", "--wait", "1", "--workers", "2"])
+                                            ".devcore/verify", "--seed", "123", "--wait", "1",
+                                            "--workers", "4" if adaptive else "2"])
+                    if case in ("one worker", "unclean"):
+                        terminal = "failed" if case == "one worker" else "incomplete"
+                        stdout.write(f"Verification {terminal}: describe adapter exited 75; see describe. Evidence: /run\n")
+                    if case == "timeout":
+                        stdout.write("Verification failed: resource admission timed out. Evidence: /run\n")
                     return SimpleNamespace(returncode=code)
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
@@ -792,34 +1011,40 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                      patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                      patch.object(gate.local_verification, "evidence_directory",
                                   side_effect=ValueError("stale evidence")), \
-                     patch.object(gate.subprocess, "run", side_effect=run) as invoke:
-                    if code:
+                     patch.object(gate, "run_owned", side_effect=run) as invoke:
+                    if case in ("one worker", "timeout"):
+                        expected_error, message = gate.GateError, "verification deferred"
+                    elif code:
                         expected_error, message = gate.GateError, "local verification failed"
                     else:
                         expected_error, message = ValueError, "stale evidence"
                     with self.assertRaisesRegex(expected_error, message):
-                        gate.local(state, BINDING, [], [focused], verification="parallel", seed=123, parallel_approved=True)
+                        gate.local(state, BINDING, [], [focused], verification="parallel", seed=123,
+                                   parallel_approved=True, four_or_two=adaptive)
 
                 self.assertEqual(invoke.call_count, 2)
                 self.assertFalse(state.exists())
 
-    def test_parallel_receipt_preserves_admission_and_verifies_the_exact_candidate(self):
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_parallel_receipt_preserves_admission_and_verifies_the_exact_candidate(self, _host):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
-        for workers in (2, 4):
-            with self.subTest(workers=workers), tempfile.TemporaryDirectory() as directory:
+        for adaptive, workers in [(False, 2), (False, 4), (True, 2), (True, 4), (True, 1), (True, 3)]:
+            with self.subTest(workers=workers, adaptive=adaptive), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 state = root / "state.json"
                 execution = root / "owned-generation"
 
                 def run(argv, *, cwd, stdout, stderr, **options):
-                    if options:
-                        self.assertEqual(options, {"pass_fds": (7,)})
-                        self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "2"])
+                    if argv[0] == "/reviewed/devcore-project":
+                        self.assertEqual(options["pass_fds"], (7,))
+                        self.assertIn("env", options)
+                        self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "4" if adaptive else "2"])
                     else:
                         self.assertEqual(argv, focused[0].split())
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
@@ -831,20 +1056,21 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                      patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={"available_bytes": 9*1024**3}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, record)), \
                      patch.object(gate.local_verification, "response", return_value=verdict), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": workers}) as validator, \
-                     patch.object(gate.subprocess, "run", side_effect=run):
-                    if workers == 4:
-                        with self.assertRaisesRegex(gate.GateError, "exceeded the approved worker"):
-                            gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True)
+                     patch.object(gate, "run_owned", side_effect=run):
+                    if workers not in ((2, 4) if adaptive else (1, 2)):
+                        with self.assertRaisesRegex(gate.GateError, "approved worker"):
+                            gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True, four_or_two=adaptive)
                         self.assertFalse(state.exists())
                     else:
                         receipt = gate.local(state, BINDING, [], focused,
-                                             verification="parallel", parallel_approved=True)
+                                             verification="parallel", parallel_approved=True, four_or_two=adaptive)
                         self.assertTrue(state.exists())
                         saved = Path(receipt["local"][-1]["parallel"]["preflight"])
                         self.assertEqual(json.loads(saved.read_text())["status"], "admitted")
@@ -1006,5 +1232,587 @@ class HandoffTests(unittest.TestCase):
                     gate.worktree()
 
 
+class HostedFirstTests(unittest.TestCase):
+    """Pure source/JSON contracts: no GitHub, local DB, OCR or test runner."""
+    def setUp(self):
+        self.hosted = gate.hosted_verification
+        self.head, self.base, self.tree, self.candidate = "a"*40, "b"*40, "c"*40, "d"*40
+        self.author = dict(login=gate.newyou_attest.AGENT_LOGIN, id=gate.newyou_attest.AGENT_ID)
+        self.reviewer = dict(login=gate.newyou_attest.FOUNDER_LOGIN, id=gate.newyou_attest.FOUNDER_ID)
+        self.repo = dict(id=self.hosted.REPO_ID, full_name=self.hosted.REPO)
+        self.pr = dict(number=71, user=self.author, draft=True, state="open", merged=False, merge_commit_sha=self.candidate,
+                       base=dict(sha=self.base, ref="main", repo=self.repo),
+                       head=dict(sha=self.head, ref="well/71", repo=self.repo))
+        self.facts = dict(head=self.head, base=self.base, candidate=self.candidate, tree=self.tree, run=701, attempt=1)
+        self.binding = dict(head=self.head, base=self.base, merge_base=self.base, tree=self.tree)
+        self.ci = dict(pr=71, head=self.head, base=self.base, tree=self.tree, candidate=self.candidate,
+                       run_id=701, run_attempt=1, run_event="pull_request", candidate_parents=[self.base, self.head],
+                       repository=self.repo, check_suite_id=801, named_ref_witnesses=True)
+        self.files = {f"test/new_you/commerce/item_{n}_test.exs": str(n)*40 for n in range(1,9)}
+        self.identities = [[file, "Elixir.NewYou.ExampleTest", f"test {n}", ""] for n,file in enumerate(self.files)]
+        self.requirements = [dict(criterion="AC-01", tests=[self.identities[0]], steps=[])]
+        self.scope = dict(schema=self.hosted.SCHEMA, ticket="WELL-71", plane_decision="1"*8+"-"+"1"*4+"-"+"1"*4+"-"+"1"*4+"-"+"1"*12,
+                          binding=self.facts, decision="eligible", local_required=False, unresolved_holds=False,
+                          unknown_or_manual_required=False, local_only_coverage_unaffected=True, requirements=self.requirements)
+        self.run = dict(id=701, run_attempt=1, status="completed", conclusion="success", event="pull_request",
+                        head_sha=self.head, check_suite_id=801, path=".github/workflows/foundation-integrity.yml",
+                        actor=self.author, updated_at="2026-12-30T09:01:00Z",
+                        pull_requests=[dict(number=71, base=self.pr["base"], head=self.pr["head"])])
+        self.review = dict(id=17, user=self.reviewer, state="COMMENTED", commit_id=self.head,
+                           submitted_at="2026-12-30T09:02:00Z",
+                           html_url=f"https://github.com/{self.hosted.REPO}/pull/71#pullrequestreview-17")
+        self.jobs = {}
+        for n,name in enumerate((self.hosted.DISCOVERY, self.hosted.COVERAGE, self.hosted.STUDIO,
+                                 *(f"Application CI / Test shard {n}" for n in range(1,9))),1):
+            self.jobs[name] = dict(id=n, name=name, status="completed", conclusion="success",
+                                   run_id=701, run_attempt=1, head_sha=self.head, runner_name="GitHub Actions synthetic",
+                                   runner_group_name="GitHub Actions", started_at="2026-12-30T09:00:00Z",
+                                   completed_at="2026-12-30T09:01:00Z", steps=[])
+        self.ci["jobs"] = [{k:row[k] for k in ("id","name","status","conclusion")} for row in self.jobs.values()]
+        metadata = dict(self.hosted.artifact_binding(self.pr,self.ci), seed=123, allocation="d"*64,
+                        runner=self.jobs[self.hosted.DISCOVERY]["runner_name"])
+        self.plan = dict(seed=123, files=self.files, identities=self.identities, shards=[[f] for f in self.files])
+        self.events = [dict(kind="declared", identity=row) for row in self.identities] + [
+            dict(kind="suite", mode="discover", seed=123, max_cases=1)]
+        self.report = dict(metadata, verdict="complete", version=1, tests=8,
+                           files={f:dict(blob=b,us=1) for f,b in self.files.items()},
+                           shards=[dict(shard=n,job=self.jobs[f"Application CI / Test shard {n}"]["id"]) for n in range(1,9)])
+        self.metadata = metadata
+        studio_ci = self.hosted.exunit_ci
+        self.studio_ids = [list(row) for row in sorted(studio_ci.studio_identities())]
+        registered = [dict(kind="declared", identity=row) for row in self.studio_ids]
+        self.studio_discovery = registered + [dict(kind="suite",mode="discover",seed=studio_ci.STUDIO_SEED,max_cases=1)]
+        self.studio_execution = registered + [dict(kind="finished",identity=row,status="passed",us=1) for row in self.studio_ids] + [
+            dict(kind="module",file=studio_ci.STUDIO_FILE,status="passed",us=17),
+            dict(kind="suite",mode="execute",seed=studio_ci.STUDIO_SEED,max_cases=1)]
+        studio_hash = studio_ci.studio_inventory(self.studio_discovery,self.studio_execution)
+        self.tracked = dict(self.files,**{studio_ci.STUDIO_FILE:"a"*40})
+        self.studio_metadata = dict(self.hosted.artifact_binding(self.pr,self.ci),
+            runner=self.jobs[self.hosted.STUDIO]["runner_name"],seed=studio_ci.STUDIO_SEED,
+            port=studio_ci.STUDIO_PORT,postgres_version=180006,file=studio_ci.STUDIO_FILE,blob="a"*40,
+            allocation="e"*64,container="f"*64,controls=studio_ci.STUDIO_CONTROLS,inventory_sha256=studio_hash)
+        self.studio_cleanup = dict(allocation="e"*64,container="f"*64,port=studio_ci.STUDIO_PORT,
+            database_identity_verified=True,owned_id_absent=True,allocation_label_absent=True,
+            owned_name_absent=True,loopback_port_free=True)
+        self.report["studio"] = dict(tests=17,file=studio_ci.STUDIO_FILE,blob="a"*40,seed=studio_ci.STUDIO_SEED,
+                                     inventory_sha256=studio_hash,allocation="e"*64,cleanup=True)
+        self.studio_summary = dict(tests=17,inventory_sha256=studio_hash,cleanup=True)
+        self.studio_raw = {"job.json":json.dumps(self.studio_metadata).encode(),
+                           "cleanup.json":json.dumps(self.studio_cleanup).encode(),
+                           "discover.jsonl":"\n".join(json.dumps(r) for r in self.studio_discovery).encode(),
+                           "execute.jsonl":"\n".join(json.dumps(r) for r in self.studio_execution).encode()}
+        self.paths = [next(iter(self.files))]
+        self.changes = {self.paths[0]: {"mode":"100644", "blob":self.files[self.paths[0]], "action":"M"}}
+
+    def scope_review(self, scope=None, review=None, run=None):
+        row = dict(self.review if review is None else review, body=json.dumps(self.scope if scope is None else scope))
+        return self.hosted.scope_review(row,self.pr,"WELL-71",self.facts,self.run if run is None else run)
+
+    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None, changes=None, studio=None):
+        raw = {"job.json":json.dumps(self.metadata if metadata is None else metadata).encode(),
+               "plan.json":json.dumps(self.plan if plan is None else plan).encode(),
+               "events.jsonl":"\n".join(json.dumps(r) for r in (self.events if events is None else events)).encode()}
+        proof = {"report.json":json.dumps(self.report if report is None else report).encode()}
+        return self.hosted.coverage(raw,proof,self.studio_raw if studio is None else studio,
+                                    self.pr,self.ci,self.jobs,self.tracked,
+                                    self.requirements if requirements is None else requirements, self.changes if changes is None else changes)
+
+    def test_conservative_ordinary_scope_and_known_disposable_gap(self):
+        self.assertEqual(self.hosted.ordinary_paths(["mix.lock"],71), (True,True))
+        self.assertEqual(self.hosted.ordinary_paths(["lib/new_you/commerce/quote.ex",
+            "test/new_you/commerce/quote_test.exs","docs/development/knowledge/commerce.quote.json"],71),(True,True))
+        for path in ("tools/architecture/guard.exs","tools/hosted_verification.py",
+                     "tools/full_verification_lease.py", "tools/disposable_test.sh",
+                     "tests/test_full_verification_lease.py",
+                     ".agents/skills/code-change-verification/scripts/handoff.py",
+                     ".devcore/README.md", "AGENTS.md",
+                     ".github/workflows/application-ci.yml",".devcore/verify",
+                     "lib/new_you/programmes.ex","test/new_you/programmes/studio_proof_test.exs",
+                     "lib/new_you/identity/token.ex","lib/new_you/audit/record.ex",
+                     "lib/new_you/local_config.ex","test/support/ci_exunit_formatter.ex",
+                     "docs/development/knowledge/capability.schema.json","unknown.py",
+                     "docs/development/knowledge/identity.recovery.json",
+                     "docs/development/knowledge/programmes.studio_authority.json",
+                     "docs/development/knowledge/audit.example.json",
+                     "priv/repo/migrations/20261229183222_well558_receipts.exs",
+                     "priv/repo/migrations/20261229183311_well558_events.exs",
+                     "priv/repo/migrations/20261229182811_well558_programmes.exs",
+                     "priv/repo/migrations/20261229183005_well558_studio.exs",
+                     "priv/repo/migrations/20261230044322_well558_studio_rejections.exs",
+                     "priv/repo/migrations/20261230050000_unrelated_name.exs",
+                     "lib/new_you/commerce/README.md","lib/new_you/commerce/unknown.py",
+                     "test/assets/operations_search_test.mjs",
+                     "test/new_you/_test.exs","test/new_you/commerce/_test.exs",
+                     "test/new_you_web/_test.exs","test/new_you_web/controllers/_test.exs",
+                     "lib/new_you/commerce/../programmes/one.ex",".tool-versions"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.hosted.ordinary_paths([path],71)
+
+
+    def test_raw_scope_rejects_symlink_gitlink_mode_change_and_deleted_test(self):
+        p = self.paths[0]
+        def raw(old="100644",new="100644",old_blob="a"*40,new_blob=None,status="M",path=p):
+            return f":{old} {new} {old_blob} {new_blob or self.files[p]} {status}\0{path}\0"
+        self.assertEqual(self.hosted.change_modes(raw(),[p]),self.changes)
+        for invalid in (raw(new="120000",status="T"), raw(old="120000",status="T"),
+                        raw(new="160000",status="T"),raw(old="100755"),raw(new="100755"),
+                        raw(new="000000",new_blob="0"*40,status="D"),raw(status="R100"),
+                        raw(path="unlisted"),raw()+raw()):
+            with self.subTest(raw_case=invalid[:21]),self.assertRaises(ValueError):
+                self.hosted.change_modes(invalid,[p])
+
+    def test_every_changed_test_must_be_present_even_if_mapped_other_test_is_covered(self):
+        absent_path="test/new_you/commerce/conditionally_missing_test.exs"
+        for changes in ({absent_path:dict(mode="100644",blob="e"*40,action="M")},
+                        {self.paths[0]:dict(mode="100644",blob="e"*40,action="M")},
+                        {self.paths[0]:dict(mode="000000",blob="0"*40,action="D")}):
+            with self.subTest(changes=changes),self.assertRaisesRegex(ValueError,"changed test absent"):
+                self.check_coverage(changes=changes)
+
+    def test_only_hosted_collector_can_accept_stale_informational_base_with_witness(self):
+        pr=dict(PR,base=dict(PR["base"],sha="e"*40))
+        paths=["test/new_you/commerce/quote_test.exs"]
+        run=dict(id=701,status="completed",conclusion="success",pull_requests=[dict(number=232)])
+        evidence=ci_evidence(*FOUNDATION_JOBS,*APPLICATION_JOBS)
+        with patch.object(gate,"discover_pr",return_value=pr), \
+             patch.object(gate,"api",return_value=dict(total_count=1,workflow_runs=[run])), \
+             patch.object(gate.ci_attestation,"collect",return_value=dict(evidence,named_ref_witnesses=True)):
+            with self.assertRaisesRegex(ValueError,"stale local origin"):
+                gate.collect_ci(BINDING,paths,232)
+            self.assertEqual(gate.collect_ci(BINDING,paths,232,witnessed_base=True)["pr"],232)
+        with patch.object(gate,"discover_pr",return_value=pr), \
+             patch.object(gate,"api",return_value=dict(total_count=1,workflow_runs=[run])), \
+             patch.object(gate.ci_attestation,"collect",return_value=evidence):
+            with self.assertRaisesRegex(ValueError,"base discrepancy"):
+                gate.collect_ci(BINDING,paths,232,witnessed_base=True)
+
+    def test_independent_scope_is_exact_positive_not_generic_override(self):
+        self.assertEqual(self.scope_review(),self.scope)
+        for changes in (dict(local_required=True),dict(unresolved_holds=True),dict(unknown_or_manual_required=True),
+                        dict(local_only_coverage_unaffected=False),dict(decision="unknown"),dict(requirements=[]),
+                        dict(binding=dict(self.facts,base="f"*40)),dict(binding=dict(self.facts,attempt=True)),
+                        dict(plane_decision="quoted green"),dict(ticket="WELL-99")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.scope_review(dict(self.scope,**changes))
+        for review in (dict(self.review,user=self.author),dict(self.review,state="APPROVED"),
+                       dict(self.review,commit_id="e"*40),dict(self.review,submitted_at="2026-12-30T09:00:00Z")):
+            with self.subTest(review=review), self.assertRaises(ValueError):
+                self.scope_review(review=review)
+        with self.assertRaises(ValueError):
+            self.hosted.scope_review(dict(self.review,body='green CI'),self.pr,"WELL-71",self.facts,self.run)
+
+
+    def test_newer_independent_review_cannot_be_hidden_by_old_scope_id(self):
+        review = dict(self.review, body=json.dumps(self.scope))
+        self.hosted.require_scope_current(lambda _: [review], self.pr, review)
+        for later in (dict(review,id=18,state="CHANGES_REQUESTED"),
+                      dict(review,id=18,state="DISMISSED"),
+                      dict(review,id=18,body=self.hosted.SCHEMA+" revised")):
+            with self.subTest(state=later["state"]), self.assertRaises(ValueError):
+                self.hosted.require_scope_current(lambda _: [review,later], self.pr, review)
+        with self.assertRaises(ValueError):
+            self.hosted.require_scope_current(lambda _: [], self.pr, review)
+
+    def test_exact_signed_head_and_current_preview(self):
+        self.assertEqual(self.hosted.exact_binding(self.binding,self.ci,self.pr),self.facts)
+        for binding in (dict(self.binding,merge_base="f"*40),dict(self.binding,tree="f"*40)):
+            with self.assertRaises(ValueError):
+                self.hosted.exact_binding(binding,self.ci,self.pr)
+        with self.assertRaises(ValueError):
+            self.hosted.exact_binding(self.binding,dict(self.ci,run_event="push"),self.pr)
+        signed = dict(sha=self.head,committer=self.author,
+                      commit=dict(tree=dict(sha=self.tree),verification=dict(verified=True,reason="valid")))
+        self.assertEqual(self.hosted.signed_author(lambda _:signed,self.pr,self.binding),self.author["login"])
+        signed["commit"]["verification"]["verified"]=False
+        with self.assertRaises(ValueError):
+            self.hosted.signed_author(lambda _:signed,self.pr,self.binding)
+
+    def test_actual_run_attempt_and_required_step_must_be_current(self):
+        response = dict(total_count=len(self.jobs),jobs=list(self.jobs.values()))
+        def api(path):
+            return self.run if path.endswith("/701") else response
+        self.assertEqual(self.hosted.exact_run_jobs(api,self.pr,self.ci)[1],self.jobs)
+        for field,value in (("status","in_progress"),("conclusion","failure"),
+                            ("run_attempt",2),("event","push"),("head_sha","f"*40)):
+            with self.subTest(field=field), patch.dict(self.run,{field:value}), self.assertRaises(ValueError):
+                self.hosted.exact_run_jobs(api,self.pr,self.ci)
+        with patch.dict(response,total_count=99), self.assertRaises(ValueError):
+            self.hosted.exact_run_jobs(api,self.pr,self.ci)
+        with patch.dict(self.jobs[self.hosted.DISCOVERY],runner_group_name="self-hosted"), self.assertRaises(ValueError):
+            self.hosted.exact_run_jobs(api,self.pr,self.ci)
+
+    def test_exact_artifact_coverage_and_mapped_identity(self):
+        self.assertEqual(self.check_coverage(),dict(tests=8,files=8,shards=8,seed=123,studio=self.studio_summary,criteria=1))
+        bad_plans = (
+            dict(self.plan,identities=self.identities[:-1]),
+            dict(self.plan,identities=self.identities+[self.identities[0]]),
+            dict(self.plan,shards=self.plan["shards"][:-1]+self.plan["shards"][:1]),
+            dict(self.plan,files=dict(self.files,**{next(iter(self.files)):"f"*40})),
+        )
+        for plan in bad_plans:
+            with self.subTest(plan_index=bad_plans.index(plan)), self.assertRaises(ValueError):
+                self.check_coverage(plan=plan)
+        for changes in (dict(tests=7),dict(verdict="partial"),dict(tree="f"*40),dict(run=99),dict(attempt=2),
+                        dict(shards=self.report["shards"][:-1]+self.report["shards"][:1])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.check_coverage(report=dict(self.report,**changes))
+        with self.assertRaises(ValueError):
+            self.check_coverage(metadata=dict(self.metadata,head="f"*40))
+        with self.assertRaises(ValueError):
+            self.check_coverage(events=self.events[:-1])
+        absent = [["test/new_you/programmes/studio_proof_test.exs","Elixir.NewYou.StudioProof","test actual absent",""]]
+        with self.assertRaisesRegex(ValueError,"absent"):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=absent,steps=[])])
+        with self.assertRaises(ValueError):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=[self.identities[0]]*2,steps=[])])
+
+
+    def test_studio_required_separate_owned_coverage_and_mapped_identity(self):
+        self.assertEqual(self.check_coverage()["studio"],self.studio_summary)
+        mapped = [dict(criterion="AC",tests=[self.studio_ids[0]],steps=[])]
+        self.assertEqual(self.check_coverage(requirements=mapped)["criteria"],1)
+        for altered in (dict(self.studio_metadata,blob="b"*40),dict(self.studio_metadata,attempt=2),
+                        dict(self.studio_metadata,allocation=self.metadata["allocation"]),
+                        dict(self.studio_metadata,controls=dict(self.studio_metadata["controls"],wrong_marker_rejected=False)),
+                        dict(self.studio_metadata,port=55433),dict(self.studio_metadata,seed=123)):
+            with self.subTest(metadata=altered),self.assertRaises(ValueError):
+                self.check_coverage(studio=dict(self.studio_raw,**{"job.json":json.dumps(altered).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"cleanup.json":json.dumps(dict(self.studio_cleanup,loopback_port_free=False)).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"execute.jsonl":"\n".join(json.dumps(r) for r in self.studio_execution[:-1]).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"discover.jsonl":"\n".join(json.dumps(r) for r in
+                [self.studio_discovery[0],*self.studio_discovery]).encode()}))
+        for report in (dict(self.report,studio=None),dict(self.report,studio=dict(self.report["studio"],cleanup=False)),
+                       dict(self.report,studio=dict(self.report["studio"],tests=16))):
+            with self.assertRaises(ValueError):
+                self.check_coverage(report=report)
+        # A successful separate Studio case never licenses a direct changed
+        # test scope that otherwise lacks ordinary exact discovery.
+        with self.assertRaisesRegex(ValueError,"changed test absent"):
+            self.check_coverage(changes={self.hosted.exunit_ci.STUDIO_FILE:
+                dict(action="M",blob=self.tracked[self.hosted.exunit_ci.STUDIO_FILE],mode="100644")})
+
+    def test_mapped_required_step_cannot_be_missing_or_skipped(self):
+        name, step = "Application CI / mix check.deep","Run slower engineering gate"
+        self.jobs[name] = dict(status="completed",conclusion="success",
+                               steps=[dict(name=step,status="completed",conclusion="success")])
+        requirement = [dict(criterion="AC",tests=[],steps=[[name,step]])]
+        self.assertEqual(self.check_coverage(requirements=requirement)["criteria"],1)
+        with patch.dict(self.jobs[name]["steps"][0],conclusion="skipped"),self.assertRaises(ValueError):
+            self.check_coverage(requirements=requirement)
+        with self.assertRaises(ValueError):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=[],steps=[[name,"quoted green"]])])
+
+    def test_authenticated_artifact_role_origin_attempt_and_digest(self):
+        import hashlib, io, zipfile
+        from unittest.mock import patch
+        def make(label,job):
+            data=io.BytesIO()
+            names=(("plan.json","job.json","events.jsonl") if "plan" in label else
+                   self.hosted.STUDIO_ENTRIES if "studio" in label else ("report.json",))
+            with zipfile.ZipFile(data,"w") as archive:
+                for name in names: archive.writestr(name,"{}")
+            body=data.getvalue()
+            return (dict(id=11 if "plan" in label else 13 if "studio" in label else 12,name=label+"-attempt-1",expired=False,
+                         size_in_bytes=len(body),digest="sha256:"+hashlib.sha256(body).hexdigest(),
+                         workflow_run=dict(id=701,repository_id=self.hosted.REPO_ID,
+                                           head_repository_id=self.hosted.REPO_ID,head_sha=self.head,head_branch="well/71"),
+                         created_at="2026-12-30T09:00:30Z"),body,names)
+        a,b,c=make("application-evidence-plan",self.hosted.DISCOVERY),make("application-timings",self.hosted.COVERAGE),make("studio-proof",self.hosted.STUDIO)
+        items=dict(total_count=3,artifacts=[a[0],b[0],c[0]])
+        self.assertEqual(self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs),[a[0],b[0],c[0]])
+        with self.assertRaises(ValueError):
+            self.hosted.run_artifacts(lambda _:dict(total_count=2,artifacts=[a[0],b[0]]),self.pr,self.ci,self.jobs)
+        with patch.object(self.hosted.subprocess,"run",return_value=SimpleNamespace(stdout=a[1])):
+            self.assertEqual(set(self.hosted.archive_data(a[0],a[2])),set(a[2]))
+            with self.assertRaises(ValueError):
+                self.hosted.archive_data(dict(a[0],digest="sha256:"+"0"*64),a[2])
+            with self.assertRaises(ValueError):
+                self.hosted.archive_data(a[0],("unexpected.json",))
+        for changes in (dict(expired=True),dict(created_at="2026-12-30T08:59:00Z"),
+                        dict(name="application-evidence-plan-attempt-2"),
+                        dict(workflow_run=dict(a[0]["workflow_run"],id=700))):
+            with patch.dict(a[0],changes),self.assertRaises(ValueError):
+                self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs)
+
+
+    def test_complete_hosted_finish_provider_contract_and_final_drift(self):
+        import hashlib, io, zipfile
+        hosted=self.hosted
+        paths=[*self.paths,"mix.lock"]
+        changes=dict(self.changes,**{"mix.lock":{"mode":"100644","blob":"f"*40,"action":"M"}})
+        review=dict(self.review,body=json.dumps(self.scope))
+        # Match the established provider rules exactly, not a mocked PASS.
+        repository=dict(self.repo,private=False,visibility="public",default_branch="main")
+        branch=dict(name="main",protected=True)
+        pull_parameters=dict(allowed_merge_methods=["merge"],required_approving_review_count=1,
+            require_code_owner_review=True,dismiss_stale_reviews_on_push=True,require_last_push_approval=True,
+            required_review_thread_resolution=True)
+        rules=[dict(type="required_status_checks",parameters=dict(strict_required_status_checks_policy=True,
+                    required_status_checks=[dict(context="Foundation Integrity")])),
+               dict(type="non_fast_forward"),dict(type="deletion"),dict(type="pull_request",parameters=pull_parameters)]
+        ruleset=dict(id=24191860,source=hosted.REPO,source_type="Repository",target="branch",enforcement="active",
+                     current_user_can_bypass="never",bypass_actors=[],
+                     conditions=dict(ref_name=dict(include=["~DEFAULT_BRANCH"],exclude=[])),rules=rules)
+        effective=[dict(row,ruleset_id=24191860,ruleset_source=hosted.REPO,ruleset_source_type="Repository") for row in rules]
+        jobs=copy.deepcopy(self.jobs)
+        def steps(job,*labels):
+            if job not in jobs:
+                jobs[job]=dict(jobs[self.hosted.DISCOVERY],id=len(jobs)+100,name=job)
+            jobs[job]["steps"]=[dict(name=label,status="completed",conclusion="success") for label in labels]
+        steps(hosted.DISCOVERY,"Discover independent inventory and schedule files","Preserve declared inventory")
+        steps(hosted.COVERAGE,"Require complete and successful prerequisites","Download same-attempt Studio evidence",
+              "Verify independent inventory and publish measurements")
+        steps(hosted.STUDIO,hosted.STUDIO_STEP)
+        steps("Application CI / Static application checks","Run canonical static obligations")
+        steps("Application CI / mix check.deep","Run slower engineering gate")
+        steps("Hex security audit / Fresh Hex advisory and retirement audit","Audit committed lock with isolated pinned Hex")
+        for name,label in hosted.STEP_PROOFS:
+            if name not in jobs:
+                steps(name,label)
+        for n in range(1,9):
+            steps(f"Application CI / Test shard {n}","Run complete assigned files")
+        for name in ("Route CI lanes","Foundation Smoke","Foundation Integrity"):
+            steps(name,"actual provider step")
+        ci=dict(self.ci,repository=repository,ruleset=ruleset,effective_rules=effective,
+                jobs=[{k:row[k] for k in ("id","name","status","conclusion")} for row in jobs.values()])
+        artifacts=[]
+        archives={}
+        def artifact(label,payload,ident):
+            buffer=io.BytesIO()
+            with zipfile.ZipFile(buffer,"w") as archive:
+                for name,value in payload.items(): archive.writestr(name,value)
+            body=buffer.getvalue()
+            archives[ident]=body
+            artifacts.append(dict(id=ident,name=label+"-attempt-1",expired=False,size_in_bytes=len(body),
+                digest="sha256:"+hashlib.sha256(body).hexdigest(),created_at="2026-12-30T09:00:30Z",
+                workflow_run=dict(id=701,repository_id=hosted.REPO_ID,head_repository_id=hosted.REPO_ID,
+                                  head_sha=self.head,head_branch="well/71")))
+        artifact("application-evidence-plan",{"plan.json":json.dumps(self.plan),"job.json":json.dumps(self.metadata),
+                    "events.jsonl":"\n".join(json.dumps(row) for row in self.events)},11)
+        artifact("application-timings",{"report.json":json.dumps(self.report)},12)
+        artifact("studio-proof",self.studio_raw,13)
+        # PR base.sha may be informationally stale, but named main/preview,
+        # ordered candidate parents and authentic same-attempt witnesses agree.
+        pr=dict(self.pr,base=dict(self.pr["base"],sha="e"*40))
+        signed=dict(sha=self.head,committer=self.author,commit=dict(tree=dict(sha=self.tree),
+                    verification=dict(verified=True,reason="valid")))
+        def execute(case="ok"):
+            seen=Counter()
+            def api(path):
+                seen[path]+=1
+                if path=="pulls/71": return pr
+                if path==f"commits/{self.head}": return signed
+                if path=="pulls/71/reviews/17":
+                    return dict(review,body="changed") if case=="review" and seen[path]>1 else review
+                if path=="pulls/71/reviews?per_page=100": return [review]
+                if path=="actions/runs/701":
+                    if case=="run" and seen[path]>1: return dict(self.run,run_attempt=2)
+                    return self.run
+                if path=="actions/runs/701/attempts/1/jobs?per_page=100":
+                    rows=copy.deepcopy(list(jobs.values()))
+                    if case=="deep":
+                        next(row for row in rows if row["name"]=="Application CI / mix check.deep")["steps"][0]["conclusion"]="skipped"
+                    if case=="audit":
+                        next(row for row in rows if row["name"].startswith("Hex security audit"))["steps"][0]["conclusion"]="skipped"
+                    if case=="studio-step":
+                        next(row for row in rows if row["name"]==hosted.STUDIO)["steps"][0]["conclusion"]="skipped"
+                    if case=="studio-job":
+                        rows=[row for row in rows if row["name"]!=hosted.STUDIO]
+                    return dict(total_count=len(rows),jobs=rows)
+                if path=="actions/runs/701/artifacts?per_page=100":
+                    rows=copy.deepcopy(artifacts)
+                    if case=="artifact" and seen[path]>1: rows[0]["digest"]="sha256:"+"0"*64
+                    if case=="studio-artifact": rows=rows[:-1]
+                    return dict(total_count=len(rows),artifacts=rows)
+                if path.startswith("actions/workflows/foundation-integrity.yml/runs?"):
+                    return dict(total_count=1,workflow_runs=[dict(self.run,id=702) if case=="superseded" else self.run])
+                if path=="rulesets/24191860":
+                    return dict(ruleset,enforcement="disabled") if case=="rules" else ruleset
+                if path=="rules/branches/main": return effective
+                if path=="branches/main": return branch
+                if path=="git/ref/heads/main":
+                    return dict(ref="refs/heads/main",object=dict(type="commit",sha="f"*40 if case=="base" else self.base))
+                if path=="git/ref/heads/well/71": return dict(ref="refs/heads/well/71",object=dict(type="commit",sha=self.head))
+                if path=="commits/refs/pull/71/head": return dict(sha=self.head)
+                if path=="commits/refs/pull/71/merge": return dict(sha="f"*40 if case=="preview" else self.candidate)
+                raise AssertionError(path)
+            def native_api(path):
+                prefix=f"repos/{hosted.REPO}"
+                if path=="user": return self.author
+                if path==prefix: return repository
+                self.assertTrue(path.startswith(prefix+"/"))
+                return api(path[len(prefix)+1:])
+            def download(argv,**kwargs):
+                data=archives[int(argv[-1].split("/")[-2])]
+                return SimpleNamespace(stdout=data+b"x" if case=="digest" else data)
+            def fresh():
+                return (dict(self.binding,tree="e"*40),paths) if case=="source" else (self.binding,paths)
+            with patch.object(hosted.ci_attestation,"_api",side_effect=native_api), \
+                 patch.object(hosted.subprocess,"run",side_effect=download):
+                return hosted.finish(binding=self.binding,paths=paths,changes=changes,ticket="WELL-71",
+                    pr=pr,ci=dict(ci,named_ref_witnesses=case!="unwitnessed"),review_id=17,api=api,
+                    blobs=self.tracked,fresh_binding=fresh)
+        output=execute()
+        self.assertEqual(output["verification"],"HOSTED_VERIFIED")
+        self.assertEqual(output["local"],"NOT_RUN_BY_THIS_ROUTE")
+        self.assertEqual(output["binding"],self.facts)
+        self.assertEqual(output["coverage"]["tests"],8)
+        self.assertEqual(output["coverage"]["studio"],self.studio_summary)
+        self.assertEqual(len(output["artifacts"]),3)
+        self.assertEqual(output["status"],"awaiting independent Master Gate")
+        self.assertFalse("requirements" in output)
+        for case in ("source","base","preview","run","review","rules","artifact","digest",
+                     "superseded","deep","audit","unwitnessed","studio-step","studio-job","studio-artifact"):
+            with self.subTest(case=case),self.assertRaises(ValueError):
+                execute(case)
+
+    def test_hosted_cli_path_does_not_read_or_write_local_state(self):
+        paths=["test/new_you/commerce/item_1_test.exs"]
+        with patch("sys.argv",["handoff","hosted-finish","--ticket","WELL-71","--scope-review","17"]), \
+             patch.dict(os.environ,{"CI":"false","GITHUB_ACTIONS":"false"}), \
+             patch.object(gate,"worktree",return_value=(self.binding,paths)), \
+             patch.object(gate,"command",side_effect=[str(Path.cwd()), f":100644 100644 {'a'*40} {self.files[paths[0]]} M\0{paths[0]}\0",
+                                                           f"100644 blob {self.files[paths[0]]}\t{paths[0]}"]), \
+             patch.object(gate,"discover_pr",return_value=self.pr), \
+             patch.object(gate,"collect_ci",return_value={"evidence":self.ci}), \
+             patch.object(self.hosted,"finish",return_value={"verification":"HOSTED_VERIFIED","local":"NOT_RUN_BY_THIS_ROUTE"}) as finish, \
+             patch.object(gate,"private_output") as local_file, patch.object(gate,"local") as local, \
+             patch.object(gate,"require_local") as require_local, \
+             patch.object(gate.full_verification_lease,"acquire") as common_lease, patch("builtins.print"):
+            self.assertEqual(gate.main(),0)
+            finish.assert_called_once()
+            local_file.assert_not_called()
+            local.assert_not_called()
+            require_local.assert_not_called()
+            common_lease.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
+
+
+class FullLeaseHandoffFailureTests(unittest.TestCase):
+    """Actual private journal, stubbed application commands; no live backend."""
+    def test_owned_process_records_exact_launch_and_guarded_effective_argv(self):
+        events = []
+        parent = SimpleNamespace(fd=7, row={"lease": "a"*32},
+                                 record_launch=lambda pid: events.append(("record", pid)))
+        argv = [*gate.TEST_MIX, "check"]
+        with patch.object(gate.subprocess, "Popen") as popen:
+            child = popen.return_value.__enter__.return_value
+            child.pid = 12345
+            def wait():
+                self.assertEqual(events, [("record", child.pid)])
+                return 0
+            child.wait.side_effect = wait
+            result = gate.run_owned(argv, lease=parent, env={}, pass_fds=(parent.fd,))
+        expected = gate.full_verification_lease.guarded_shared_command(argv)
+        self.assertEqual(result.args, expected)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(popen.call_args.args, (expected,))
+        self.assertEqual(popen.call_args.kwargs["env"], {
+            gate.full_verification_lease.FD: "7", gate.full_verification_lease.LEASE: "a"*32})
+        self.assertEqual(popen.call_args.kwargs["pass_fds"], (7,))
+
+    def test_git_identity_commands_disable_optional_lock_writes(self):
+        with patch.object(gate.subprocess, "run", return_value=SimpleNamespace(stdout="")) as invoke:
+            gate.command("git", "status", "--porcelain")
+            self.assertEqual(invoke.call_args.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+            gate.command("git", "rev-parse", "HEAD")
+            self.assertEqual(invoke.call_args.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+
+    def test_actual_cli_contends_before_any_evidence_directory_or_lock_mutation(self):
+        for mode in ("serial", "parallel"):
+            for existing in (False, True):
+                with self.subTest(mode=mode, existing=existing), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    evidence = root / "agent-handoff"
+                    if existing:
+                        evidence.mkdir(mode=0o700)
+                        (evidence/"lock").write_bytes(b"original lock bytes")
+                        (evidence/"lock").chmod(0o600)
+                        (evidence/"state.json").write_bytes(b"existing evidence")
+                        (evidence/"state.json").chmod(0o600)
+                    args = ['handoff', 'local', '--verification', mode, '--focused',
+                            'python3 -m unittest tests.test_foundation_lane_routing']
+                    if mode == "parallel":
+                        args += ['--approve-parallel']
+                    commands = []
+                    def command(*argv):
+                        commands.append(argv)
+                        if argv == ('git','rev-parse','--show-toplevel'):
+                            return str(root)
+                        if argv == ('git','rev-parse','--path-format=absolute','--git-path','agent-handoff'):
+                            return str(evidence)
+                        self.fail(f"unexpected command before common lease: {argv[0]}")
+                    # Exercise the local contention path even when this unit test itself runs in CI.
+                    # The separate CLI CI-refusal regression keeps the real hosted guard active.
+                    with (patch.dict(os.environ, {"CI": "false", "GITHUB_ACTIONS": "false"}),
+                          patch.object(gate, "ROOT", root), patch("sys.argv", args), patch("sys.stderr"),
+                          patch.object(gate.parallel_admission, "state_directory", return_value=root/"common"),
+                          patch.object(gate, "command", side_effect=command),
+                          patch.object(gate, "worktree", return_value=(BINDING, [])) as identity,
+                          patch.object(gate, "verify_base") as base, patch.object(gate, "run_local") as run,
+                          patch.object(gate, "private_output") as output, patch.object(gate, "write_state") as write):
+                        with gate.parallel_admission.exclusive():
+                            self.assertEqual(gate.main(), 1)
+                        identity.assert_called_once()
+                        base.assert_called_once_with(BINDING)
+                        run.assert_not_called(); output.assert_not_called(); write.assert_not_called()
+                    self.assertEqual(len(commands), 2)
+                    if existing:
+                        self.assertEqual((evidence/"lock").read_bytes(), b"original lock bytes")
+                        self.assertEqual((evidence/"state.json").read_bytes(), b"existing evidence")
+                    else:
+                        self.assertFalse(evidence.exists())
+
+    def exercise(self, kind, code):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            test_path = root / "test/focus_test.exs"
+            test_path.parent.mkdir()
+            test_path.touch()
+            state = root / "state.json"
+            binding = BINDING
+            focus = ('mise exec -- devcore-project run test -- mix test test/focus_test.exs'
+                     if kind == 'focused' else 'python3 -m unittest tests.test_foundation_lane_routing')
+            def run(argv, *, cwd, stdout, stderr, **options):
+                stdout.write("Result: 1 passed\n" if argv[0] == "mise" else "Ran 1 test in 0.01s\n\nOK\n")
+                if kind == "asset" or (kind == "focused" and argv[8] == "test") or (kind == "shared" and argv[-1] == "check"):
+                    return SimpleNamespace(returncode=code)
+                return SimpleNamespace(returncode=0)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(binding, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=kind=="asset"),                  patch.object(gate, "run_owned", side_effect=run):
+                with self.assertRaises(gate.GateError):
+                    gate.local(state, binding, [], [focus])
+                self.assertFalse(state.exists())
+                row = gate.full_verification_lease.read(root/"lease")
+                self.assertEqual(row["status"], "quarantined")
+                self.assertEqual(row["operation"]["kind"], kind)
+                self.assertEqual(row["operation"]["phase"], "launch-intent")
+            with patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"):
+                with self.assertRaisesRegex(gate.parallel_admission.AdmissionError, "quarantine"):
+                    with gate.full_verification_lease.acquire("parallel", binding):
+                        self.fail("failed ordinary backend was treated as clean")
+
+    def test_failed_shared_and_interrupted_focused_mix_remain_quarantined(self):
+        self.exercise("shared", 1)
+        self.exercise("focused", -15)
+
+    def test_failed_asset_preparation_remains_unresolved(self):
+        self.exercise("asset", 1)
+
+    def test_final_quarantine_cannot_publish_success_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            def run(argv, *, cwd, stdout, stderr, **options):
+                stdout.write("Result: 1 passed\n" if argv[0] == "mise" else "Ran 1 test in 0.01s\n\nOK\n")
+                return SimpleNamespace(returncode=0)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(BINDING, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=False),                  patch.object(gate.full_verification_lease, "surviving_children", side_effect=[[], [], [123]]),                  patch.object(gate, "run_owned", side_effect=run):
+                with self.assertRaisesRegex(gate.parallel_admission.AdmissionError, "no success receipt"):
+                    gate.local(state, BINDING, [], ['python3 -m unittest tests.test_foundation_lane_routing'])
+                self.assertFalse(state.exists())
+                self.assertEqual(gate.full_verification_lease.read(root/"lease")["status"], "quarantined")

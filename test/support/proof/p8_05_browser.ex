@@ -25,6 +25,12 @@ defmodule NewYou.Proof.P805Browser do
     session_management.initiator_reload
     trusted_devices.consent trusted_devices.granted trusted_devices.rename trusted_devices.remove trusted_devices.removed
 
+    support_lookup.browser_get_version support_lookup.create_context support_lookup.create_target
+    support_lookup.attach_target support_lookup.page_enable support_lookup.runtime_enable
+    support_lookup.evaluate support_lookup.navigate support_lookup.key_event support_lookup.set_metrics
+    support_lookup.clear_metrics support_lookup.get_history support_lookup.navigate_history
+    support_lookup.get_frame_tree support_lookup.dispose_context
+
     reset.public_entry reset.prior_login reset.request_entry reset.request_layout
     reset.request_csrf reset.request_submit reset.delivery reset.confirm_entry
     reset.confirm_submit reset.session_revocation reset.replay_submit

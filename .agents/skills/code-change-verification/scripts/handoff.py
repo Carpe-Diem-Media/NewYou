@@ -8,7 +8,7 @@ OCR v1 schema verified against alibaba/open-code-review 7e5ce06, v1.13.10.
 from __future__ import annotations
 
 import argparse
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager
 import fcntl
 import json
 import os
@@ -24,7 +24,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, local_verification, newyou_attest, parallel_admission
+from tools import ci_attestation, full_verification_lease, hosted_verification, local_verification, newyou_attest, parallel_admission
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -54,8 +54,9 @@ def require(condition, message):
 def command(*args, timeout=60):
     """Execute argv without a shell. Never include captured diagnostics in errors."""
     try:
+        options = {"env": {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}} if args[0] == 'git' else {}
         return subprocess.run(args, cwd=ROOT, check=True, capture_output=True,
-                              text=True, timeout=timeout).stdout.strip()
+                              text=True, timeout=timeout, **options).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
         raise GateError(f'{args[0]} failed or unavailable; no evidence accepted') from exc
 
@@ -141,6 +142,10 @@ def require_local(state, binding):
             'local verification failed or is missing')
     for result in results:
         argv = result.get('command', [])
+        effective = full_verification_lease.guarded_shared_command(argv)
+        if effective != argv or 'effective_command' in result:
+            require(result.get('effective_command') == effective,
+                    'missing or invalid effective shared TEST command evidence')
         if argv[:2] == DISPOSABLE or 'disposable' in result:
             require(argv[:2] == DISPOSABLE and result.get('disposable') == disposable_evidence(argv, Path(result['log'])),
                     'invalid disposable allocation receipt')
@@ -160,7 +165,7 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
         expected.extend([CAPACITY + 'Discover application tests',
                          CAPACITY + 'Static application checks',
                          *(CAPACITY + name for name in ('DEV environment exclusion',
-                             'PROD environment exclusion', 'Integrated workload proof', 'Paystack fast proof',
+                             'PROD environment exclusion', 'Integrated workload proof', 'Studio committed-state proof', 'Paystack fast proof',
                              'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                          *(CAPACITY + f'Test shard {n}' for n in range(1, SHARDS + 1)),
                          CAPACITY + 'Verify application coverage'])
@@ -174,14 +179,15 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
                 f'missing or unsuccessful required check: {name}')
 
 
-def collect_ci(binding, paths, override):
+def collect_ci(binding, paths, override, *, witnessed_base=False):
     """Read hosted exact-head proof. ci_attestation checks logs and candidate tree.
 
     collect does not require or create approval. The reviewed_head argument only
     binds the candidate being inspected, before independent Master Gate review.
     """
     pr = discover_pr(binding['head'], override)
-    require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
+    if not witnessed_base:
+        require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
     runs = api(f'actions/workflows/foundation-integrity.yml/runs?event=pull_request&head_sha={binding["head"]}&per_page=100')
     require(runs.get('total_count', 101) <= 100, 'workflow list unavailable or truncated')
     matching = [r for r in runs.get('workflow_runs', [])
@@ -194,6 +200,10 @@ def collect_ci(binding, paths, override):
         evidence = ci_attestation.collect(pr['number'], binding['head'], run['id'], trust_mode='public-protected')
     except ci_attestation.AttestationError as exc:
         raise GateError(f'hosted candidate verification failed: {exc}') from exc
+    if witnessed_base:
+        # This exception applies only to the informational PR base snapshot,
+        # not named main/candidate parents or the local binding.
+        ci_attestation._check_reported_base(pr, binding['base'], evidence.get('named_ref_witnesses') is True)
     route = classify_changed_paths(paths, pr_number=pr['number'])
     validate_ci(evidence, binding, application=route['application_changes'],
                 deep=classify_deep_application_changes(paths), hex_audit=classify_hex_audit_changes(paths))
@@ -446,7 +456,20 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
-def run_disposable(argv, output):
+def run_owned(argv, *, lease, **options):
+    """Record actual child identity before waiting; intent was durable before Popen."""
+    effective = full_verification_lease.guarded_shared_command(argv)
+    if effective != argv:
+        # The internal effective-environment guard must verify the actual
+        # inherited OFD. Its environment-only binding is removed before exec.
+        options["env"].update({full_verification_lease.FD: str(lease.fd),
+                               full_verification_lease.LEASE: lease.row["lease"]})
+    with subprocess.Popen(effective, **options) as child:
+        lease.record_launch(child.pid)
+        return subprocess.CompletedProcess(effective, child.wait())
+
+
+def run_disposable(argv, output, **options):
     # Raising inside Popen can lose the handle after the new session starts.
     # Latch both signals until we own the child and throughout its EXIT trap.
     cancelled = False
@@ -460,7 +483,7 @@ def run_disposable(argv, output):
         previous_term = signal.signal(signal.SIGTERM, cancel)
         try:
             with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
-                                  start_new_session=True) as process:
+                                  start_new_session=True, **options) as process:
                 while not cancelled:
                     try:
                         process.wait(timeout=0.1)
@@ -482,19 +505,41 @@ def run_disposable(argv, output):
     return process.returncode
 
 
-def local(state_path, binding, paths, focused, deep=False, *,
-          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None):
-    parallel = verification == 'parallel'
+def validate_disposable_port(verification, disposable_port):
+    """Reject shared and retained DEV endpoints before any local work."""
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
+                and disposable_port not in (5432, 55432, 55433, 55438),
+                'select an unreserved serial disposable TEST port')
+
+
+def local(state_path, binding, paths, focused, deep=False, *,
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
+          disposable_port=None, four_or_two=False, lock_evidence=False):
+    parallel = verification == 'parallel'
+    validate_disposable_port(verification, disposable_port)
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
-    with parallel_admission.exclusive() if parallel else nullcontext() as lease:
-        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
+    if four_or_two:
+        require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
+        require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
+        workers = 4
+    # ExitStack itself has no side effects. Acquire the common full lease
+    # before creating/truncating *any* per-worktree evidence. Retain the
+    # eventual worktree lock through terminal-clean receipt publication.
+    with ExitStack() as evidence_lock:
+        with full_verification_lease.acquire(verification, binding, ROOT) as lease:
+            if lock_evidence:
+                evidence_lock.enter_context(handoff_directory(state_path.parent))
+            state = run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port,
+                              verification=verification)
+            lease.expect_success()
+        # Publish only after the lease has made a terminal clean disposition.
+        write_state(state_path, state)
+        return state
 
 
-def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port):
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *, verification):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -522,7 +567,9 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
     deep = deep or classify_deep_application_changes(paths)
-    if lease is not None:
+    if disposable_port is None and (verification == "serial" or "mix-test" in kinds):
+        full_verification_lease.require_ordinary_shared(ROOT)
+    if verification == "parallel":
         seed = 17 if seed is None else seed
         verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
                   '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
@@ -532,14 +579,20 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         commands.append(verify)
         kinds.append('parallel')
         samples = []
+        preflight_context = {}
         preflight = state_path.with_name(f'parallel-preflight-{uuid4().hex}.json')
+
+        def save_preflight(status, **details):
+            write_state(preflight, dict(binding=binding, status=status, samples=samples,
+                                       **preflight_context, **details))
+
         print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
         try:
             parallel_admission.observe(samples)
         except (ValueError, OSError) as exc:
-            write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+            save_preflight('deferred', reason=str(exc))
             raise
-        write_state(preflight, dict(binding=binding, status='observed', samples=samples))
+        save_preflight('observed')
         require(worktree()[0] == binding, 'worktree changed during parallel preflight')
     else:
         serial = [*TEST_MIX, 'check']
@@ -551,12 +604,16 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             commands.append([*TEST_MIX, 'check.deep'])
             kinds.append('deep')
     assets = None
-    if lease is None and local_verification.supports_serial_tailwind():
+    if verification == "serial" and local_verification.supports_serial_tailwind():
         argv = [sys.executable, '-m', 'tools.local_verification', 'prepare-serial-tailwind']
         log = state_path.parent / 'serial-tailwind.log'
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
+        lease.begin("asset")
         with private_output(log) as output:
-            status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT).returncode
+            status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                               pass_fds=(lease.fd,), env=lease.environment()).returncode
+        if status == 0:
+            lease.complete(exit_code=status)
         require(status == 0, f'serial Tailwind preparation failed; inspect {log}; no tests started')
         require(worktree()[0] == binding, 'worktree changed during serial Tailwind preparation')
         assets = dict(command=argv, exit_code=0, log=str(log))
@@ -569,21 +626,82 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
         options = {}
         if kinds[index] == 'parallel':
-            verify_base(binding)
+            immediate = None
             try:
-                immediate = parallel_admission.recheck(samples)
+                verify_base(binding)
+                age = parallel_admission.preflight_age(samples)
+                original_first = samples[0]
+                if age > parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS:
+                    # This is one planned freshness refresh before any DevCore
+                    # request, never a recovery from a rejected admission check.
+                    preflight_context.update(
+                        initial_samples=samples,
+                        refresh=dict(reason='aged after focused verification',
+                                     age_seconds=age,
+                                     limit_seconds=parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS))
+                    samples = []
+                    save_preflight('refreshing')
+                    print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
+                    parallel_admission.observe(samples)
+                    # Preserve the cumulative hard swap-out budget across
+                    # both windows and the zero-swap guard across the unsampled gap.
+                    original_last = preflight_context["initial_samples"][-1]
+                    for sample_index, row in enumerate(samples):
+                        try:
+                            parallel_admission.check_resources(original_first, row)
+                            parallel_admission.check_resources(original_last, row)
+                            if sample_index == 0 and row["swap_out_bytes"] != original_last["swap_out_bytes"]:
+                                raise parallel_admission.AdmissionError(
+                                    "parallel verification deferred: host swapped out between preflight windows")
+                        except parallel_admission.AdmissionError as exc:
+                            exc.rejected_sample = row
+                            raise
+                    save_preflight('observed')
+                    require(worktree()[0] == binding, 'worktree changed during parallel preflight refresh')
+                    verify_base(binding)
+                    refreshed_age = parallel_admission.preflight_age(samples)
+                    preflight_context['refresh']['post_refresh_age_seconds'] = refreshed_age
+                    require(refreshed_age <= parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS,
+                            'refreshed parallel preflight expired before launch')
+                    immediate = parallel_admission.recheck(samples, original_first=original_first)
+                else:
+                    immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
+                parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
+                                               four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
-                write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+                details = dict(reason=str(exc))
+                rejected = getattr(exc, 'rejected_sample', immediate)
+                if rejected is not None:
+                    details['rejected_sample'] = rejected
+                save_preflight('deferred', **details)
                 raise
-            write_state(preflight, dict(binding=binding, status='admitted', samples=samples, immediate=immediate))
-            options['pass_fds'] = (lease,)
+            save_preflight('admitted', immediate=immediate)
+        if disposable:
+            lease.begin("disposable", execution=argv[4], port=disposable_port)
+        elif kinds[index] == 'parallel':
+            lease.begin("parallel")
+        elif kinds[index] in ('serial', 'deep'):
+            lease.begin("shared")
+        else:
+            lease.begin("focused")
+        options.update(pass_fds=(lease.fd,), env=lease.environment(disposable=disposable))
         with private_output(log) as output:
             if disposable:
-                status = run_disposable(argv, output)
+                status = run_disposable(argv, output, **options)
             else:
-                status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+                status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        if disposable:
+            if status == 0:
+                lease.complete(disposable=True, exit_code=status)
+        elif kinds[index] != 'parallel' and status == 0:
+            lease.complete(exit_code=status)
+        if status == 1 and kinds[index] == 'parallel' and workers == 4:
+            # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
+            reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
+            if re.search(rf'(?m)^Verification failed: {reason}\. Evidence: ', log.read_text()):
+                save_preflight('deferred', immediate=immediate, reason='insufficient worker capacity')
+                raise GateError(f'parallel verification deferred: four or two workers unavailable; inspect {log}')
         require(status == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
         if kinds[index].endswith('-test'):
             report = log.read_text()
@@ -600,6 +718,9 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                         f'focused command reported no tests; inspect {log}')
         require(worktree()[0] == binding, 'worktree changed during local verification')
         result = dict(command=argv, exit_code=0, log=str(log))
+        effective = full_verification_lease.guarded_shared_command(argv)
+        if effective != argv:
+            result['effective_command'] = effective
         if disposable:
             result['disposable'] = disposable_evidence(argv, log)
         if kinds[index] == 'serial':
@@ -611,17 +732,21 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             source = {key: binding[key] for key in ('head', 'tree')}
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
                                                                      binding['base'], seed, deep)
-            require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
+            actual = result['parallel']['workers']
+            if workers == 4:
+                require(actual in (2, 4), 'DevCore returned an unapproved worker count')
+            else:
+                require(actual <= (workers or 2), 'DevCore exceeded the approved worker limit')
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
+            lease.complete(exit_code=status)
         results.append(result)
     if disposable_port is not None:
         verify_base(binding)
     state = dict(binding=binding, local=results, ocr_history=prior)
     if assets is not None:
         state['serial_tailwind'] = assets
-    write_state(state_path, state)
     return state
 
 
@@ -643,16 +768,41 @@ def private_output(path, *, exclusive=False):
         raise
 
 
+@contextmanager
+def handoff_directory(directory):
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and info.st_mode & 0o077 == 0 and directory.resolve() == directory,
+            'handoff directory permissions are not private')
+    path = directory / 'lock'
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                and info.st_mode & 0o077 == 0 and os.path.samestat(info, path.lstat()),
+                'handoff lock must be private and owned')
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise GateError('another handoff command owns this worktree') from exc
+        yield
+    finally:
+        os.close(fd)
+
+
 def main():
     global ROOT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish'])
+    parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish', 'hosted-finish'])
     parser.add_argument('--focused', action='append', default=[], help='argv string, no shell, for ticket-scoped proof')
     parser.add_argument('--verification', choices=('serial', 'parallel'), default=DEFAULT_VERIFICATION,
                         help='select the local verification backend')
     parser.add_argument('--disposable-port', type=int, help='serial only: fresh disposable TEST per Mix command')
     parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
     parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--four-or-two', action='store_true',
+                        help='Kubuntu qualification only: request four workers, accept two or defer')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
@@ -662,12 +812,23 @@ def main():
     parser.add_argument('--ticket', help='WELL identifier for the final evidence summary')
     parser.add_argument('--retry-reason', help='explicit reason for another paid attempt on the same local receipt')
     parser.add_argument('--disposition-review', type=int, help='existing independent exact-head GitHub PR review ID')
+    parser.add_argument('--scope-review', type=int, help='counterpart exact-head COMMENTED eligibility review for hosted-finish only')
     args = parser.parse_args()
     try:
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
+        require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        require(args.scope_review is None or args.stage == 'hosted-finish', '--scope-review requires hosted-finish')
+        if args.stage == 'hosted-finish':
+            require(args.ticket and re.fullmatch(r'WELL-[1-9][0-9]*', args.ticket)
+                    and args.scope_review is not None and args.scope_review > 0, 'hosted-finish requires ticket and scope review')
+            require(not args.focused and not args.deep and args.verification == DEFAULT_VERIFICATION
+                    and args.seed is None and args.workers is None and not args.disposition_review
+                    and not args.retry_reason and not args.exclude and args.budget == DEFAULT_BUDGET,
+                    'hosted-finish does not accept local or OCR options')
+        validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
@@ -678,24 +839,40 @@ def main():
                 result['pr'] = discover_pr(binding['head'], args.pr)
             print(json.dumps(result, indent=2))
             return 0
-        directory = Path(command('git', 'rev-parse', '--path-format=absolute', '--git-path', 'agent-handoff'))
-        directory.mkdir(mode=0o700, exist_ok=True)
-        info = directory.lstat()
-        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
-                and info.st_mode & 0o077 == 0, 'handoff directory permissions are not private')
-        with private_output(directory / 'lock') as lock:
+        if args.stage == 'hosted-finish':
+            # Explicit separate evidence route, with no local state read/write,
+            # local execution receipt, OCR or resource lease.
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise GateError('another handoff command owns this worktree') from exc
-            state_path = directory / 'state.json'
-            if args.stage == 'local':
-                verify_base(binding)
-                require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
-                local(state_path, binding, paths, args.focused, args.deep,
-                      verification=args.verification, seed=args.seed, workers=args.workers,
-                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port)
-                return 0
+                pr = discover_pr(binding['head'], args.pr)
+                hosted_verification.ordinary_paths(paths, pr['number'])
+                changes = hosted_verification.change_modes(command('git', 'diff', '--raw', '--no-abbrev',
+                    '--no-renames', '-z', f'{binding["merge_base"]}..{binding["head"]}'), paths)
+                proof = collect_ci(binding, paths, pr['number'], witnessed_base=True)['evidence']
+                tracked = {}
+                for line in command('git', 'ls-tree', '-r', binding['head'], 'test').splitlines():
+                    meta, path = line.split('\t', 1)
+                    mode, kind, blob = meta.split()
+                    if kind == 'blob' and mode in ('100644', '100755'):
+                        tracked[path] = blob
+                report = hosted_verification.finish(binding=binding, paths=paths, ticket=args.ticket,
+                    pr=pr, ci=proof, changes=changes, review_id=args.scope_review, api=api, blobs=tracked, fresh_binding=worktree)
+            except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
+                raise GateError('malformed hosted verification evidence; no handoff') from exc
+            print(json.dumps(report, indent=2))
+            return 0
+        directory = Path(command('git', 'rev-parse', '--path-format=absolute', '--git-path', 'agent-handoff'))
+        state_path = directory / 'state.json'
+        if args.stage == 'local':
+            # Read-only exact source binding may precede the lease; all local
+            # evidence writes and work commands are inside local's common lease.
+            verify_base(binding)
+            require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
+            local(state_path, binding, paths, args.focused, args.deep,
+                  verification=args.verification, seed=args.seed, workers=args.workers,
+                  parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                  four_or_two=args.four_or_two, lock_evidence=True)
+            return 0
+        with handoff_directory(directory):
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':
                 state.pop('prepared', None)
