@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "capability_id": "programmes.studio_authority",
-  "purpose": "WELL-558 proves that current Identity authority controls one private working name on an empty unpublished Programme.",
+  "purpose": "Identity controls private working names on assigned empty, unpublished Programmes. WELL-472 exposes only that capability through protected Operations on disposable TEST.",
   "implementing_tickets": [
-    "WELL-558"
+    "WELL-558",
+    "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "5b0415687902ad9bd0f1b762c33cf87198e76a53",
-    "semantics": "Committed source and disposable proof, before this map update."
+    "git_sha": "6799ec20d25f63bec9f2cf4b5a64bab934f4557e",
+    "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
   },
   "authoritative_domain": "Programmes & Challenges",
   "collaborating_domains": [
@@ -210,6 +211,29 @@
         "identity",
         "narrow"
       ]
+    },
+    {
+      "module": "NewYou.Programmes",
+      "function": "list_assigned",
+      "arity": 1,
+      "arguments": [
+        "credentials"
+      ],
+      "visibility": "internal",
+      "returns": [
+        "{:ok, result} or {:error, reason}"
+      ],
+      "side_effects": [
+        "Checks current Studio assurance and records owner reads for assigned Programmes."
+      ],
+      "caller_constraints": [
+        "Explicitly enabled synthetic proof on disposable TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "identity",
+        "live"
+      ]
     }
   ],
   "persistence": [
@@ -287,6 +311,16 @@
         "owner",
         "identity",
         "audit"
+      ]
+    },
+    {
+      "summary": "GET /operations and /operations/studio reuse the encrypted Identity session projection. Check the paired local source and list assigned Programmes on mount and reconnect. Recheck selection through read_assigned. Keep private names encrypted in socket state. POST a session-bound intent and private name through the protected CSRF boundary, then reload owner state. Clear details on denial.",
+      "source_ids": [
+        "entry",
+        "live",
+        "transport",
+        "copy",
+        "owner"
       ]
     }
   ],
@@ -458,6 +492,20 @@
       "source_ids": [
         "studio_proof"
       ]
+    },
+    {
+      "path": "test/new_you_web/live/studio_live_test.exs",
+      "cases": [
+        "Operations links only assigned authors to their Programmes",
+        "Chrome uses scoped Operations in both languages across access loss",
+        "owner views and POST data stay out of request and LiveView diagnostics"
+      ],
+      "proves": "S1 and S6 exercise learner navigation, both assignments, revocation, reconnect, keyboard, narrow and desktop layouts, copy withdrawal and private name isolation.",
+      "limits": "Run on disposable TEST with BROWSER_TOOLS_ROOT for the browser case. Committed races remain in the separate S2\u2013S5 proof.",
+      "source_ids": [
+        "web_test",
+        "browser"
+      ]
     }
   ],
   "safe_extensions": [
@@ -477,6 +525,16 @@
         "elevation",
         "narrow"
       ]
+    },
+    {
+      "summary": "Q203\u2013204. The sessionless team preview cannot establish Studio scope. Reuse existing Identity sessions, MFA, scoped grants and Programme receipts for A and B. No new durable facts. Disable the proof to close entry and writes while preserving history and ordinary consumers.",
+      "source_ids": [
+        "entry",
+        "identity",
+        "owner",
+        "receipt",
+        "web_test"
+      ]
     }
   ],
   "prohibited_shortcuts": [
@@ -489,11 +547,9 @@
     }
   ],
   "proof_limitations": [
-    "Synthetic PostgreSQL TEST proof only. WELL-472 retains S1 and S6 browser journeys and full feature acceptance."
+    "Synthetic disposable TEST only. The browser proof needs BROWSER_TOOLS_ROOT pointing to installed puppeteer-core and Chrome. No production, participant delivery, content editing or publication."
   ],
-  "follow_up_tickets": [
-    "WELL-472"
-  ],
+  "follow_up_tickets": [],
   "sources": [
     {
       "id": "owner",
@@ -596,6 +652,42 @@
       "path": "priv/repo/migrations/20261230044322_well558_studio_rejections.exs",
       "symbol": "def up do",
       "sha256": "eefe8fbf1f8045befd60f8724c1c7e379ff98909da172dee674080be8793437c"
+    },
+    {
+      "id": "entry",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "protected_live_request",
+      "sha256": "0a2c4b913ade1ca6305bd31fcb00340dabd2540618950a7f88a0737c0e2ed15a"
+    },
+    {
+      "id": "live",
+      "path": "lib/new_you_web/live/studio_live.ex",
+      "symbol": "Programmes.list_assigned",
+      "sha256": "520882c41d84cdacd80192f736e87e86d88330c8ad6ec4021440fa67588c510f"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/studio_transport.ex",
+      "symbol": "Programmes.rename",
+      "sha256": "c1f7b28bc973f8e38d8308c9566140c6e34484d748ba5a5b37244bd9bb1a95c5"
+    },
+    {
+      "id": "copy",
+      "path": "lib/new_you_web/studio_copy.ex",
+      "symbol": "MG-472-01",
+      "sha256": "7c7a89b7d604cbebd43e7e076744ffae96b50d618b07b3897022ea5b9e8c7e86"
+    },
+    {
+      "id": "web_test",
+      "path": "test/new_you_web/live/studio_live_test.exs",
+      "symbol": "Operations links only assigned authors",
+      "sha256": "b6ed3214724c324b6ad50bcb040b584ff961a3d353d940103b07470f32f6368d"
+    },
+    {
+      "id": "browser",
+      "path": "test/assets/studio_browser.mjs",
+      "symbol": "window.liveSocket.disconnect",
+      "sha256": "13c07bc096c8629773970c7cc1fadd0e0f2a2a32ce37126877211df0066a22bc"
     }
   ]
 }
