@@ -314,6 +314,15 @@ def provision(root, lease=None):
             and root.parent.stat().st_uid == os.getuid(), "Dot profile parent rejected")
     ensure_ports_unmapped()
     root.mkdir(mode=0o700)
+    private_directory(root)
+    # Persist the new private directory entry itself before any child
+    # allocation may be published to Docker. A crash cannot lose the only
+    # ownership journal directory while leaving a created external resource.
+    parent_fd = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(parent_fd)
+    finally:
+        os.close(parent_fd)
     with locked(root, *PORTS):
         ensure_ports_unmapped()
         image_id = docker("image", "inspect", "--format", "{{.Id}}", IMAGE_TAG)

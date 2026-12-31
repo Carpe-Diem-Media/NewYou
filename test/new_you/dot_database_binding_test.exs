@@ -49,6 +49,25 @@ defmodule NewYou.DotDatabaseBindingTest do
   end
 
   @tag :tmp_dir
+  test "rejects ambient provider, campaign and Sentry credentials even with a valid private binding",
+       %{tmp_dir: directory} do
+    f = fixture(directory, :dev)
+
+    for key <- ~w(NEW_YOU_PAYSTACK_TEST_ENABLED NEWYOU_PAYSTACK_RESTRICTED_KEY PAYSTACK_SECRET_KEY
+                  NEWYOU_SENTRY_DSN SENTRY_AUTH_TOKEN COMMUNICATIONS_ENVELOPE_KEYS_JSON
+                  NEWYOU_CAMPAIGN_RECORD DEVCORE_CAMPAIGN_AUTHORIZATION_ID) do
+      opts = Keyword.put(f.opts, :environment, %{key => "synthetic-placeholder"})
+
+      assert_raise ArgumentError, ~r/Dot persistent database binding/, fn ->
+        Binding.load!(:dev, nil, opts)
+      end
+    end
+
+    assert Binding.load!(:dev, nil, Keyword.put(f.opts, :environment, %{"LANG" => "C.UTF-8"})).port ==
+             55_820
+  end
+
+  @tag :tmp_dir
   test "rejects exact source, role, transport, identity or password-file mismatch", %{
     tmp_dir: directory
   } do
@@ -218,6 +237,7 @@ defmodule NewYou.DotDatabaseBindingTest do
       uid: f.uid,
       host: "jc-kubuntu",
       state_root: Path.dirname(f.path),
+      environment: %{},
       authority: fn _record, _uid -> true end
     ]
   end

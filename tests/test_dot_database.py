@@ -180,6 +180,18 @@ class DotDatabaseTests(unittest.TestCase):
             docker.assert_not_called()
             self.assertFalse(new.exists())
 
+    def test_parent_directory_fsync_precedes_any_provision_operation(self):
+        new = self.root / "candidate"
+        with patch.object(d, "ensure_ports_unmapped"), \
+                patch.object(d.os, "fsync", side_effect=OSError("parent fsync unavailable")) as sync, \
+                patch.object(d, "docker") as docker:
+            with self.assertRaises(OSError):
+                d.provision(new, fixture_lease())
+            sync.assert_called_once()
+            docker.assert_not_called()
+            self.assertTrue(new.is_dir())
+            self.assertFalse((new / "manifest.json").exists())
+
     def test_failed_actual_catalogue_proof_stops_before_login(self):
         row = fixture_manifest()["allocations"]["test"]
         with patch.object(d, "verify_container"), patch.object(d, "private_sql", return_value="f"), \

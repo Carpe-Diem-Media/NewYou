@@ -20,6 +20,9 @@ defmodule NewYou.DotDatabaseBinding do
                 TEST_DATABASE_PORT TEST_DATABASE_NAME TEST_DATABASE_USERNAME TEST_DATABASE_PASSWORD
                 MIX_TEST_PARTITION)
 
+  @external_prefixes ~w(NEW_YOU_PAYSTACK_ NEWYOU_PAYSTACK_ PAYSTACK_ NEWYOU_SENTRY_ SENTRY_
+                        COMMUNICATIONS_ENVELOPE_ NEWYOU_CAMPAIGN_ DEVCORE_CAMPAIGN_)
+
   @doc "Returns an explicitly pinned Dot persistent binding, or nil for an ordinary invocation."
   def load!(env, campaign, opts \\ []) do
     get_env = Keyword.get(opts, :get_env, &System.get_env/1)
@@ -29,7 +32,12 @@ defmodule NewYou.DotDatabaseBinding do
         nil
 
       [path, digest] when env in [:dev, :test] and is_nil(campaign) ->
-        if Enum.any?(@conflicts, &(not is_nil(get_env.(&1)))) do
+        environment = Keyword.get_lazy(opts, :environment, &System.get_env/0)
+
+        if Enum.any?(@conflicts, &(not is_nil(get_env.(&1)))) or
+             Enum.any?(environment, fn {key, _value} ->
+               String.starts_with?(key, @external_prefixes)
+             end) do
           reject!()
         end
 
