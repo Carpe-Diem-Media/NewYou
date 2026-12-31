@@ -1,10 +1,11 @@
 """Private dual-four whole-operation custody (WELL-579).
 
-This is deliberately a source-only candidate: no released/qualified engine pin
-has been approved for this consumer yet. Never activate it using a candidate
-digest, caller assertion, raw Docker endpoint, copied legacy executable or
-an alternate state root. Same-UID cooperating workflows, not isolation from a
-malicious same-UID process, are the supported threat boundary.
+The approved released engine pin is for separately owner-authorized dual
+qualification only. Pinning it is not activation or daily qualification.
+Never activate using a candidate digest, caller assertion, raw Docker endpoint,
+copied legacy executable or an alternate state root. Same-UID cooperating
+workflows, not isolation from a malicious same-UID process, are the supported
+threat boundary.
 """
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
@@ -42,9 +43,14 @@ DISK_FLOOR = 15*GIB
 CGROUP = Path("/sys/fs/cgroup")
 ENGINE_SOURCE = "4270aa1ff2081c586841b98f161a40b7e749c995"
 ENGINE_SOURCE_SHA256 = "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"
-# Only a later reviewed consumer release/qualification change may populate
-# this value; private upstream source is NOT a released executable pin.
-APPROVED_RELEASE = None
+# Verified signed v1.5.0 tag's peeled released commit and authenticated asset
+# bytes, not the earlier private source identity. Explicit cutover and actual
+# dual qualification remain separately governed.
+APPROVED_RELEASE = {
+    "version": "1.5.0",
+    "release": "38e58d9a2f029deafd9687c1fa834e72c0e2a970",
+    "sha256": "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6",
+}
 COMMON = "parallel.lock"
 JOURNAL = "full-lease.json"
 SUBDIR = "dual-four-v1"
@@ -241,7 +247,7 @@ def valid_pin(pin):
 
 
 def approved_pin():
-    require(valid_pin(APPROVED_RELEASE), "dual verification release and activation qualification are not approved")
+    require(valid_pin(APPROVED_RELEASE), "dual verification released qualification pin is not approved")
     return dict(APPROVED_RELEASE)
 
 
@@ -259,8 +265,8 @@ def executable(pin):
         require(os.path.samestat(info, os.fstat(stream.fileno()))
                 and hashlib.file_digest(stream,"sha256").hexdigest() == pin["sha256"],
                 "dual engine digest differs")
-    # No actual executable invocation while publication/activation is gated;
-    # only an approved immutable release is run even for this version query.
+    # Only the exact approved released bytes may run even for this version
+    # query; approval of a mutable tag name or a candidate version is insufficient.
     version = subprocess.check_output([str(path),"--version"],text=True,timeout=10).strip()
     require(version == "devcore-project "+pin["version"], "dual engine version differs")
     return str(path)
@@ -762,7 +768,7 @@ def _mode_archive(root,mode_id):
 
 
 def activate():
-    """Explicit coordinated mode upgrade, disabled until released qualification.
+    """Explicit coordinated mode upgrade, requiring an approved released pin.
 
     Never install an executable or migrate a running legacy owner here.
     The old journal's original bytes are retained before the unsupported new

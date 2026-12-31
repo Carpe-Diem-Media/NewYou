@@ -93,11 +93,58 @@ def synthetic_evidence(root,lease,record):
 
 
 class DualLeaseTests(TestCase):
-    def test_private_candidate_cannot_activate_or_launch(self):
-        self.assertIsNone(dual.APPROVED_RELEASE)
-        with patch.object(dual.subprocess,"call") as run, self.assertRaises(ValueError):
-            dual.approved_pin()
-        run.assert_not_called()
+    def test_approved_pin_is_exact_verified_published_release_not_source_commit(self):
+        expected = {"version": "1.5.0",
+                    "release": "38e58d9a2f029deafd9687c1fa834e72c0e2a970",
+                    "sha256": "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"}
+        self.assertEqual(dual.approved_pin(), expected)
+        self.assertNotEqual(expected["release"], dual.ENGINE_SOURCE)
+        supplied = dual.approved_pin()
+        supplied["release"] = "0" * 40
+        self.assertEqual(dual.approved_pin(), expected)
+
+    def test_unapproved_or_malformed_pin_cannot_activate_or_launch(self):
+        for value in (None, {}, dict(PIN, version="1.4.1"),
+                      dict(PIN, release="v1.5.0"), dict(PIN, sha256="0" * 63),
+                      dict(PIN, tag="v1.5.0")):
+            with (self.subTest(value=value), patch.object(dual,"APPROVED_RELEASE",value),
+                  patch.object(dual,"state_root") as root,
+                  patch.object(dual,"executable") as execute, self.assertRaises(ValueError)):
+                dual.activate()
+            root.assert_not_called()
+            execute.assert_not_called()
+
+    def test_foreign_release_and_candidate_pin_refused_before_executable_lookup(self):
+        approved = dual.approved_pin()
+        for value in (dict(approved, release=dual.ENGINE_SOURCE),
+                      dict(approved, version="1.4.1"),
+                      dict(approved, sha256="0" * 64)):
+            with (self.subTest(value=value), patch.object(dual,"account_home") as home,
+                  patch.object(dual.subprocess,"check_output") as run, self.assertRaises(ValueError)):
+                dual.executable(value)
+            home.assert_not_called()
+            run.assert_not_called()
+
+    def test_exact_pin_rejects_shadow_and_wrong_bytes_before_version_query(self):
+        pin = dual.approved_pin()
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            path = home/".local/bin/devcore-project"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"synthetic wrong executable")
+            path.chmod(0o700)
+            with (patch.object(dual,"account_home",return_value=home),
+                  patch.object(dual.shutil,"which",return_value=str(home/"other")),
+                  patch.object(dual.subprocess,"check_output") as run):
+                with self.assertRaisesRegex(ValueError,"absent or shadowed"):
+                    dual.executable(pin)
+                run.assert_not_called()
+            with (patch.object(dual,"account_home",return_value=home),
+                  patch.object(dual.shutil,"which",return_value=str(path)),
+                  patch.object(dual.subprocess,"check_output") as run):
+                with self.assertRaisesRegex(ValueError,"digest differs"):
+                    dual.executable(pin)
+                run.assert_not_called()
 
     def test_same_common_inode_shared_but_per_lane_exclusive(self):
         with TemporaryDirectory() as temporary:
