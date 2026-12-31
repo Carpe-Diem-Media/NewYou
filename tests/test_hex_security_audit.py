@@ -214,7 +214,10 @@ class AggregateExecutionTests(unittest.TestCase):
         import subprocess
 
         workflow = (ROOT / ".github/workflows/foundation-integrity.yml").read_text()
-        block = workflow.split("  foundation-integrity:\n", 1)[1].split("        run: |\n", 1)[1]
+        step = workflow.split("  foundation-integrity:\n", 1)[1].split(
+            "      - name: Require Smoke and routed Application CI\n", 1
+        )[1]
+        block = step.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
         script = "\n".join(line[10:] for line in block.splitlines())
 
         for required, result, success in [
