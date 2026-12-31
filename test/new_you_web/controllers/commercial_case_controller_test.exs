@@ -10,6 +10,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   alias NewYou.Commerce.{FixtureCommercialDecision, FixtureCommercialDecisions}
   alias NewYou.Commerce.{FixtureRefund, PaidFixtureBundle}
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
+  alias NewYou.Proof.CommercialCurrencyMarker
   alias NewYou.Proof.{Concurrent, P805, P805Browser, P813HoldFixture, PrivilegedAccessSeam}
   alias NewYou.Proof.{Scenario, SignInJourney}
 
@@ -147,7 +148,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
             refute conn.resp_body =~ escaped(title)
-            refute conn.resp_body =~ "ZAR"
+            CommercialCurrencyMarker.assert_hidden!(conn.resp_body)
 
             {:ok, receipt} =
               NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
@@ -260,7 +261,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               assert conn.status == 404
               {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
               refute conn.resp_body =~ title
-              refute conn.resp_body =~ "ZAR"
+              CommercialCurrencyMarker.assert_hidden!(conn.resp_body)
             end
 
             affected = Enum.find(rights, &(&1.component == component))
@@ -576,8 +577,18 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert_recipient_view(recipient_view, purchase_id, effective)
 
             # Support reads the same corrected case as status only.
+            support_disclosures_before = disclosure_records(c.case_id)
+
             support_body =
               html_response(open(c.support, "support", c.case_id, c.g.support, 30), 200)
+
+            assert_only_support_admission(
+              support_disclosures_before,
+              c.case_id,
+              c.support.id,
+              paid.payer.account_id,
+              c.g.support
+            )
 
             assert support_body =~ "Support view"
             assert status_of(closed, "case-correction-status") == "Refund settled"
@@ -586,7 +597,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert status_of(support_body, "case-commercial-status") ==
                      status_of(closed, "case-commercial-status")
 
-            for hidden <- ["Accepted allocation", "ZAR", "Correction decisions", "case-propose"] do
+            CommercialCurrencyMarker.assert_hidden!(support_body)
+
+
+            for hidden <- ["Accepted allocation", "Correction decisions", "case-propose"] do
               refute support_body =~ hidden
             end
 
@@ -744,7 +758,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         support_body = html_response(support_page, 200)
         assert support_body =~ "Support view"
 
-        for hidden <- ["Accepted allocation", "ZAR", "Correction decisions", "case-propose"] do
+        CommercialCurrencyMarker.assert_hidden!(support_body)
+
+
+        for hidden <- ["Accepted allocation", "Correction decisions", "case-propose"] do
           refute support_body =~ hidden
         end
 
@@ -1163,6 +1180,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       # acknowledges the committed proposal without disclosing the case.
       before = Enum.map(decisions(case_id), & &1.id)
       proposal = decision_state(c, nil, 270)
+      disclosure_before_fault = disclosure_records(case_id)
       Process.put(@read_fault, true)
 
       {faulted, fault_log} =
@@ -1180,7 +1198,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       assert faulted_body =~ "Proposal recorded."
       assert faulted_body =~ "Case details are not available to you now."
       refute faulted_body =~ case_id
-      refute faulted_body =~ "ZAR"
+      CommercialCurrencyMarker.assert_hidden!(faulted_body)
+      assert_disclosures_unchanged(disclosure_before_fault, case_id)
       assert fault_log =~ "FP-002 operator case read failed after owner answer"
       refute_secrets(fault_log, c.secrets)
       assert [fault_id] = Enum.map(decisions(case_id), & &1.id) -- before
@@ -1191,6 +1210,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       # case. Only the inspection grant lapses; revocation would also end the
       # maker's step-up and so their apply authority.
       lapse_grant(g.inspect)
+      disclosure_before_acknowledgement = disclosure_records(case_id)
 
       acknowledged = submit(maker, Map.put(apply, "grant_id", g.apply))
       acknowledged_body = html_response(acknowledged, 200)
@@ -1198,7 +1218,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       refute acknowledged_body =~ "The refund stays owed"
       assert acknowledged_body =~ "Case details are not available to you now."
       refute acknowledged_body =~ case_id
-      refute acknowledged_body =~ "ZAR"
+      CommercialCurrencyMarker.assert_hidden!(acknowledged_body)
+      assert_disclosures_unchanged(disclosure_before_acknowledgement, case_id)
       refute_secrets(acknowledged_body, c.secrets)
       assert %{state: :applied, refund_id: refund_id} = decision(third_id)
       assert is_binary(refund_id)
@@ -1428,7 +1449,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", "en")
 
       assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
-      refute conn.resp_body =~ "ZAR"
+      CommercialCurrencyMarker.assert_hidden!(conn.resp_body)
       assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
       refute conn.resp_body =~ title
 
@@ -1462,7 +1483,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                  NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", "en")
 
         assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
-        refute conn.resp_body =~ "ZAR"
+        CommercialCurrencyMarker.assert_hidden!(conn.resp_body)
         assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
         refute conn.resp_body =~ title
       after
@@ -2512,6 +2533,66 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   end
 
   defp decision(id), do: Ash.get!(FixtureCommercialDecision, id, authorize?: false)
+
+  defp disclosure_records(case_id) do
+    EvidenceObligation
+    |> Ash.Query.filter(case_id == ^case_id and evidence_type == :fixture_commercial_case_disclosed)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(
+      &Map.take(&1, [
+        :id,
+        :source_operation_id,
+        :source_occurred_at,
+        :evidence_type,
+        :actor_id,
+        :target_id,
+        :case_id,
+        :grant_id,
+        :session_id,
+        :reason_code,
+        :admission_id,
+        :outcome,
+        :commercial_context
+      ])
+    )
+    |> Enum.sort_by(& &1.id)
+  end
+
+  defp assert_disclosures_unchanged(before, case_id) do
+    unless disclosure_records(case_id) == before do
+      flunk("status response changed disclosure evidence")
+    end
+  end
+
+  defp assert_only_support_admission(before, case_id, actor_id, target_id, grant_id) do
+    current = disclosure_records(case_id)
+
+    expected_context = %{
+      "operation" => "read",
+      "view" => "support",
+      "purpose" => "commercial_case",
+      "policy" => "fp002_v040"
+    }
+
+    case {before -- current, current -- before} do
+      {[],
+       [
+         %{
+           evidence_type: :fixture_commercial_case_disclosed,
+           actor_id: ^actor_id,
+           target_id: ^target_id,
+           case_id: ^case_id,
+           grant_id: ^grant_id,
+           outcome: :succeeded,
+           commercial_context: ^expected_context
+         }
+       ]} ->
+        :ok
+
+      _ ->
+        flunk("status-only Support read did not preserve the exact authorized admission")
+    end
+  end
 
   defp evidence(case_id, type) do
     EvidenceObligation
