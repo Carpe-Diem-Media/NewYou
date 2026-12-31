@@ -50,6 +50,84 @@ The wrapper records the execution ID, intended container name and port in a priv
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
 
+## Common full-verification lease
+
+Canonical `handoff.py local` serial (shared or disposable TEST) and all
+explicit parallel profiles take the same owner-private, user-wide
+`parallel.lock` before focused commands, assets, admission or broad execution.
+Serial remains the default and does not run parallel pressure admission.
+The documented direct disposable wrapper coordinates the `mix check` and `mix check.deep` aliases.
+It also coordinates compound and unscoped or
+ambiguous test invocations before port probing, database creation or
+commands, including every invocation of the Mix do task. A nested canonical
+disposable wrapper keeps the actual inherited lock descriptor and matching
+operation/candidate binding; it never reacquires or unlocks its parent's lease.
+Ordinary standalone focused development with explicitly targeted relative test
+files and known options, through the documented wrapper or normal Mise-pinned
+TEST profile, remains independent.
+The raw underlying shared `mise exec -- devcore-project run test -- mix check`
+and `check.deep` commands are backends of canonical handoff, not independent
+full-proof entrypoints. Canonical shared verification and ordinary Mix focus
+inside a handoff require the reviewed tracked legacy TEST configuration.
+Managed/nested slot mode or an alternate project configuration has a different
+authoritative cleanup contract and is not accepted as a full backend. The
+backend guard also checks the actual environment inside Mise immediately before
+DevCore execution and uses the existing pinned user-local DevCore release,
+digest and capability checks. It executes that approved absolute executable,
+not a second PATH lookup; choose disposable TEST or the ordinary configuration.
+Standalone focused managed development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
+are outside this cooperative local lease; no guarantee is made for old
+checkout executors or raw commands that do not participate.
+
+An owner-private, atomically persisted full-lease journal records an intent
+before each launch, recording the actual ordinary child boot/PID/birth when
+observable. Disposable operations record execution/name/port before Docker
+creation and the returned full ID when known. A child inherits the
+same open-file-description lock so closing the parent descriptor cannot
+release a running child. Dedicated Linux child supervision also checks
+for descendants that drop inherited markers or descriptors. Unreadable
+known operation processes are unresolved; a tag scan alone is never proof
+of no descendants. If the child or owner disappears and the journal
+cannot prove clean, the next full verification defers even after the lock is
+free. A failure after verified physical cleanup remains failed evidence,
+not a successful handoff receipt. Nonzero or interrupted ordinary/asset
+commands retain unresolved intent unless reconciled; a normal return alone
+never creates a success receipt before final terminal-clean disposition. An unresolved Docker create is never
+cleared from an empty inventory snapshot alone.
+
+Recover only after independent operator reconciliation. Let the exact owned
+process finish or establish that it has exited; resolve any uncertain Docker
+create, verify the exact recorded ID/name/label and loopback port, and
+separately reconcile canonical DevCore records with its supported recovery
+when applicable. Shared TEST remains untouched. The absence-only recovery
+command checks the recorded lease and its resources; it never removes a
+container, signals a process, or reconstructs a receipt:
+
+```sh
+python3 -m tools.full_verification_lease recover LEASE_ID --reviewed-drained LEASE_ID --evidence 'reviewed evidence reference'
+```
+
+The repeated exact ID and reference attest to independently reviewed drain
+and absence, not a way to waive them. For every interrupted launch (ordinary,
+asset, disposable or parallel), same-boot recovery additionally requires a
+durable descendant-drain record from the original live supervisor. If the
+supervisor died before it could prove drain, require a distinct boot; an empty
+marker scan, a clean recovered engine row, Docker inventory or free-form
+reference cannot disprove unknown markerless descendants. Disposable recovery
+also retains exact resource-absence and unknown-create reconciliation; parallel
+recovery additionally requires a unique exact canonical stock DevCore
+generation matching both the candidate and the durable recorded launch
+identity, plus verified terminal cleanup and physical absence in the stock
+55434–55437 pool. A launch with unknown identity or a missing/ambiguous
+generation remains quarantined even after reboot; an old clean run of the
+same candidate supplies no provenance for the current operation. This is conservative
+by design, and independently reviewed backend drain is still required. Keep
+the journal quarantined if owner,
+allocation, Docker request outcome or resource absence is uncertain. Do not
+remove the lock or journal manually. The receipt remains separate from
+recovery, and no parallel default or profile activation follows from this
+lease change.
+
 ## Parallel verification
 
 Serial is the canonical default. After independent Master Gate certification, obtain explicit owner approval for each opt-in invocation and select parallel at the canonical handoff:

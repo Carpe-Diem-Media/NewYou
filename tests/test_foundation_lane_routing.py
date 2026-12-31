@@ -108,6 +108,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             ".ex_dna.exs",
             "tools/architecture/ash_write_boundary.ex",
             "tools/local_verification.py",
+            "tools/hosted_verification.py",
             "tools/parallel_admission.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
