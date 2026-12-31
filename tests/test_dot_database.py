@@ -35,13 +35,19 @@ class DotDatabaseTests(unittest.TestCase):
 
     def test_manifest_fixed_distinct_endpoints_and_no_partial_or_unknown_record(self):
         self.assertEqual(d.validate_manifest(fixture_manifest())["allocations"]["dev"]["port"], 55820)
-        for field, value in [("port", 55432), ("database", "new_you_test"), ("marker", "newyou-disposable:a"),
+        for field, value in [("port", 55820.0), ("port", 55432), ("database", "new_you_test"), ("marker", "newyou-disposable:a"),
                              ("container_id", "d" * 64), ("volume_name", "foreign")]:
             with self.subTest(field=field):
                 value_map = fixture_manifest()
                 value_map["allocations"]["dev"][field] = value
                 with self.assertRaises(d.ProfileError):
                     d.validate_manifest(value_map)
+        for version in (True, 1.0):
+            with self.subTest(version=version):
+                malformed = fixture_manifest()
+                malformed["version"] = version
+                with self.assertRaises(d.ProfileError):
+                    d.validate_manifest(malformed)
         m = fixture_manifest()
         m["state"] = "provisioning"
         with self.assertRaises(d.ProfileError):

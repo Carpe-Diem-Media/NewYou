@@ -181,7 +181,7 @@ def allocation(kind, identity):
 
 def validate_manifest(manifest):
     require(isinstance(manifest, dict) and set(manifest) == {"version", "state", "host", "image_id", "allocations"}
-            and manifest["version"] == 1 and manifest["host"] == "jc-kubuntu"
+            and type(manifest["version"]) is int and manifest["version"] == 1 and manifest["host"] == "jc-kubuntu"
             and manifest["state"] == "ready" and manifest["image_id"] == IMAGE_ID
             and isinstance(manifest["allocations"], dict) and set(manifest["allocations"]) == set(PORTS),
             "Dot persistent profile is incomplete or malformed")
@@ -192,7 +192,7 @@ def validate_manifest(manifest):
         cid = row.get("container_id")
         require(isinstance(cid, str) and HEX64.fullmatch(cid), "Dot container identity rejected")
         expected["container_id"] = cid
-        require(row == expected, "Dot allocation differs from fixed target")
+        require(type(row.get("port")) is int and row == expected, "Dot allocation differs from fixed target")
     require(rows["dev"]["allocation_id"] != rows["test"]["allocation_id"]
             and rows["dev"]["container_id"] != rows["test"]["container_id"], "Dot allocations must be distinct")
     return manifest

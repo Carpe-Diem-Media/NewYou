@@ -74,6 +74,8 @@ defmodule NewYou.DotDatabaseBindingTest do
     f = fixture(directory, :dev)
 
     for changed <- [
+          %{"port" => 55_820.0},
+          %{"version" => 1.0},
           %{"port" => 55_821},
           %{"port" => 55_432},
           %{"host" => "localhost"},

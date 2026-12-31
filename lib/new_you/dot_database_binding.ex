@@ -163,8 +163,8 @@ defmodule NewYou.DotDatabaseBinding do
     {port, name} = target(env)
     kind = Atom.to_string(env)
 
-    Enum.sort(Map.keys(record)) == Enum.sort(@fields) and record["version"] == 1 and
-      record["kind"] == kind and record["host"] == "127.0.0.1" and record["port"] == port and
+    Enum.sort(Map.keys(record)) == Enum.sort(@fields) and record["version"] === 1 and
+      record["kind"] == kind and record["host"] == "127.0.0.1" and record["port"] === port and
       record["database"] == name and record["runtime_role"] == name and
       record["expected_owner"] == name and hex?(record["allocation_id"], 32) and
       record["marker"] == "newyou-dot:" <> kind <> ":" <> record["allocation_id"] and
