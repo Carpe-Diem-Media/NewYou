@@ -50,7 +50,46 @@ def engine_record(lease,workers=2,generation="7"*32):
                 profile="dual-four-"+lease["lane"],lane=lease["lane"],consumer_mode=lease["mode"],
                 engine_pin=PIN,lane_lease=lease["lease"],scope=lease["scope"],
                 requested_workers=lease["requested"],schedulers=2,seed=lease["seed"],deep=lease["deep"],
-                allocations=allocations,state="completed",cleanup="clean")
+                allocations=allocations,state="completed",cleanup="clean",requested_focus_indices=[],
+                focus_indices=[],focus_allocations=[],cache="hit")
+
+
+def synthetic_evidence(root,lease,record):
+    run=root/("run-"+record["generation"]);run.mkdir(mode=0o700)
+    evidence=run/"evidence";evidence.mkdir(mode=0o700)
+    dual.write_json(run/"state.json",record)
+    profile=dual.engine_profile(lease,len(record["allocations"]))
+    common=local_verification.common_request(record,profile,evidence)
+    ack={key:value for key,value in common.items() if key!="evidence"}
+    def phase(name,request,response):
+        target=evidence/name;target.mkdir(mode=0o700)
+        dual.write_json(target/"request.json",dict(common,**request))
+        dual.write_json(target/"output.json",dict(ack,**response))
+        dual.atomic_write(target/"diagnostic.log",b"synthetic\n")
+    phase("describe",{},dict(focus_indices=[]))
+    phase("capacity-before-canonical-db",dict(stage="before-canonical-db"),dict(status="accepted"))
+    files=["test/one_test.exs","test/two_test.exs"]
+    units={file:("a" if index==0 else "b")*40 for index,file in enumerate(files)}
+    identities=[[file,"Module","test case",""] for file in files]
+    declared=[dict(kind="declared",identity=i) for i in identities]
+    suite=dict(kind="suite",mode="discover",seed=17,max_cases=4)
+    ids=[a["identity"] for a in record["allocations"]]
+    phase("discover",dict(allocation=ids[0]),dict(allocation=ids[0],units=units,events=[*declared,suite]))
+    phase("gates",dict(allocation=ids[0]),dict(allocation=ids[0],base=lease["binding"]["base"],status="passed"))
+    shards=[[file] for file in files]
+    weights={file:10 for file in files}
+    dual.write_json(evidence/"plan.json",dict(source=record["source"],shards=shards,weights_us=weights,
+                     allocations=[dict(a,creation="verified") for a in record["allocations"]]))
+    for index,(file,identity,declaration,aid) in enumerate(zip(files,identities,declared,ids),1):
+        request=dict(shard=index,allocation=aid,units=[file])
+        events=[declaration,dict(kind="finished",identity=identity,status="passed",us=1),
+                dict(kind="module",file=file,status="passed",us=2),dict(suite,mode="execute")]
+        phase(f"shard-{index}",request,dict(request,status="executed",events=events))
+    verify_request=dict(units=units,shards=shards,allocations=ids,focus_allocations=[])
+    verdict=dict(status="complete",base=lease["binding"]["base"],allocations=ids,tests=2,
+                 durations_us={file:2 for file in files},focused=[])
+    phase("verify",verify_request,verdict)
+    return run,dict(ack,**verdict)
 
 
 class DualLeaseTests(TestCase):
@@ -103,23 +142,48 @@ class DualLeaseTests(TestCase):
             dual.capacity(Path("/mock"),dot,[shared])
 
     def test_wrong_lane_profile_or_snapshot_cannot_reuse_same_source_seed(self):
-        dot=row("dot")
-        record=engine_record(dot)
-        verdict=dict(protocol=1,status="complete",source=record["source"],base=BINDING["base"],
-                generation=record["generation"],seed=17,deep=False,
-                allocations=[a["identity"] for a in record["allocations"]],tests=100,
-                execution_profile=dual.engine_profile(dot,2),focused=[])
-        with patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",return_value=None):
-            self.assertEqual(local_verification.dual_receipt(record,verdict,dot)["tests"],100)
-            peer=row("shared"); engine_record(peer)
-            with self.assertRaises(ValueError):
-                local_verification.dual_receipt(record,verdict,peer)
-            for field,value in (("lane_lease","0"*32),("consumer_mode","0"*32),
-                                ("owner",[BOOT,999,"888"]),("seed",18)):
-                with self.subTest(field=field),self.assertRaises(ValueError):
-                    local_verification.dual_receipt(dict(record,**{field:value}),verdict,dot)
-            with self.assertRaises(ValueError):
-                local_verification.dual_receipt(record,dict(verdict,execution_profile=dict(verdict["execution_profile"],workers=2.0)),dot)
+        dot=row("dot");record=engine_record(dot)
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);run,verdict=synthetic_evidence(root,dot,record)
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",return_value=None),
+                  patch.object(dual,"engine_registry_root",return_value=root),
+                  patch.object(local_verification,"retained_unit_blobs")):
+                actual=local_verification.dual_receipt(record,verdict,dot,run)
+                self.assertEqual(actual["tests"],2)
+                peer=row("shared");engine_record(peer)
+                with self.assertRaises(ValueError):
+                    local_verification.dual_receipt(record,verdict,peer,run)
+                for field,value in (("lane_lease","0"*32),("consumer_mode","0"*32),
+                                    ("owner",[BOOT,999,"888"]),("seed",18)):
+                    with self.subTest(field=field),self.assertRaises(ValueError):
+                        local_verification.dual_receipt(dict(record,**{field:value}),verdict,dot,run)
+                with self.assertRaises(ValueError):
+                    local_verification.dual_receipt(record,dict(verdict,execution_profile=dict(verdict["execution_profile"],workers=2.0)),dot,run)
+
+    def test_retained_replay_rejects_missing_swapped_or_corrupted_events_and_requests(self):
+        dot=row("dot");record=engine_record(dot)
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);run,verdict=synthetic_evidence(root,dot,record)
+            output=run/"evidence/shard-1/output.json";original=dual.read_json(output)
+            request=run/"evidence/shard-1/request.json";original_request=dual.read_json(request)
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",return_value=None),
+                  patch.object(dual,"engine_registry_root",return_value=root),
+                  patch.object(local_verification,"retained_unit_blobs")):
+                good=local_verification.dual_receipt(record,verdict,dot,run)
+                self.assertIn("shard-1/output.json",good["artifact_sha256"])
+                bad=deepcopy(original);bad["events"].pop(1)
+                dual.write_json(output,bad)
+                with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,dot,run)
+                dual.write_json(output,original)
+                bad=deepcopy(original);bad["allocation"]=record["allocations"][1]["identity"]
+                dual.write_json(output,bad)
+                with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,dot,run)
+                dual.write_json(output,original)
+                dual.write_json(request,dict(original_request,shard=2))
+                with self.assertRaises(ValueError):local_verification.dual_receipt(record,verdict,dot,run)
+                dual.write_json(request,original_request)
+                output.unlink()
+                with self.assertRaises((ValueError,OSError)):local_verification.dual_receipt(record,verdict,dot,run)
 
     def test_failed_lane_quarantine_does_not_touch_peer_or_original_journal(self):
         with TemporaryDirectory() as temporary:
@@ -188,6 +252,7 @@ class DualLeaseTests(TestCase):
                   patch.object(dual.admission,"is_kubuntu_host",return_value=True),
                   patch.object(dual,"engine_quiescence_lock",mocked_engine),
                   patch.object(dual,"require_quiescent_legacy_registry"),
+                  patch.object(legacy,"identity",return_value=None),
                   patch.object(dual,"executable",return_value="/synthetic/engine"),
                   patch.object(local_verification,"executable",return_value="/synthetic/old")):
                 activated=dual.activate()
@@ -231,3 +296,142 @@ class DualLeaseTests(TestCase):
             env=dual.child_environment(source,"a"*32)
         self.assertEqual(env,{"HOME":"/approved-home","PATH":"/bin","LANG":"C",
                               "PYTHONDONTWRITEBYTECODE":"1","GIT_OPTIONAL_LOCKS":"0",legacy.TAG:"a"*32})
+
+    def test_focus_event_replay_allows_only_selected_file_line_exclusions(self):
+        file="test/line_test.exs"
+        a=[file,"LineModule","test a",""];b=[file,"LineModule","test b",""]
+        suite=dict(kind="suite",mode="execute",seed=17,max_cases=4)
+        rows=[dict(kind="declared",identity=a),dict(kind="declared",identity=b),
+              dict(kind="finished",identity=a,status="passed",us=1),
+              dict(kind="finished",identity=b,status="excluded",us=0),
+              dict(kind="module",file=file,status="passed",us=2),suite]
+        self.assertEqual(local_verification.observe_focus(rows,[file+":7"],17),(1,1))
+        for bad,targets in ((rows,[file]),(rows[:-2]+[suite],[file+":7"]),
+                            ([*rows[:3],dict(rows[3],status="skipped"),*rows[4:]],[file+":7"]),
+                            ([*rows[:3],dict(rows[3],status="failed"),*rows[4:]],[file+":7"]),
+                            ([*rows[:2],dict(rows[2],status="excluded"),*rows[3:]],[file+":7"])):
+            with self.assertRaises(ValueError):local_verification.observe_focus(bad,targets,17)
+
+    def test_whole_recheck_charges_other_lane_even_before_engine(self):
+        with TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            dot=row("dot");peer=row("shared")
+            dual.write_row(root,current,dot);dual.write_row(root,current,peer)
+            measure=Mock(return_value={"accepted":True})
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(legacy,"identity",
+                   side_effect=lambda pid:dot["owner"] if pid==dot["owner"][1] else peer["owner"]),
+                  patch.object(dual,"held_descriptor"),patch.object(dual,"capacity",measure)):
+                self.assertEqual(dual.recheck_capacity(root,current,dot),{"accepted":True})
+                measure.assert_called_once_with(root,dot,[peer])
+
+    def test_effective_canonical_adapter_phase_rejects_wrong_worker_ordinal(self):
+        dot=row("dot");record=engine_record(dot);record.update(state="running",cleanup="pending")
+        for allocation in record["allocations"]:allocation["creation"]="verified"
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current);dual.write_row(root,current,dot)
+            registry=root/"registry";registry.mkdir(mode=0o700)
+            run=registry/("run-"+record["generation"]);run.mkdir(mode=0o700)
+            work=run/"work";work.mkdir(mode=0o700)
+            (work/"worker-1").mkdir(mode=0o700);(work/"worker-2").mkdir(mode=0o700)
+            dual.write_json(run/"state.json",record)
+            req=dict(execution_profile=dual.engine_profile(dot,2),source=record["source"],seed=17,deep=False,
+                     generation=record["generation"],evidence=str(run/"evidence"),
+                     shard=1,allocation=record["allocations"][0]["identity"])
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(dual,"engine_registry_root",return_value=registry),
+                  patch.object(legacy,"identity",side_effect=lambda pid:record["owner"] if pid==record["owner"][1] else dot["owner"]),
+                  patch.object(legacy,"ancestor",return_value=True),patch.object(dual,"held_descriptor"),
+                  patch.object(dual,"require_scope_member") as member,
+                  patch.object(dual,"git_identity",return_value=record["source"])):
+                self.assertEqual(dual.adapter_authority(req,"shard",effective_work=work/"worker-1")[1],record)
+                member.assert_called_once()
+                with self.assertRaisesRegex(ValueError,"wrong exact worker ordinal"):
+                    dual.adapter_authority(req,"shard",effective_work=work/"worker-2")
+                with self.assertRaisesRegex(ValueError,"wrong or unowned"):
+                    dual.adapter_authority(dict(req,allocation=record["allocations"][1]["identity"]),"shard",
+                                           effective_work=work/"worker-1")
+                with patch.object(dual.Path,"cwd",return_value=work/"worker-1"):
+                    dual.validate_app_context("dot",dot["lease"],record["generation"],
+                                              record["allocations"][0]["identity"],record["allocations"][0]["port"])
+                    with self.assertRaises(ValueError):
+                        dual.validate_app_context("dot",dot["lease"],record["generation"],
+                                                  record["allocations"][1]["identity"],record["allocations"][1]["port"])
+
+    def test_actual_focus_phase_cannot_claim_canonical_allocation(self):
+        dot=row("dot",focus=[[*dual.FOCUS_PREFIX,"test/line_test.exs:7"]])
+        record=engine_record(dot);record.update(state="preparing",cleanup="pending",
+                                                 requested_focus_indices=[0],focus_indices=[0])
+        for allocation in record["allocations"]:
+            allocation.update(id=None,creation="not-submitted");allocation.pop("pg_scope")
+        focus_id="a"*64
+        focus=dict(focus_index=0,port=55800,identity="a"*32,id=focus_id,creation="verified",focus_clean=False,
+                   focus_receipt_sha256=None,name=f"dc-verify-{record['generation']}-focus-0-55800",
+                   pg_scope=dict(owner=[BOOT,900,"9"],relative="/system.slice/docker-"+focus_id+".scope",
+                                 device=1,inode=900,oom=0,oom_kill=0))
+        record["focus_allocations"]=[focus]
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/dual.COMMON).touch(mode=0o600);(root/dual.SUBDIR).mkdir(mode=0o700)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current);dual.write_row(root,current,dot)
+            registry=root/"registry";registry.mkdir(mode=0o700);run=registry/("run-"+record["generation"]);run.mkdir(mode=0o700)
+            work=run/"work";work.mkdir(mode=0o700);(work/"focus-0").mkdir(mode=0o700)
+            dual.write_json(run/"state.json",record)
+            req=dict(execution_profile=dual.engine_profile(dot,2),source=record["source"],seed=17,deep=False,
+                     generation=record["generation"],evidence=str(run/"evidence"),focus_index=0,allocation=focus["identity"])
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(dual,"engine_registry_root",return_value=registry),
+                  patch.object(legacy,"identity",side_effect=lambda pid:record["owner"] if pid==record["owner"][1] else dot["owner"]),
+                  patch.object(legacy,"ancestor",return_value=True),patch.object(dual,"held_descriptor"),
+                  patch.object(dual,"require_scope_member"),patch.object(dual,"git_identity",return_value=record["source"])):
+                self.assertEqual(dual.adapter_authority(req,"focus",effective_work=work/"focus-0")[1],record)
+                with self.assertRaises(ValueError):
+                    dual.adapter_authority(dict(req,allocation=record["allocations"][0]["identity"]),"focus",
+                                           effective_work=work/"focus-0")
+
+    def test_outer_launcher_never_publishes_before_scope_exit_proof(self):
+        from tests.test_agent_handoff import gate
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/dual.COMMON).touch(mode=0o600)
+            current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+            evidence=root/"handoff";state_path=evidence/"state.json"
+            outer=[BOOT,os.getpid(),"123"];inner=[BOOT,987654,"456"]
+            def launch(lane,workers,arguments,checkout,lease):
+                self.assertFalse(state_path.exists())
+                snapshot=row(lane,workers,lease=lease,owner=inner,status="clean",drained=True,
+                             operation=dict(id="8"*32,kind="engine",phase="clean",launch=[BOOT,98,"2"],generation="7"*32))
+                dual.write_json(evidence/f"dual-pending-{lease}.json",dict(binding=BINDING,local=[],dual_lease=snapshot))
+                return 0
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(legacy,"identity",side_effect=lambda pid:outer if pid==os.getpid() else None),
+                  patch.object(dual,"launch_scope",side_effect=launch),patch.object(gate,"ROOT",Path("/synthetic/dot")),
+                  patch.object(gate,"worktree",return_value=(BINDING,[])),patch.object(gate,"verify_base"),
+                  patch.object(dual,"scope_absent",side_effect=ValueError("scope still populated")),
+                  patch.object(gate,"require_dual_local") as gate_check):
+                with self.assertRaisesRegex(ValueError,"scope still populated"):
+                    gate.launch_dual_local(state_path,BINDING,"dot",4)
+                self.assertFalse(state_path.exists())
+                gate_check.assert_not_called()
+            with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                  patch.object(legacy,"identity",side_effect=lambda pid:outer if pid==os.getpid() else None),
+                  patch.object(dual,"launch_scope",side_effect=launch),patch.object(gate,"ROOT",Path("/synthetic/dot")),
+                  patch.object(gate,"worktree",return_value=(BINDING,[])),patch.object(gate,"verify_base"),
+                  patch.object(dual,"scope_absent",side_effect=lambda *_:self.assertFalse(state_path.exists())),
+                  patch.object(gate,"require_dual_local",side_effect=lambda *_:self.assertFalse(state_path.exists()))):
+                self.assertEqual(gate.launch_dual_local(state_path,BINDING,"dot",4),0)
+                self.assertTrue(dual.read_json(state_path)["dual_outer"]["scope_absent"])
+
+    def test_existing_t3_four_or_two_maps_to_shared_only_after_real_mode(self):
+        from tests.test_agent_handoff import gate
+        from types import SimpleNamespace
+        args=SimpleNamespace(dual_lane=None,dual_scope_lease=None,verification="parallel",approve_parallel=True,
+                             disposable_port=None,workers=None,four_or_two=True)
+        self.assertIsNone(gate.dual_selection(args,False))
+        self.assertEqual(gate.dual_selection(args,True),("shared",4))
+        args.four_or_two=False;args.workers=2
+        self.assertEqual(gate.dual_selection(args,True),("shared",2))
+        args.dual_lane="dot";args.workers=None
+        self.assertEqual(gate.dual_selection(args,True),("dot",4))
+        with self.assertRaises(ValueError):gate.dual_selection(args,False)
+        args.verification="serial"
+        with self.assertRaises(ValueError):gate.dual_selection(args,True)

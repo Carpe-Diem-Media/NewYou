@@ -41,13 +41,24 @@ proof before its existing PostgreSQL marker/role validation. No DEV,
 campaign, provider, persistent, legacy HTTP/server fallback is admitted.
 A marker alone does not authorize a connection.
 
-Pure ticket-scoped checks are run inside the same charged scope. Exact
-ticket-scoped Mix tests instead run within the engine-owned disposable
-allocation in the gates phase, not the shared TEST database. Every phase
-acknowledges the same source, seed/deep, engine generation and closed
-profile. The handoff requires the exact focused inventory and actual
-canonical coverage/result, actual recorded engine pin and cleanup, with
-a terminal clean whole-scope journal before it can publish local evidence.
+Pure ticket-scoped checks run inside the same charged scope. Each exact
+ticket-scoped Mix command uses its own freshly cloned focus workspace and
+distinct DevCore-owned disposable database, on the first already-reserved
+lane port. Each must prove complete physical cleanup before the next focus
+or any canonical database is created. The canonical gates run no focused
+Mix tests. Every phase acknowledges exact source, seed/deep, generation and
+closed profile. Atomic whole-operation capacity rechecks include current
+peer reservations (even pre-engine) before heavy transitions. Exact scoped
+ExUnit declared/finished identity evidence permits exclusions only for user-
+selected file:line targets; no failed/skipped/missing/duplicate identities
+or raw summary substitution. The final handoff replays private exact
+request, plan, discovery, gates, focus, shard and verdict artifacts, binds
+their digests and controlled log paths/digests to the exact source. A live
+inner scope can publish only pending evidence: the outer launcher keeps
+the exact worktree lock through actual systemd scope and supervisor exit,
+independent scope absence and source readback, then seals the terminal
+local receipt. No current-port probe can invalidate a completed historical
+receipt merely because a subsequent legitimate lane reuses a port.
 A failed/deferred run cannot issue a canonical receipt or auto-retry.
 Recovery targets one exact abandoned lane/lease, requiring recorded
 launch identity, original durable process-drain proof or distinct boot,

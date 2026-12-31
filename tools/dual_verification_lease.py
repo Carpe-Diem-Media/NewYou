@@ -40,8 +40,8 @@ HOST_MEMORY = 8*GIB  # Includes future capped persistent DB service allowances.
 HOST_CPU = 4000
 DISK_FLOOR = 15*GIB
 CGROUP = Path("/sys/fs/cgroup")
-ENGINE_SOURCE = "9b09b23564a3254540740684963529dae3f765aa"
-ENGINE_SOURCE_SHA256 = "ad7eadf810b3b85ee5056d5017bc4ee6195c53f5c5e82791762b641bdce567f9"
+ENGINE_SOURCE = "4270aa1ff2081c586841b98f161a40b7e749c995"
+ENGINE_SOURCE_SHA256 = "759287487120e45d37d3466b8998b71b75d5b60076550af4c086e65c2be66fe6"
 # Only a later reviewed consumer release/qualification change may populate
 # this value; private upstream source is NOT a released executable pin.
 APPROVED_RELEASE = None
@@ -79,7 +79,7 @@ def directory(path, *, create=False):
     return path
 
 
-def read_bytes(path, *, missing=False):
+def read_bytes(path, *, missing=False, limit=2*1024*1024):
     info = legacy.strict_stat(path)
     if info is None and missing:
         return None
@@ -87,8 +87,13 @@ def read_bytes(path, *, missing=False):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         require(os.path.samestat(info, os.fstat(stream.fileno())), "dual verification record changed")
-        payload = stream.read(2*1024*1024+1)
-        require(len(payload) <= 2*1024*1024, "oversized dual verification record")
+        payload = stream.read(limit+1)
+        final=os.fstat(stream.fileno())
+        current=path.lstat()
+        require(len(payload)<=limit and len(payload)==info.st_size==final.st_size==current.st_size
+                and info.st_mtime_ns==final.st_mtime_ns==current.st_mtime_ns
+                and os.path.samestat(info,final) and os.path.samestat(info,current),
+                "oversized or changed dual verification record")
         return payload
 
 
@@ -111,6 +116,63 @@ def atomic_write(path, payload):
         fsync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def evidence_sha256(path, *, limit=64*1024*1024):
+    info=path.lstat()
+    require(legacy.private_file(info) and info.st_size<=limit,"unsafe or oversized dual evidence")
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    checksum=hashlib.sha256()
+    size=0
+    with os.fdopen(fd,"rb") as stream:
+        require(os.path.samestat(info,os.fstat(stream.fileno())),"dual evidence inode changed")
+        while True:
+            block=stream.read(1024*1024)
+            if not block:break
+            size+=len(block)
+            require(size<=limit,"oversized dual evidence")
+            checksum.update(block)
+        final=os.fstat(stream.fileno())
+    require(os.path.samestat(info,final) and os.path.samestat(info,path.lstat())
+            and size==info.st_size==final.st_size and info.st_mtime_ns==final.st_mtime_ns,
+            "dual evidence changed during digest")
+    return checksum.hexdigest()
+
+
+def evidence_json(path):
+    directory(path.parent)
+    payload=read_bytes(path,limit=16*1024*1024)
+    return json.loads(payload,object_pairs_hook=legacy.unique),hashlib.sha256(payload).hexdigest()
+
+
+def git_environment():
+    env={key:value for key,value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0",GIT_NO_REPLACE_OBJECTS="1",GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL="/dev/null")
+    return env
+
+
+def git_identity(work):
+    values=subprocess.check_output(["/usr/bin/git","rev-parse","--show-toplevel","HEAD","HEAD^{tree}"],
+                                   cwd=work,env=git_environment(),text=True,timeout=10).splitlines()
+    require(len(values)==3 and values[0]==str(work) and all(SHA.fullmatch(v) for v in values[1:]),
+            "effective actual Git checkout identity differs")
+    return {"head":values[1],"tree":values[2]}
+
+
+def require_scope_member(row,pid):
+    owner=legacy.identity(pid)
+    require(legacy.valid_identity(owner),"effective dual child process identity unavailable")
+    scope=observe_scope(row)["scope"]
+    path=Path(f"/proc/{pid}/cgroup")
+    first=path.read_text().splitlines()
+    members=[Path(line[3:]) for line in first if line.startswith("0::")]
+    relative=Path(scope["relative"])
+    require(len(members)==1 and members[0].is_absolute() and ".." not in members[0].parts
+            and (members[0]==relative or relative in members[0].parents),
+            "effective dual child escaped actual scoped capacity")
+    scope_path(str(members[0]))
+    require(legacy.identity(pid)==owner and path.read_text().splitlines()==first
+            and observe_scope(row)["scope"]==scope,"effective dual scoped process changed")
 
 
 def fsync_directory(path):
@@ -430,11 +492,16 @@ def capacity(root,row,peers):
     return frame
 
 
-def peers_for(root,mode,lane):
+def peers_for(root,mode,lane, *, own=None):
     peers=[]
     for other in LANES:
         row=read_row(root,mode,other)
         if row is None:
+            require(own is None or other!=lane,"own dual reservation disappeared")
+            continue
+        if own is not None and other==lane:
+            require(row==own and row["status"]=="active" and legacy.identity(row["owner"][1])==row["owner"],
+                    "own current dual reservation changed")
             continue
         if row["status"]=="clean" and legacy.identity(row["owner"][1])!=row["owner"]:
             scope_absent(row)
@@ -445,6 +512,21 @@ def peers_for(root,mode,lane):
         held_descriptor(root/SUBDIR/(other+".lock"),row["owner"][1],row["fds"][1],shared=False)
         peers.append(row)
     return peers
+
+
+def recheck_capacity(root,mode,row):
+    """Atomic whole-operation accounting at every heavy transition.
+    Both complete consumer reservations are charged, even a peer which has
+    not launched its engine or allocated any PostgreSQL containers yet.
+    """
+    with file_lock(root/SUBDIR/"admission.lock",wait=1):
+        require(mode_record(root)==mode,"dual migration changed before heavy work")
+        held_descriptor(root/COMMON,row["owner"][1],row["fds"][0],shared=True)
+        held_descriptor(root/SUBDIR/(row["lane"]+".lock"),row["owner"][1],row["fds"][1],shared=False)
+        peers=peers_for(root,mode,row["lane"],own=row)
+        require(all(peer["checkout"]!=row["checkout"] and peer["lease"]!=row["lease"] for peer in peers),
+                "dual concurrent reservation overlaps")
+        return capacity(root,row,peers)
 
 
 def child_environment(source,operation):
@@ -498,6 +580,7 @@ class Lease:
         op=row["operation"]
         require(op is not None and op["phase"]=="intent","missing durable dual launch intent")
         require(isinstance(argv,list) and argv and all(isinstance(arg,str) for arg in argv),"invalid scoped command")
+        recheck_capacity(self.root,self.mode,row)
         env=child_environment(os.environ if env is None else env,op["id"])
         read_fd,write_fd=os.pipe()
         child=None
@@ -674,7 +757,15 @@ def activate():
         require_quiescent_legacy_registry(registry)
         original=read_bytes(root/JOURNAL,missing=True)
         prior=legacy.read(root)
-        require(prior is None or prior["status"]=="clean","legacy full lease must be reconciled")
+        require(prior is None or (prior["status"]=="clean" and legacy.identity(prior["owner"][1])!=prior["owner"]
+                and (prior["operation"] is None or (prior["operation"]["phase"]=="clean"
+                     and prior["operation"].get("processes_drained") is True))),"legacy full lease must be terminal dead and drained")
+        if prior is not None and prior["operation"] is not None:
+            op=prior["operation"]
+            if op["kind"]=="disposable":
+                legacy.prove_absent(op)
+            elif op["kind"]=="parallel":
+                legacy.canonical_registry_clean(prior)
         sub=directory(root/SUBDIR,create=True)
         require(all(legacy.strict_stat(row_path(root,lane)) is None for lane in LANES),
                 "prior dual lane evidence must be explicitly archived")
@@ -780,6 +871,57 @@ def valid_registry_allocations(state,profile, *, terminal=False, release_only=Fa
     return allocations
 
 
+FOCUS_PREFIX=["mise","exec","--","devcore-project","run","test","--","mix","test"]
+
+
+def expected_focus_indices(row):
+    return [index for index,argv in enumerate(row["focus"]) if argv[:len(FOCUS_PREFIX)]==FOCUS_PREFIX]
+
+
+def registered_allocations(state):
+    return [*state.get("focus_allocations",[]),*state["allocations"]]
+
+
+def validate_focus_allocations(state,row, *, terminal=False,release_only=False):
+    expected=expected_focus_indices(row)
+    require(state.get("requested_focus_indices")==expected and
+            all(type(index) is int for index in state["requested_focus_indices"]),"canonical focus inventory not bound to consumer")
+    indices=state.get("focus_indices")
+    focused=state.get("focus_allocations")
+    if indices is None:
+        require(focused is None and (not terminal or release_only),"canonical focused inventory is absent")
+        return
+    require(indices==expected and all(type(index) is int for index in indices) and isinstance(focused,list)
+            and [item.get("focus_index") for item in focused]==expected,
+            "canonical focused inventory differs")
+    all_rows=registered_allocations(state)
+    require(len({a["identity"] for a in all_rows})==len(all_rows)
+            and len({a["id"] for a in all_rows if a["id"] is not None})==sum(a["id"] is not None for a in all_rows),
+            "focused and canonical allocation identity overlaps")
+    prior_clean=True
+    for index,item in zip(expected,focused):
+        require(type(item["focus_index"]) is int and state["allocations"]
+                and type(item["port"]) is int and item["port"]==state["allocations"][0]["port"]
+                and item["name"]==f"dc-verify-{state['generation']}-focus-{index}-{item['port']}"
+                and legacy.identifier(item["identity"]) and "id" in item
+                and (item["id"] is None or (isinstance(item["id"],str) and HASH.fullmatch(item["id"])))
+                and item.get("creation") in ("not-submitted","uncertain","verified","absent")
+                and type(item.get("focus_clean")) is bool
+                and (item.get("focus_receipt_sha256") is None or (isinstance(item["focus_receipt_sha256"],str)
+                     and HASH.fullmatch(item["focus_receipt_sha256"])))
+                and (not item["focus_clean"] or (item["creation"]=="absent" and item["id"] is not None
+                     and isinstance(item.get("pg_scope"),dict) and item["focus_receipt_sha256"] is not None))
+                and (prior_clean or (item["creation"]=="not-submitted" and item["id"] is None)),
+                "invalid exact separate focus allocation")
+        prior_clean=item["focus_clean"]
+    require(prior_clean or all(a["creation"]=="not-submitted" and a["id"] is None for a in state["allocations"]),
+            "canonical allocations created before focus cleanup")
+    if terminal and not release_only:
+        require(all(a["focus_clean"] for a in focused),"missing successful focus cleanup")
+    if terminal and release_only:
+        require(all(a["creation"] in ("absent","not-submitted") for a in focused),"unreconciled focus allocation")
+
+
 def validate_engine_record(state,row, *, generation=None, terminal=False, release_only=False):
     require(isinstance(state,dict) and legacy.identifier(state.get("generation"))
             and (generation is None or state["generation"]==generation)
@@ -803,6 +945,7 @@ def validate_engine_record(state,row, *, generation=None, terminal=False, releas
     else:
         require(state.get("allocations")==[] and state.get("state")!="completed","invalid empty release-only record")
         profile={"ports":[]}
+    validate_focus_allocations(state,row,terminal=terminal,release_only=release_only)
     if terminal:
         require((state.get("state")=="completed" or (release_only and state.get("state") in TERMINAL))
                 and state.get("cleanup")=="clean" and legacy.identity(state["owner"][1])!=state["owner"],
@@ -814,7 +957,7 @@ def validate_engine_record(state,row, *, generation=None, terminal=False, releas
     return profile
 
 
-def adapter_authority(request):
+def adapter_authority(request,phase, *, effective_work=None):
     """Bind live adapter phase to actual common SH + lane EX, canonical row,
     recorded supervisor/launch and exact profile. No ambient marker grants it.
     """
@@ -841,9 +984,31 @@ def adapter_authority(request):
             and request.get("source")==state["source"] and type(request.get("seed")) is int
             and request["seed"]==row["seed"] and type(request.get("deep")) is bool
             and request["deep"]==row["deep"],"wrong dual adapter invocation profile")
-    if "allocation" in request:
-        require(sum(a["identity"]==request["allocation"] for a in state["allocations"])==1,
-                "adapter claims an unowned dual allocation")
+    require_scope_member(row,os.getpid())
+    work=Path.cwd().resolve() if effective_work is None else Path(effective_work).resolve()
+    require(work.parent==run/"work" and git_identity(work)==state["source"],"effective dual checkout source differs")
+    if phase=="focus":
+        index=request.get("focus_index")
+        require(type(index) is int and work.name==f"focus-{index}","wrong focused workspace")
+        selected=[a for a in state.get("focus_allocations",[]) if a["focus_index"]==index]
+    elif phase=="shard":
+        index=request.get("shard")
+        require(type(index) is int and 1<=index<=len(state["allocations"])
+                and work.name==f"worker-{index}","wrong exact worker ordinal")
+        selected=[state["allocations"][index-1]]
+    elif phase in ("discover","gates","app-control"):
+        require(work.name=="control","wrong canonical control workspace")
+        selected=[state["allocations"][0]]
+    elif phase in ("describe","prepare","capacity","verify"):
+        require(work.name=="control" and "allocation" not in request,"wrong no-database phase workspace")
+        selected=[]
+    else:
+        raise admission.AdmissionError("unsupported dual adapter phase")
+    if selected:
+        require(len(selected)==1 and selected[0]["identity"]==request.get("allocation")
+                and selected[0].get("creation")=="verified" and isinstance(selected[0].get("pg_scope"),dict)
+                and not selected[0].get("cleanup_intent",False),
+                "adapter claims wrong or unowned live allocation")
     # No state mutation by adapter/readers; only the supervisor owns journal
     # transitions. Every phase derives the same exact generation from launch
     # boot/PID/birth and the actual canonical record.
@@ -861,7 +1026,7 @@ def prove_engine_clean(row,run, *, release_only=False):
     profile=validate_engine_record(state,row,generation=generation,terminal=True,release_only=release_only)
     require(legacy.strict_stat(run/"work") is None,"dual engine work still exists")
     # One specific generation only; an active peer remains untouched.
-    for allocation in state["allocations"]:
+    for allocation in registered_allocations(state):
         cid,aid,name,port=(allocation[k] for k in ("id","identity","name","port"))
         require((cid is None or legacy.docker_absent("id="+cid))
                 and legacy.docker_absent("name=^/"+name+"$")
@@ -915,6 +1080,7 @@ def recover_lane(lane,lease_id):
     """
     require(lane in LANES and legacy.identifier(lease_id),"invalid exact dual recovery target")
     root=directory(state_root())
+    mode_record(root)
     with file_lock(root/COMMON,shared=True):
         mode=mode_record(root)
         with file_lock(root/SUBDIR/(lane+".lock")),engine_operation_lock(shared=True):
@@ -981,19 +1147,24 @@ def validate_app_context(lane,lease,generation,allocation,port):
     require(row is not None and row["lease"]==lease and row["status"]=="active","wrong application lane lease")
     run=directory(engine_registry_root()/("run-"+generation))
     work=Path.cwd().resolve()
-    require(work.parent==run/"work" and (work.name=="control" or re.fullmatch(r"worker-[1-4]",work.name)),
-            "effective application context is outside the exact canonical worker checkout")
-    actual=subprocess.check_output(["git","rev-parse","HEAD","HEAD^{tree}"],cwd=work,text=True,timeout=10,
-                                   env=dict(os.environ,GIT_OPTIONAL_LOCKS="0")).splitlines()
+    require(work.parent==run/"work","effective application context outside engine workspace")
     record=read_json(run/"state.json")
-    require(actual==[record["source"]["head"],record["source"]["tree"]],"effective application source differs")
     request=dict(execution_profile=engine_profile(row,len(record["allocations"])),source=record["source"],
                  seed=row["seed"],deep=row["deep"],generation=generation,evidence=str(run/"evidence"),
                  allocation=allocation)
-    _,state,profile=adapter_authority(request)
+    if work.name=="control":
+        phase="app-control"
+    elif re.fullmatch(r"worker-[1-4]",work.name):
+        phase="shard";request["shard"]=int(work.name.removeprefix("worker-"))
+    elif re.fullmatch(r"focus-[0-9]{1,2}",work.name):
+        phase="focus";request["focus_index"]=int(work.name.removeprefix("focus-"))
+    else:
+        raise admission.AdmissionError("unexpected effective application workspace")
+    _,state,profile=adapter_authority(request,phase,effective_work=work)
     require(port in profile["ports"] and sum(a["identity"]==allocation and a["port"]==port
             and a.get("creation")=="verified" and isinstance(a.get("pg_scope"),dict)
-            for a in state["allocations"])==1,"application database is not exact owned live lane allocation")
+            and not a.get("cleanup_intent",False) for a in registered_allocations(state))==1,
+            "application database is not exact owned live lane allocation")
 
 
 def migrated_mode_present():
@@ -1011,12 +1182,12 @@ def migrated_mode_present():
     return True
 
 
-def launch_scope(lane,requested,arguments,checkout):
-    require(lane in LANES and type(requested) is int and requested in (2,4),"invalid dual scope request")
+def launch_scope(lane,requested,arguments,checkout,lease):
+    require(lane in LANES and type(requested) is int and requested in (2,4)
+            and legacy.identifier(lease),"invalid dual scope request")
     root=directory(state_root())
     mode_record(root)
     require(admission.is_kubuntu_host(),"dual scope supported only on Kubuntu")
-    lease=uuid4().hex
     command=["systemd-run","--user","--scope","--quiet","--collect",
              "--unit="+scope_name(lane,lease),
              "--property=MemoryMax="+str(APP_MEMORY[requested]),
