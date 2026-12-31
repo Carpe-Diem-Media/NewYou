@@ -48,15 +48,22 @@ DUAL_PAGING_INTERVAL_MIN = 4.5
 DUAL_PAGING_INTERVAL_MAX = 6.0
 DUAL_PAGING_HARD_MAX = 64*MIB
 CGROUP = Path("/sys/fs/cgroup")
-ENGINE_SOURCE = "b8288ca3c4457bfeaf791f13fd5ec9388def915b"
-ENGINE_SOURCE_SHA256 = "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e"
-# Verified signed v1.5.1 tag's peeled merged release commit and authenticated
-# executable bytes, not the earlier reviewed source head. The old active
-# row/engine must not be reused. Real cutover remains separately governed.
-APPROVED_RELEASE = {
+ENGINE_SOURCE = "db68230fe2a4c4a76fb1d704a1c623e595a55765"
+ENGINE_SOURCE_SHA256 = "7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59"
+# Exact prior released bytes for historical clean evidence only. They never
+# grant this consumer live mode, executable, recovery or activation authority.
+HISTORICAL_RELEASE_V151 = {
     "version": "1.5.1",
     "release": "ffe5c9fc93f9c8019ac470db63221acf8a232598",
     "sha256": "becc8b582888a75f4ca0710ecab4e68d1fb4b34d410609cc5836cd4b64f6b82e",
+}
+# Signed v1.5.2 tag's peeled merged release commit and authenticated
+# executable bytes, not the earlier reviewed source head. Roll back/archive
+# the prior mode using its exact old consumer first. Cutover is separate.
+APPROVED_RELEASE = {
+    "version": "1.5.2",
+    "release": "35344b66fa47db4528edb4bacc9f6c3495faadf1",
+    "sha256": "7cdfabe56193a1db65efad87c1c8fe1ccff31282658c4bf8064e168c80734d59",
 }
 COMMON = "parallel.lock"
 JOURNAL = "full-lease.json"
@@ -249,7 +256,7 @@ def held_descriptor(path, pid, fd, *, shared):
 
 def valid_pin(pin):
     return (isinstance(pin,dict) and set(pin)=={"version","release","sha256"}
-            and pin["version"]=="1.5.1" and isinstance(pin["release"],str)
+            and pin["version"]=="1.5.2" and isinstance(pin["release"],str)
             and SHA.fullmatch(pin["release"]) and isinstance(pin["sha256"],str) and HASH.fullmatch(pin["sha256"]))
 
 
@@ -603,6 +610,23 @@ def dual_paging_step(prior, frame, *, prelaunch):
         require_dual_prelaunch_budget(witness)
     return validate_dual_paging(witness,aligned=True)
 
+
+
+def dual_preflight_first_sample(prior, frame):
+    """Replay the engine's first observed quiet preflight bracket only.
+
+    Keep the whole-operation origin, minimum, high-headroom history and
+    pending/streak evidence. Re-anchor only a wholly quiet bracket that did
+    not already close a complete interval through the normal paging step.
+    """
+    validate_dual_paging(prior, aligned=True)
+    witness = dual_paging_step(prior, frame, prelaunch=True)
+    if (frame["swap_before"] == frame["swap_out"] == prior["last"] == prior["interval_swap"]
+            and witness["interval_at"] == prior["interval_at"]
+            and witness["interval_at_end"] == prior["interval_at_end"]
+            and witness["streak"] == prior["streak"]):
+        witness["interval_at"], witness["interval_at_end"] = witness["last_at"], witness["last_at_end"]
+    return validate_dual_paging(witness, aligned=True)
 
 
 def host_frame(root,row,peers):
