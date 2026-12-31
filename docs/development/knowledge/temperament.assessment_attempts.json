@@ -12,7 +12,7 @@
     "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "4aa906494517377284511793fe3ca02a9f46c057",
+    "git_sha": "6799ec20d25f63bec9f2cf4b5a64bab934f4557e",
     "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
   },
   "sources": [
@@ -205,8 +205,8 @@
     {
       "id": "participant_route",
       "path": "lib/new_you_web/registration_boundary.ex",
-      "symbol": "protective_participant_request",
-      "sha256": "0bb28d8f1d03152ba1823ad7d14842863dedb79c78b796e74ed7152f548d8a5d"
+      "symbol": "protected_live_request",
+      "sha256": "0a2c4b913ade1ca6305bd31fcb00340dabd2540618950a7f88a0737c0e2ed15a"
     },
     {
       "id": "participant_transport",

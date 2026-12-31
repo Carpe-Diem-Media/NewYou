@@ -65,7 +65,7 @@ git fetch origin main
 git pull --ff-only origin main
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
 
-# Confirm source PR identity and author, including normal repo preflight.
+# Confirm source PR identity and author (metadata-only; no source push in merge closeout).
 python3 -m tools.newyou_attest pr-preflight --pr "$PR_NUMBER"
 test "$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)" = "$REVIEWED_HEAD_SHA"
 
