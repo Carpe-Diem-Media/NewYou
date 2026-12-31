@@ -1449,6 +1449,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
       assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
       CommercialCurrencyMarker.assert_hidden!(conn.resp_body)
+      assert_rendered_meta_marker_control(conn.resp_body)
       assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
       refute conn.resp_body =~ title
 
@@ -2539,14 +2540,27 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   defp assert_rendered_marker_controls(body) do
     document = LazyHTML.from_document(body)
 
+    # The operator page intentionally disables the browser root layout and
+    # renders the self-contained auth shell. Its tokens are in POST forms.
+    unless document |> LazyHTML.query("head > meta[name=csrf-token]") |> LazyHTML.tag() == [] do
+      flunk("operator status unexpectedly rendered root token metadata")
+    end
+
     Enum.each(rendered_marker_specs(), fn spec ->
       assert_rendered_marker_control(body, document, spec)
     end)
   end
 
+  defp assert_rendered_meta_marker_control(body) do
+    assert_rendered_marker_control(
+      body,
+      LazyHTML.from_document(body),
+      {:csrf, "head > meta[name=csrf-token]", "content", ~s(name="csrf-token" content="), 1}
+    )
+  end
+
   defp rendered_marker_specs do
     [
-      {:csrf, "head > meta[name=csrf-token]", "content", ~s(name="csrf-token" content="), 1},
       {:csrf,
        "form#case-refresh > input[name=_csrf_token], form#case-language > input[name=_csrf_token]",
        "value", ~s(name="_csrf_token" type="hidden" hidden value="), 2},
