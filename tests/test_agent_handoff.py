@@ -15,6 +15,8 @@ from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from tests.synthetic_git_fixture import fixture_git_environment
+
 SCRIPT = Path(__file__).resolve().parents[1] / '.agents/skills/code-change-verification/scripts/handoff.py'
 SPEC = importlib.util.spec_from_file_location('agent_handoff', SCRIPT) if SCRIPT.exists() else None
 if SPEC:
@@ -173,7 +175,8 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             def git(*args):
-                return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
+                return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True,
+                                      env=fixture_git_environment()).stdout.strip()
             git('init', '-q')
             git('config', 'user.email', 'fixture@example.invalid')
             git('config', 'user.name', 'Fixture')
@@ -1211,7 +1214,8 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             def git(*args):
-                return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
+                return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True,
+                                      env=fixture_git_environment()).stdout.strip()
             git('init', '-q')
             git('config', 'user.email', 'test@example.invalid')
             git('config', 'user.name', 'Fixture')
