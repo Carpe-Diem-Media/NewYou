@@ -115,7 +115,9 @@ class FakeProvider:
         self.run = {"id": RUN, "head_sha": G, "head_branch": self.pair["group_ref"].removeprefix("refs/heads/"),
                     "event": "merge_group", "path": q.WORKFLOW, "status": "completed",
                     "conclusion": self.outcome, "run_attempt": ATTEMPT, "check_suite_id": 210,
-                    "repository": self.repo, "head_repository": self.repo}
+                    "repository": self.repo, "head_repository": self.repo, "workflow_id": 19,
+                    "created_at": START}
+        self.run_inventory = {"total_count": 1, "workflow_runs": [self.run]}
         names = ({q.ROUTE, q.FOUNDATION} if rejected else q.SUCCESS_JOBS | q.SKIPS)
         self.jobs = [self.job(name, 300 + i, rejected) for i, name in enumerate(sorted(names))]
         self.by_name = {j["name"]: j for j in self.jobs}
@@ -153,7 +155,7 @@ class FakeProvider:
                 "conditions": {"ref_name": {
                     "include": ["~DEFAULT_BRANCH" if branch == "main" else f"refs/heads/{branch}"], "exclude": []}},
                 "rules": rows}
-        effective = [{**r, "ruleset_id": ruleset_id, "ruleset_source": q.REPO,
+        effective = [{**deepcopy(r), "ruleset_id": ruleset_id, "ruleset_source": q.REPO,
                       "ruleset_source_type": "Repository"} for r in rows]
         return rule, effective
 
@@ -175,7 +177,7 @@ class FakeProvider:
         }.get(name, ["Run complete assigned files"])
         return {"id": number, "name": name, "run_id": RUN, "run_attempt": ATTEMPT, "head_sha": G,
                 "status": "completed", "conclusion": conclusion, "runner_group_name": "GitHub Actions",
-                "runner_name": name, "started_at": START, "completed_at": END,
+                "runner_name": name, "labels": ["ubuntu-latest"], "started_at": START, "completed_at": END,
                 "steps": [{"name": label, "status": "completed", "conclusion": conclusion} for label in labels]}
 
     def add_archive(self, name, values):
@@ -245,6 +247,8 @@ class FakeProvider:
             f"rulesets/{RULESET}": self.rule, f"rules/branches/{q.PILOT}": self.effective,
             f"contents/.github/CODEOWNERS?ref={q.PILOT}": {
                 "encoding": "base64", "content": base64.b64encode(accounts.CODEOWNERS.encode()).decode()},
+            f"actions/workflows/foundation-integrity.yml/runs?event=merge_group&head_sha={G}&per_page=100":
+                self.run_inventory,
             f"actions/runs/{RUN}": self.run, f"actions/runs/{RUN}/attempts/1/jobs?per_page=100":
                 {"total_count": len(self.jobs), "jobs": self.jobs},
             f"check-runs/{self.required['id']}": self.check,
@@ -326,11 +330,58 @@ class QueueConsumerTest(unittest.TestCase):
             lambda p: p.queue_row.update(mainQueue={"id": "other"}),
             lambda p: p.rule.update(bypass_actors=[{"actor_id": 1}]),
             lambda p: p.effective[-1]["parameters"].update(max_entries_to_build=8),
+            lambda p: p.effective.append({"type": "unknown", "ruleset_id": RULESET}),
+            lambda p: p.effective[0].update(ruleset_id=999),
+            lambda p: p.effective[0]["parameters"].update(require_extra_approval_for_unattributed_changes=True),
+            lambda p: p.main_effective.append({"type": "merge_queue"}),
+            lambda p: p.required.update(labels=["self-hosted", "ubuntu-latest"]),
+            lambda p: p.by_name[q.PLAN].update(labels=["acer-newyou-pilot"]),
         ]
-        for mutate in cases:
-            p = FakeProvider()
-            mutate(p)
-            self.assertEqual(self.cli(p)[0], 1)
+        for i, mutate in enumerate(cases):
+            with self.subTest(case=i):
+                p = FakeProvider()
+                mutate(p)
+                self.assertEqual(self.cli(p)[0], 1)
+
+    def test_latest_exact_run_rejects_pending_and_superseded_attempts_before_or_after(self):
+        p = FakeProvider()
+        older = {**p.run, "id": RUN - 1, "created_at": SCOPE_TIME}
+        p.run_inventory.update(total_count=2, workflow_runs=[p.run, older])
+        self.assertEqual(self.cli(p)[0], 0)
+        for change in (
+            {"total_count": 101},
+            {"total_count": 2},
+            {"workflow_runs": [{**p.run, "run_attempt": 2}]},
+            {"workflow_runs": [{**p.run, "head_sha": H}]},
+            {"workflow_runs": [{**p.run, "event": "pull_request"}]},
+            {"workflow_runs": [{**p.run, "repository": {"id": 1}}]},
+            {"total_count": 2, "workflow_runs": [p.run, p.run]},
+            {"total_count": 2, "workflow_runs": [
+                {**p.run, "id": RUN + 1, "status": "in_progress", "conclusion": None,
+                 "created_at": STAMP}, p.run]},
+        ):
+            with self.subTest(change=change):
+                provider = FakeProvider()
+                provider.run_inventory.update(change)
+                self.assertEqual(self.cli(provider)[0], 1)
+        # A new run after all artifact checks must still revoke the overall
+        # result; an older complete proof cannot win a later race.
+        class SupersededAtEnd(FakeProvider):
+            calls = 0
+
+            def get(self, path):
+                if path.startswith("actions/workflows/"):
+                    self.calls += 1
+                    if self.calls == 3:
+                        newer = {**self.run, "id": RUN + 1, "status": "queued",
+                                 "conclusion": None, "created_at": STAMP}
+                        self.run_inventory.update(total_count=2, workflow_runs=[newer, self.run])
+                return super().get(path)
+
+        self.assertEqual(self.cli(SupersededAtEnd())[0], 1)
+        failed = FakeProvider(rejected=True)
+        failed.run_inventory.update(workflow_runs=[{**failed.run, "run_attempt": 2}])
+        self.assertEqual(self.cli(failed, rejected=True)[0], 1)
 
     def test_wrong_artifact_digest_mixed_member_or_scope_and_wrong_landed_tree_hold(self):
         cases = [

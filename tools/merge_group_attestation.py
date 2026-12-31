@@ -231,6 +231,16 @@ class GitHub:
         return self.raw(f"repos/{REPO}/actions/artifacts/{ident}/zip")
 
 
+def exact_rules(configured, effective, ruleset_id, expected):
+    """Reject incomplete, ambiguous or out-of-scope effective protections."""
+    left, right = unique_rows(configured, "type"), unique_rows(effective, "type")
+    require(set(left) == set(right) == expected, "unexpected effective protection set")
+    require(all(row.get("ruleset_id") == ruleset_id and row.get("ruleset_source") == REPO
+                and row.get("ruleset_source_type") == "Repository" for row in effective)
+            and all(same(left[key].get("parameters"), right[key].get("parameters")) for key in expected),
+            "effective protection provenance or parameters differ")
+
+
 def rule_snapshot(api, ruleset_id, pr):
     repository = api.get("")
     require(repository.get("id") == REPO_ID and repository.get("full_name") == REPO
@@ -241,8 +251,12 @@ def rule_snapshot(api, ruleset_id, pr):
     main_effective = api.get("rules/branches/main")
     native.verify_trust_mode("public-protected", repository, current_main, main_rule, main_effective)
     native.verify_native_review_rules(main_effective)
-    require(not any(row.get("type") == "merge_queue" for row in main_effective),
-            "pilot must not activate queue on main")
+    ordinary_rules = {"pull_request", "required_status_checks", "non_fast_forward", "deletion"}
+    exact_rules(main_rule["rules"], main_effective, 24191860, ordinary_rules)
+    for rows in (main_rule["rules"], main_effective):
+        checks = unique_rows(rows, "type")["required_status_checks"]["parameters"]
+        require(same(checks.get("required_status_checks"), [{"context": FOUNDATION}]),
+                "main protection must remain the existing strict Foundation rule")
     rule = api.get(f"rulesets/{ruleset_id}")
     effective = api.get(f"rules/branches/{PILOT}")
     require(integer(ruleset_id) and ruleset_id != 24191860 and rule.get("id") == ruleset_id
@@ -251,10 +265,10 @@ def rule_snapshot(api, ruleset_id, pr):
             and rule.get("bypass_actors") == [] and rule.get("current_user_can_bypass") == "never"
             and same(rule.get("conditions"), {"ref_name": {"include": [f"refs/heads/{PILOT}"], "exclude": []}}),
             "pilot ruleset is not exact and bypass-free")
-    must = {"pull_request", "required_status_checks", "non_fast_forward", "deletion", "merge_queue"}
+    must = ordinary_rules | {"merge_queue"}
+    exact_rules(rule["rules"], effective, ruleset_id, must)
     for rows in (rule["rules"], effective):
         indexed = unique_rows(rows, "type")
-        require(set(indexed) == must, "unexpected effective pilot protection set")
         native.verify_native_review_rules(rows)
         require(same(indexed["merge_queue"].get("parameters"), QUEUE), "unexpected native queue policy")
         params = indexed["required_status_checks"].get("parameters", {})
@@ -264,9 +278,6 @@ def rule_snapshot(api, ruleset_id, pr):
                 and same(params.get("required_status_checks"),
                          [{"context": FOUNDATION, "integration_id": GITHUB_ACTIONS_APP}]),
                 "pilot required check differs from approved queue-only policy")
-    require(all(row.get("ruleset_id") == ruleset_id and row.get("ruleset_source") == REPO
-                and row.get("ruleset_source_type") == "Repository" for row in effective),
-            "pilot effective rule provenance differs")
     q = api.queue(pr)
     require(q.get("databaseId") == REPO_ID and q.get("nameWithOwner") == REPO
             and q.get("mainQueue") is None and isinstance(q.get("pilotQueue"), dict)
@@ -282,16 +293,45 @@ def rule_snapshot(api, ruleset_id, pr):
     return q, rule, effective
 
 
+def exact_group_run(record, group):
+    return (isinstance(record, dict) and integer(record.get("id"))
+            and record.get("event") == "merge_group" and record.get("head_sha") == group
+            and isinstance(record.get("path"), str) and record["path"].split("@")[0] == WORKFLOW
+            and integer(record.get("workflow_id"))
+            and record.get("repository", {}).get("id") == REPO_ID
+            and record.get("head_repository", {}).get("id") == REPO_ID)
+
+
+def latest_group_run(api, record):
+    """A newer exact group run, even pending, supersedes the supplied proof."""
+    group = record["head_sha"]
+    response = api.get("actions/workflows/foundation-integrity.yml/runs?"
+                       f"event=merge_group&head_sha={group}&per_page=100")
+    rows = response.get("workflow_runs")
+    require(isinstance(rows, list) and type(response.get("total_count")) is int
+            and 0 < response["total_count"] == len(rows) <= 100
+            and all(exact_group_run(row, group) for row in rows)
+            and len({row["id"] for row in rows}) == len(rows)
+            and all(integer(row.get("run_attempt")) for row in rows),
+            "incomplete or mixed latest exact group run inventory")
+    fields = ("id", "run_attempt", "head_sha", "head_branch", "event", "path",
+              "workflow_id", "check_suite_id", "status", "conclusion")
+    require(all(same(rows[0].get(key), record.get(key)) for key in fields)
+            and all(timestamp(row.get("created_at")) <= timestamp(rows[0].get("created_at")) for row in rows),
+            "selected group run or attempt is superseded or unavailable")
+    return rows[0]
+
+
 def provider_run(api, run, group, outcome):
     record = api.get(f"actions/runs/{run}")
     require(integer(run) and oid(group) and record.get("id") == run
-            and record.get("event") == "merge_group" and record.get("head_sha") == group
-            and record.get("path", "").split("@")[0] == WORKFLOW
+            and exact_group_run(record, group)
             and record.get("status") == "completed" and record.get("conclusion") == outcome
             and integer(record.get("run_attempt")) and integer(record.get("check_suite_id"))
             and record.get("repository", {}).get("id") == REPO_ID
             and record.get("head_repository", {}).get("id") == REPO_ID,
             "no exact completed native group run")
+    latest_group_run(api, record)
     attempt = record["run_attempt"]
     rows = api.get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")
     jobs = unique_rows(rows["jobs"], "name")
@@ -300,6 +340,13 @@ def provider_run(api, run, group, outcome):
             and all(integer(j["id"]) and j.get("run_id") == run and j.get("run_attempt") == attempt
                     and j.get("head_sha") == group and j.get("status") == "completed"
                     for j in jobs.values()), "missing or mixed group job attempt")
+    # A genuinely assigned job must have the reviewed GitHub-hosted selector.
+    # Unstarted skipped/cancelled jobs need not have runner metadata.
+    require(all((j["conclusion"] in ("skipped", "cancelled")
+                 and not j.get("runner_name"))
+                or (j.get("runner_group_name") == "GitHub Actions"
+                    and nonempty(j.get("runner_name")) and same(j.get("labels"), ["ubuntu-latest"]))
+                for j in jobs.values()), "pilot job does not use the exact GitHub-hosted runner")
     required = jobs.get(FOUNDATION, {})
     require(required.get("conclusion") == outcome, "required Foundation result differs")
     check = api.get(f"check-runs/{required['id']}")
@@ -594,17 +641,19 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
                     for node in active), "completed member remains in the active queue")
     tip = api.get(f"branches/{PILOT}")
     require(tip.get("name") == PILOT and tip.get("protected") is True, "pilot branch no longer protected")
+    prior_records = []
     if success:
         require(set(prior_runs) == {e["pr"] for e in pair["entries"][:-1]},
                 "explicit authentic preceding group run required for each earlier member")
         gates = []
         earlier = []
         for i, entry in enumerate(pair["entries"][:-1]):
-            prev, prev_jobs, _, _, prev_coverage, prev_art = read_binding(
+            prev, prev_jobs, prev_record, _, prev_coverage, prev_art = read_binding(
                 api, prior_runs[entry["pr"]], entry["candidate"], True)
             require(same(prev["entries"], pair["entries"][:i + 1])
                     and prev["base"] == pair["base"] and prev["queue_id"] == pair["queue_id"],
                     "preceding group proof does not bind identical ordered member prefix")
+            prior_records.append(prev_record)
             gates.append(prev_jobs[FOUNDATION])
             earlier.append({"run": prev["run"], "attempt": prev["attempt"],
                             "coverage": prev_coverage, "artifacts": prev_art})
@@ -648,6 +697,11 @@ def collect(api, run, group, ruleset_id, prior_runs=None, rejected_pr=None):
             "provider group, rules or result changed during evidence collection")
     for entry, pr in zip(pair["entries"], prs, strict=True):
         reviews(api, entry, pr, start)
+    # Final recheck includes every preceding cohort used to justify a merge.
+    for checked in [*prior_records, record]:
+        require(same(checked, api.get(f"actions/runs/{checked['id']}")),
+                "group run changed after review collection")
+        latest_group_run(api, checked)
     return {"schema": RESULT_KIND, "scope": "WELL-571 isolated pilot, not main authority",
             "binding": pair, "ruleset": ruleset_id, "required_check": jobs[FOUNDATION]["id"],
             "artifacts": artifacts, "local": "NOT_RUN", "human": "NOT_CLAIMED",
