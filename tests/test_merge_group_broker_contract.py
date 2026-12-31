@@ -154,17 +154,23 @@ class BrokerContractTest(unittest.TestCase):
         initial=b.verify_pending(pending(binding,event),APP,event,NOW1)
         final=b.verify_pending(pending(binding,event,seq=2,at="2026-12-30T10:01:45Z",prefix=[G1]),APP,event,NOW2)
         receipt={"binding":binding,"status":"verified","current_base":G1,"landed_prefix":[G1],"broker":final}
-        run={**provider.run_record,"status":"completed","conclusion":"success"}
+        run={**provider.run_record,"status":"completed","conclusion":"success",
+             "updated_at":"2026-12-30T10:01:50Z"}
         check={"id":80,"name":"Foundation Integrity","head_sha":G2,"app":{"id":15368},
                "check_suite":{"id":run["check_suite_id"]},"status":"completed","conclusion":"success",
                "completed_at":"2026-12-30T10:01:49Z"}
         coverage={"verdict":"complete","binding_sha256":p.digest(binding),"run":binding["run"],
                   "attempt":binding["attempt"],"ordinary_tests":2076,"studio_tests":17,"coverage_sha256":"a"*64}
-        result=b.authorize_completion(initial,receipt,run,check,coverage,final)
+        now3=datetime(2026,12,30,10,1,55,tzinfo=timezone.utc)
+        current=b.verify_pending(pending(binding,event,seq=3,at="2026-12-30T10:01:52Z",prefix=[G1]),APP,event,now3)
+        result=b.authorize_completion(initial,receipt,run,check,coverage,current,
+                                      expected_app=APP,event=event,now=now3)
         self.assertEqual(result["status"],"eligible_after_independent_live_verification")
         for run_change,check_change,cov_change in (
             ({"status":"in_progress","conclusion":None},{},{}),
             ({"run_attempt":2},{},{}),
+            ({"id":100},{},{}),
+            ({"run_started_at":"2026-12-30T10:01:02Z"},{},{}),
             ({},{"app":{"id":APP["id"]}},{}),
             ({},{"conclusion":"failure"},{}),
             ({},{"completed_at":"2026-12-30T10:03:00Z"},{}),
@@ -172,11 +178,25 @@ class BrokerContractTest(unittest.TestCase):
             ({},{},{"binding_sha256":"f"*64}),
         ):
             with self.subTest(run=run_change,check=check_change,coverage=cov_change),self.assertRaises(ValueError):
-                b.authorize_completion(initial,receipt,{**run,**run_change},{**check,**check_change},{**coverage,**cov_change},final)
+                b.authorize_completion(initial,receipt,{**run,**run_change},{**check,**check_change},
+                                       {**coverage,**cov_change},current,expected_app=APP,event=event,now=now3)
         tampered=copy.deepcopy(receipt)
         tampered["broker"]["authority"]["observation"]["active_entries"]=[]
         with self.assertRaises(ValueError):
-            b.authorize_completion(initial,tampered,run,check,coverage,final)
+            b.authorize_completion(initial,tampered,run,check,coverage,current,expected_app=APP,event=event,now=now3)
+        pre=b.verify_pending(pending(binding,event,seq=3,at="2026-12-30T10:01:47Z",prefix=[G1]),APP,event,now3)
+        between=b.verify_pending(pending(binding,event,seq=3,at="2026-12-30T10:01:49Z",prefix=[G1]),APP,event,now3)
+        for replay in (final, pre, between):
+            with self.assertRaisesRegex(ValueError,"post-Foundation"):
+                b.authorize_completion(initial,receipt,run,check,coverage,replay,
+                                       expected_app=APP,event=event,now=now3)
+        with self.assertRaisesRegex(ValueError,"stale"):
+            b.authorize_completion(initial,receipt,run,check,coverage,current,
+                                   expected_app=APP,event=event,
+                                   now=datetime(2026,12,30,10,3,0,tzinfo=timezone.utc))
+        with self.assertRaisesRegex(ValueError,"exact Foundation"):
+            b.authorize_completion(initial,receipt,{**run,"head_branch":"different"},check,coverage,current,
+                                   expected_app=APP,event=event,now=now3)
 
 
 if __name__=="__main__":

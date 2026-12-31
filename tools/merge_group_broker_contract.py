@@ -241,7 +241,8 @@ def recheck_pending(pinned, current):
     return current
 
 
-def authorize_completion(pinned, final_foundation, latest_run, foundation_check, coverage, current):
+def authorize_completion(pinned, final_foundation, latest_run, foundation_check, coverage, current,
+                         *, expected_app, event, now):
     """Pure final contract; caller independently authenticated actual provider/artifact evidence.
 
     This function does not post a check or certify caller-provided booleans.
@@ -249,6 +250,7 @@ def authorize_completion(pinned, final_foundation, latest_run, foundation_check,
     validation before supplying these exact typed inputs.
     """
     recheck_pending(pinned, current)
+    validate_authority(current["authority"], expected_app, event, now)
     binding = current["authority"]["binding"]
     require(isinstance(final_foundation, dict)
             and set(final_foundation) == {"binding", "status", "current_base", "landed_prefix", "broker"}
@@ -263,6 +265,8 @@ def authorize_completion(pinned, final_foundation, latest_run, foundation_check,
             "Foundation final observed prefix differs")
     require(q.exact_group_run(latest_run, binding["sha"])
             and latest_run["id"] == binding["run"] and latest_run["run_attempt"] == binding["attempt"]
+            and latest_run.get("head_branch") == binding["group_ref"].removeprefix("refs/heads/")
+            and p.timestamp(latest_run.get("run_started_at")) == event["run_started_at"]
             and latest_run.get("status") == "completed" and latest_run.get("conclusion") == "success",
             "exact Foundation group run has not completed green")
     require(isinstance(foundation_check, dict) and p.positive(foundation_check.get("id"))
@@ -275,6 +279,15 @@ def authorize_completion(pinned, final_foundation, latest_run, foundation_check,
     finished = when(foundation_check.get("completed_at"))
     require(-2 <= (finished - when(final_o["observed_at"])).total_seconds() <= TTL_SECONDS + 2,
             "Foundation final authority observation predates its actual completion")
+    # The App must independently collect a NEW actual membership/policy
+    # observation after Foundation completed; the worker's earlier receipt
+    # can never be replayed as the App's final authority.
+    current_o = current["authority"]["observation"]
+    run_finished = when(latest_run.get("updated_at"))
+    require(current_o["sequence"] > final_o["sequence"]
+            and when(current_o["observed_at"]) > when(final_o["observed_at"])
+            and when(current_o["observed_at"]) >= max(finished, run_finished),
+            "broker success requires a new fresh post-Foundation observation")
     require(isinstance(coverage, dict)
             and set(coverage) == {"verdict", "binding_sha256", "run", "attempt",
                                   "ordinary_tests", "studio_tests", "coverage_sha256"}
