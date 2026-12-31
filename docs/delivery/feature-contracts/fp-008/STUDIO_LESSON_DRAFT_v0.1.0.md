@@ -64,7 +64,10 @@ authorised availability and learner proof.
 Retain Studio 7B issue, authority, decision, assurance and revoke rules.
 At this baseline `lib/new_you/identity/studio_decision.ex` binds read and
 rename. `identity/studio.ex` checks those operations at the final boundary.
-Neither that decision nor a working name grants structural access.
+Other operations fall through to management checks at lines 26–37.
+Require an explicit author check for each structural operation, including
+reopen after the first save. Neither the old decision nor a working name
+grants structural access.
 
 For each author independently approve and issue the exact private draft
 read and save purposes on the target Programme through Identity. Bind
@@ -168,8 +171,12 @@ responsive behaviour and active status. Require a working synthetic
 example, phone and desktop preview, accessibility evidence and explicit
 semantics that reading awards no completion, progress or credit. Reject
 unknown, disabled or substituted bindings. No such complete evidence was
-identified here. Assess a separate bounded renderer and registration
-prerequisite without building a parallel catalogue.
+identified here. WELL-575 tracks this narrow prerequisite
+under MG-573-01. Keep its separately authorised example isolated before
+registration. Require independent source, frontend, eligibility and privacy
+review, protected integration and verified main before the separate
+registration decision. Verify the active registration before WELL-474.
+Preserve WELL-186 consumers. Leave rich text to WELL-486.
 
 ### Presentation, Privacy and Audit
 
@@ -182,7 +189,8 @@ versioned EN/AF controls, feedback and recovery under the copy registry,
 glossary and style guide. Withhold missing sources. Preserve legal bodies,
 consent and suppression. No access, payment or entitlement mutation.
 
-Extend `lib/new_you/audit/studio_event.ex` for distinct protected decisions.
+The operation list in `lib/new_you/audit/studio_event.ex:48–64` lacks
+structural actions. Extend it for distinct protected decisions.
 Record actor, authority and target references, revision, purpose, outcome,
 reason category, time and correlation under governed access and retention.
 Keep E1 admission before elevation or activation and atomic E2 obligation
@@ -206,10 +214,10 @@ the following composition. Require fresh evidence on the integrated candidate.
 | ID / WELL-474 | Exercise and required observation |
 | --- | --- |
 | D1 / AC1, AC3 | In LiveView and a browser, open assigned blank A through Studio. Show optional hierarchy, save one lesson without placeholders, reload in a fresh session and preview the exact text. Inspect durable state through Programmes. One identity, one ordered lesson, no copied body, unchanged name and no publication. Deny rename after save and retain blank rename on a separate eligible record. |
-| D2 / AC2, AC3 | Two independently approved creators in separate sessions reopen the same A. Deny an outsider, a read/rename-only holder and wrong-target or wrong-purpose requests through lists, direct URLs, forged events, reconnect and direct owner calls. No details, counts or writes leak. Save independently assigned blank B via the same interface while A is contested. Verify distinct revisions, receipts and grants. |
-| D3 / AC1–2, AC4 | On isolated PostgreSQL TEST coordinate real owner transactions against the same empty baseline and again against a saved revision with distinct eligible replacements. Exactly one winner each time. A stale save preserves the winner and history. Show conflict and reload in the browser. Retry after lost acknowledgement, restart and later edit. No duplicate or rewind. Reject changed request reuse. |
+| D2 / AC2, AC3 | Two independently approved creators in separate sessions reopen the same A. Deny an outsider, a read/rename-only holder and wrong-target or wrong-purpose requests through lists, direct URLs, forged events, reconnect and direct owner calls. No details, counts or writes leak. Save independently assigned blank B via the same interface during D3. Verify distinct revisions, receipts and grants. |
+| D3 / AC1–2, AC4 | On isolated PostgreSQL TEST coordinate real owner transactions against the same empty baseline and again against a saved revision with distinct eligible replacements. Both creators read A at revision r. Hold creator 1 at the outcome boundary and observe creator 2 waiting on A. Before release, commit B through an independently assigned actor whose Account is free of the first transaction. Release creator 1. Exactly one A save wins each time. A stale save preserves the winner and history. Verify A and B by fresh reads. Show conflict and reload in the browser. Retry deliberately with a new request against the reread revision and fresh grant and exact Content checks. Verify the successor and earlier receipts. Retry after lost acknowledgement, restart and later edit. No duplicate or rewind. Reject changed request reuse. |
 | D4 / AC2–4 | Order save against revocation and Content withdrawal both ways with controlled waits. Narrowing first prevents commit. Save first retains only that authorised revision and subsequent use fails closed for the affected authority or text. Cross grant, Session, MFA elevation and rights expiry during waits. Withdraw approval or disable registration. Verify denial on replay and reconnect, independent second-author scope and fresh elevation for surviving B. |
-| D5 / AC1, AC3–4 | Verify merged registration and working example against exact sources. Substitute digest, locale, slot, order, component version, unreviewed text and inline markup separately. Deny invalid saves and withhold invalid previews without fallback. Verify escaped text, no completion effect and explicit adoption of an eligible successor. Check both languages, narrow and desktop views, pointer, keyboard, logical visible focus, labelled controls, announced errors and success, contrast and reduced motion. |
+| D5 / AC1, AC3–4 | Verify merged registration and working example against exact sources. Substitute digest, locale, slot, order, component version, unreviewed text and inline markup separately. Deny invalid saves and withhold invalid previews without fallback. Verify escaped text, no completion effect and explicit adoption of an eligible successor. Reject extra configuration and unsupported locales. Prove a second compatible input, rollback and unchanged layout and registration consumers. Check both languages, heading order, zoom, narrow and desktop views, pointer, keyboard, logical visible focus, labelled controls, announced errors and success, contrast and reduced motion. |
 | D6 / AC2–4 | Inject failure after map write and at required Audit recording. Fresh reads show no partial revision or receipt. Verify durable minimised denial, failed E1 and E2 boundaries, deferred materialisation and single recovery. Disable during a pending save, exercise compatible rollback and restart, inspect redaction and prove no external effect. |
 | D7 / AC3–4 | Rerun integrated R1–R7 and S1–S6, including restricted return, ordinary navigation, Operations overview and scoped lookup. Preserve login, registration, recovery, assessment and rights consumers. Compare old records and action restrictions before and after the change. Recheck the next use on B without duplicate infrastructure. |
 
