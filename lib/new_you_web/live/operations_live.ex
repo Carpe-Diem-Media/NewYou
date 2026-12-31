@@ -125,6 +125,7 @@ defmodule NewYouWeb.OperationsLive do
             </.search>
             <.records local_preview caption={@page_title} headings={@headings} rows={@rows} />
           </section>
+          <NewYouWeb.BmiPreview.calculator :if={@live_action == :health} staff />
           <.chart
             :if={@live_action == :centre}
             title="Plans delivered this week"
