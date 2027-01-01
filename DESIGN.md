@@ -24,37 +24,37 @@ colors:
 
 typography:
   display-xl:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 64px
     fontWeight: 700
     lineHeight: 1
     letterSpacing: "-1.92px"
   display-lg:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 52px
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-1.56px"
   display-md:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 40px
     fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "-1.2px"
   display-sm:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 32px
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "-0.96px"
   heading-md:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 32px
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: "-0.96px"
   heading-sm:
-    fontFamily: "Inter, sans-serif"
+    fontFamily: '"Black Mango", Inter, sans-serif'
     fontSize: 24px
     fontWeight: 700
     lineHeight: 1.33
@@ -235,7 +235,7 @@ locates the executable components, runtime token aliases and proof.
   enterprise band. Limit fills using `colors.primary-deep` to the primary CTA's
   explicit hover or pressed state. The secondary action remains neutral.
   Palette specimens do not grant new uses.
-- Body and display use the shared Inter configuration. The catalogue records the
+- Headings and display text use Black Mango. Body text and controls use Inter. The catalogue records the
   current family and existing sizes, weights and geometry. The runtime font roles
   control selection and inheritance.
 - The default system is flat. Keep existing radius tiers and documented
@@ -290,7 +290,7 @@ colours. Preserve directional borders, geometry, restrained shadows and
 solid/forced-colour fallbacks. This changes only the existing lit treatment;
 no animation or new palette source is introduced.
 
-Owner decision, 2026-11-12: self-host Inter and centralize font selection across the whole site. `assets/css/design-tokens.css` owns `--font-body`, initially `Inter, sans-serif`, and `--font-display`, initially `var(--font-body)`. Change `--font-body` once to update normal UI text and headings together. Override `--font-display` only for an intentional separate heading family. Canonical, default Tailwind and existing `--ny-font-*` consumers resolve these same roles. The legacy font-family values are superseded; its colors, sizes, error and dark-mode behavior are not migrated by this decision. The registered local Inter variable face supports the existing weights, including canonical 400/500/700, with `font-display: swap` and a sans-serif fallback. A replacement custom family needs its font asset registered once in this same CSS file. New font assets must carry their license.
+The 2026-12-14 owner decision sets Black Mango Variable for headings and display text across NewYou. Inter remains the body and control family. Both fonts are self-hosted with weights 100–900 and `font-display: swap`. The shared `--font-display` token falls back to `--font-body`, then the system sans-serif. Tailwind and legacy `--ny-font-*` aliases use these roles. Register fonts in `assets/css/design-tokens.css` and keep the license with each asset.
 
 The owner requested a token-driven NewYou style guide in WELL-112. The development-only guide may render every approved token as a labelled specimen, including palette swatches. A swatch is a reference sample, not permission to use its color as a general-purpose component surface.
 
