@@ -7,7 +7,7 @@
     "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "fb08b3a7d67b637f3c469e386f3926b4167a5700",
+    "git_sha": "99ac143d587af4990de1735755068cc47bde07bb",
     "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -659,7 +659,7 @@
       "id": "entry",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "protected_live_request",
-      "sha256": "0a2c4b913ade1ca6305bd31fcb00340dabd2540618950a7f88a0737c0e2ed15a"
+      "sha256": "a2444920c4e23e61d080d461bcc0bf1c1a3cf8df26da0f0bf25db6744c89255f"
     },
     {
       "id": "live",

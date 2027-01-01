@@ -79,6 +79,7 @@ config :new_you,
     NewYou.Entitlements,
     NewYou.Temperament,
     NewYou.Identity,
+    NewYou.Learning,
     NewYou.Audit,
     NewYou.Privacy
   ],
