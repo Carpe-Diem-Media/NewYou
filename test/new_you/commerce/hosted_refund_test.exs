@@ -2949,6 +2949,132 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp dispute_read_response(conn, data),
     do: HostedCheckoutReceiver.json(conn, 200, %{data: data})
 
+  test "correction checkpoint wait accepts a delayed acknowledgement from its exact winner" do
+    parent = self()
+
+    winner =
+      Task.async(fn ->
+        receive do
+          :acknowledge -> send(parent, {:locked_correction, self()})
+        end
+
+        receive do
+          :release_correction -> :ok
+        end
+      end)
+
+    started = System.monotonic_time(:millisecond)
+    Process.send_after(winner.pid, :acknowledge, 150)
+
+    assert :ok = await_locked_correction!(winner)
+    assert System.monotonic_time(:millisecond) - started >= 100
+
+    send(winner.pid, :release_correction)
+    assert :ok = Task.await(winner)
+  end
+
+  test "correction checkpoint wait rejects a missing or wrong winner acknowledgement" do
+    winner =
+      Task.async(fn ->
+        receive do
+          :release_correction -> :ok
+        end
+      end)
+
+    unrelated = make_ref()
+    wrong = self()
+    send(self(), {:locked_correction, wrong})
+    send(self(), {:unrelated, unrelated})
+
+    assert_raise ExUnit.AssertionError,
+                 ~r/\A\s*Correction winner checkpoint was not acknowledged\s*\z/,
+                 fn ->
+                   await_locked_correction!(winner, 0)
+                 end
+
+    assert_received {:locked_correction, ^wrong}
+    assert_received {:unrelated, ^unrelated}
+
+    send(winner.pid, :release_correction)
+    assert :ok = Task.await(winner)
+  end
+
+  test "correction checkpoint wait rejects a winner returning before its acknowledgement" do
+    winner = Task.async(fn -> :ok end)
+
+    assert_raise ExUnit.AssertionError,
+                 ~r/\A\s*Correction winner returned before its checkpoint\s*\z/,
+                 fn ->
+                   await_locked_correction!(winner)
+                 end
+  end
+
+  test "correction checkpoint wait rejects a monitored winner exiting before its acknowledgement" do
+    supervisor = start_supervised!({Task.Supervisor, []})
+    winner = Task.Supervisor.async_nolink(supervisor, fn -> exit(:shutdown) end)
+
+    assert_raise ExUnit.AssertionError,
+                 ~r/\A\s*Correction winner exited before its checkpoint\s*\z/,
+                 fn ->
+                   await_locked_correction!(winner)
+                 end
+  end
+
+  test "failed correction checkpoint wait stops only its own winner" do
+    supervisor = start_supervised!({Task.Supervisor, []})
+
+    winner =
+      Task.Supervisor.async_nolink(supervisor, fn ->
+        receive do
+          :unexpected -> :ok
+        end
+      end)
+
+    unrelated =
+      Task.Supervisor.async_nolink(supervisor, fn ->
+        receive do
+          :finish -> :ok
+        end
+      end)
+
+    assert_raise ExUnit.AssertionError,
+                 ~r/\A\s*Correction winner checkpoint was not acknowledged\s*\z/,
+                 fn ->
+                   await_locked_correction_or_stop!(winner, 0)
+                 end
+
+    refute Process.alive?(winner.pid)
+    assert Process.alive?(unrelated.pid)
+    send(unrelated.pid, :finish)
+    assert :ok = Task.await(unrelated)
+  end
+
+  # Match the bounded same-file staff-obligation checkpoint waits, not a
+  # default receive timeout designed for ordinary process messages.
+  defp await_locked_correction!(%Task{pid: pid, ref: ref}, timeout \\ 3_000) do
+    receive do
+      {:locked_correction, ^pid} ->
+        :ok
+
+      {^ref, _result} ->
+        flunk("Correction winner returned before its checkpoint")
+
+      {:DOWN, ^ref, :process, ^pid, _reason} ->
+        flunk("Correction winner exited before its checkpoint")
+    after
+      timeout ->
+        flunk("Correction winner checkpoint was not acknowledged")
+    end
+  end
+
+  defp await_locked_correction_or_stop!(%Task{pid: pid} = winner, timeout \\ 3_000) do
+    await_locked_correction!(winner, timeout)
+  rescue
+    error in ExUnit.AssertionError ->
+      if Process.alive?(pid), do: Task.shutdown(winner, :brutal_kill)
+      reraise error, __STACKTRACE__
+  end
+
   defp race_corrections(kind, stage, winning_operation, competing_operation) do
     parent = self()
     handler = {__MODULE__, make_ref()}
@@ -2978,9 +3104,11 @@ defmodule NewYou.Commerce.HostedRefundTest do
           run_contender(parent, winning_operation)
         end)
 
-      assert_receive {:contender, first, backend_a}
+      first = winner.pid
+      assert_receive {:contender, ^first, backend_a}
       send(first, :go)
-      assert_receive {:locked_correction, ^first}
+
+      await_locked_correction_or_stop!(winner)
 
       competitor = fixture_task(fn -> run_contender(parent, competing_operation) end)
       assert_receive {:contender, second, backend_b}

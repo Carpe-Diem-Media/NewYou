@@ -1116,7 +1116,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
+      "sha256": "d17e945887be86c8970562aa55bd9e9ba305e02bd081070d1651716a810efe2a"
     },
     {
       "id": "s2_verify_observation_migration",
