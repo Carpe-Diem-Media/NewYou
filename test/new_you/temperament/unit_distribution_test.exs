@@ -25,6 +25,40 @@ defmodule NewYou.Temperament.UnitDistributionTest do
     assert {:ok, ^result} = UnitScoring.distribution(bank, pin, answers)
   end
 
+  test "fictional bank sizes use a pinned common denominator, not a fixed percentage" do
+    for {n, units, groups} <- [
+          {25, [11, 8, 4, 2], [~w(a), ~w(b), ~w(c), ~w(d)]},
+          {25, [10, 10, 4, 1], [~w(a b), ~w(c), ~w(d)]},
+          {25, [13, 6, 6, 0], [~w(a), ~w(b c), ~w(d)]},
+          {25, [25, 0, 0, 0], [~w(a), ~w(b c d)]},
+          {37, [10, 10, 10, 7], [~w(a b c), ~w(d)]},
+          {37, [1, 1, 1, 34], [~w(d), ~w(a b c)]},
+          {37, [37, 0, 0, 0], [~w(a), ~w(b c d)]},
+          {36, [9, 9, 9, 9], [~w(a b c d)]}
+        ] do
+      choices =
+        ~w(o1 o2 o3 o4)
+        |> Enum.zip(units)
+        |> Enum.flat_map(fn {option, count} -> List.duplicate(option, count) end)
+
+      {bank, pin, answers} = fixture(choices)
+      assert map_size(bank["questions"]) == n
+      expected_raw = Map.new(Enum.zip(~w(a b c d), units))
+      expected_fractions = Map.new(expected_raw, fn {axis, count} -> {axis, {count, n}} end)
+      expected_groups = Enum.map(groups, &MapSet.new/1)
+
+      assert {:ok, result} = UnitScoring.distribution(bank, pin, answers)
+
+      assert result === %{
+               raw: expected_raw,
+               fractions: expected_fractions,
+               rank_groups: expected_groups
+             }
+
+      assert {:ok, ^result} = UnitScoring.distribution(bank, pin, answers)
+    end
+  end
+
   test "four-way ties are preserved without a winner and presentation does not select the numerator" do
     {bank, pin, answers} = fixture(~w(o1 o2 o3 o4))
 
