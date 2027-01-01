@@ -2,7 +2,8 @@ defmodule NewYouWeb.LearningPlayer do
   @moduledoc "Read-only presentation of a learning attempt and its certificate."
   use NewYouWeb, :html
 
-  alias NewYou.Learning.{Course, Progress, Text}
+  alias NewYou.Learning.{Course, Progress, Study, Text}
+  alias NewYouWeb.LearningStudy
   alias NewYouWeb.LearningValidation
 
   def player(assigns) do
@@ -24,6 +25,10 @@ defmodule NewYouWeb.LearningPlayer do
     assigns =
       assigns
       |> assign(:course, course)
+      |> assign(
+        :score,
+        Progress.score(course, assigns.lesson, assigns.attempt["responses"] || %{})
+      )
       |> assign(:numbers, numbers)
       |> assign(:scheduled, course["mode"] in ["scheduled", "relative", "hybrid"])
       |> assign(:responses, assigns.attempt["responses"] || %{})
@@ -121,6 +126,16 @@ defmodule NewYouWeb.LearningPlayer do
             )}
           </p>
         </header>
+        <div :if={@score.total > 0} class="learn-card learn-row" role="status">
+          <strong>{t(@lang, "Quiz score", "Vasvrapunt")} · {@score.correct}/{@score.total} ({@score.percent}%)</strong>
+          <span>{t(@lang, "Pass mark", "Slaagpunt")} · {@score.threshold}%</span>
+          <span :if={@score.passed?} class="learn-pill">{t(@lang, "Passed", "Geslaag")}</span>
+          <span :if={!@score.passed? && @incorrect != []}>{t(
+            @lang,
+            "Review your answers and try again.",
+            "Gaan jou antwoorde na en probeer weer."
+          )}</span>
+        </div>
         <p :if={@error} id="learning-error" class="learn-error" role="alert">{@error}</p>
         <form
           id={"learn-responses-#{@lesson["id"]}"}
@@ -155,6 +170,16 @@ defmodule NewYouWeb.LearningPlayer do
               incorrect={block["id"] in @incorrect}
               required_error={@required_error}
               preview={@preview || @lesson["id"] in (@attempt["done"] || [])}
+              study_enabled={!@preview}
+              attempt={@attempt}
+              lesson={@lesson}
+            />
+            <LearningStudy.topic
+              :if={!@preview}
+              attempt={@attempt}
+              lesson={@lesson}
+              topic={topic}
+              lang={@lang}
             />
           </section>
         </form>
@@ -208,6 +233,7 @@ defmodule NewYouWeb.LearningPlayer do
             </p>
           </div>
         </div>
+        <LearningStudy.notes :if={!@preview} attempt={@attempt} lesson={@lesson} lang={@lang} />
         <div :if={!@preview && @lesson["id"] not in @attempt["done"]} class="learn-player-actions">
           <button type="submit" form={"learn-responses-#{@lesson["id"]}"} class="learn-btn">{t(
             @lang,
@@ -242,7 +268,7 @@ defmodule NewYouWeb.LearningPlayer do
     <article class="learn-block" data-type={@block["type"]}>
       <h3 :if={@block["title"] != ""}>{@block["title"]}</h3>
       <p
-        :if={@block["body"] != "" and @block["type"] not in ["image", "video"]}
+        :if={@block["body"] != "" and @block["type"] not in ["image", "video", "table"]}
         class="learn-block-copy"
       >
         {@block["body"]}
@@ -256,6 +282,12 @@ defmodule NewYouWeb.LearningPlayer do
       <video
         :if={@block["type"] == "video" && safe_url?(@block["url"])}
         src={@block["url"]}
+        id={if @study_enabled, do: "study-video-#{@attempt["id"]}-#{@lesson["id"]}-#{@block["id"]}"}
+        phx-hook={if @study_enabled, do: "StudyPlayback"}
+        data-attempt-id={@attempt["id"]}
+        data-lesson-id={@lesson["id"]}
+        data-block-id={@block["id"]}
+        data-position={Study.position(@attempt, @lesson["id"], @block["id"])}
         controls
         class="learn-block-media"
       >{t(
@@ -267,7 +299,17 @@ defmodule NewYouWeb.LearningPlayer do
         <summary>{t(@lang, "Transcript", "Transkripsie")}</summary>
         <p class="learn-block-copy">{@block["body"]}</p>
       </details>
-      <audio :if={@block["type"] == "audio" && safe_url?(@block["url"])} src={@block["url"]} controls>{t(
+      <audio
+        :if={@block["type"] == "audio" && safe_url?(@block["url"])}
+        src={@block["url"]}
+        id={if @study_enabled, do: "study-audio-#{@attempt["id"]}-#{@lesson["id"]}-#{@block["id"]}"}
+        phx-hook={if @study_enabled, do: "StudyPlayback"}
+        data-attempt-id={@attempt["id"]}
+        data-lesson-id={@lesson["id"]}
+        data-block-id={@block["id"]}
+        data-position={Study.position(@attempt, @lesson["id"], @block["id"])}
+        controls
+      >{t(
         @lang,
         "Your browser cannot play this audio.",
         "Jou blaaier kan nie hierdie klank speel nie."
@@ -301,7 +343,11 @@ defmodule NewYouWeb.LearningPlayer do
         </legend>
         <label :for={{prompt, i} <- Enum.with_index(@block["options"])} class="learn-field">
           {prompt}
+          <%!-- An earlier autosave can arrive after focus has moved to the next field.
+                Initialise from the attempt on mount, then let the browser own the edit. --%>
           <input
+            id={"answer-#{@attempt["id"]}-#{@block["id"]}-#{i}"}
+            phx-update="ignore"
             type="text"
             name={"response[#{@block["id"]}][#{i}]"}
             maxlength="500"
@@ -309,25 +355,51 @@ defmodule NewYouWeb.LearningPlayer do
             value={if is_map(@value), do: @value[to_string(i)]}
             phx-debounce="350"
             aria-describedby={@incorrect && @required_error && "learning-error"}
+            aria-invalid={@incorrect && @required_error && "true"}
+            data-required-error={if @incorrect && @required_error, do: "true", else: "false"}
           />
         </label>
       </fieldset>
       <fieldset
-        :if={@block["type"] == "quiz"}
+        :if={@block["type"] in ~w(quiz choice)}
         disabled={@preview}
         class="learn-quiz"
-        aria-describedby={@incorrect && "learn-answer-error-#{@block["id"]}"}
-        aria-invalid={@incorrect && "true"}
+        aria-describedby={
+          if @incorrect,
+            do:
+              if(@block["type"] == "quiz",
+                do: "learn-answer-error-#{@block["id"]}",
+                else: @required_error && "learning-error"
+              )
+        }
+        aria-invalid={@incorrect && (@block["type"] == "quiz" || @required_error) && "true"}
       >
-        <legend>{t(@lang, "Choose an answer", "Kies 'n antwoord")}</legend>
+        <legend>
+          {if @block["type"] == "choice",
+            do: t(@lang, "Choose one option", "Kies een opsie"),
+            else: t(@lang, "Choose an answer", "Kies 'n antwoord")}
+        </legend>
         <label :for={{option, index} <- Enum.with_index(@block["options"])} class="learn-choice"><input
           type="radio"
+          required={@block["type"] == "choice"}
           name={"response[#{@block["id"]}]"}
           value={index}
           checked={@value == Integer.to_string(index)}
-          aria-describedby={@incorrect && "learn-answer-error-#{@block["id"]}"}
+          aria-describedby={
+            if @incorrect,
+              do:
+                if(@block["type"] == "quiz",
+                  do: "learn-answer-error-#{@block["id"]}",
+                  else: @required_error && "learning-error"
+                )
+          }
         /> {option}</label>
-        <p :if={@incorrect} id={"learn-answer-error-#{@block["id"]}"} class="learn-error" role="alert">
+        <p
+          :if={@incorrect && @block["type"] == "quiz"}
+          id={"learn-answer-error-#{@block["id"]}"}
+          class="learn-error"
+          role="alert"
+        >
           {if @block["feedback"] == "",
             do: t(@lang, "Try again.", "Probeer weer."),
             else: @block["feedback"]}
@@ -338,6 +410,8 @@ defmodule NewYouWeb.LearningPlayer do
         "Your private response",
         "Jou privaat antwoord"
       )}<textarea
+        id={"reflection-#{@attempt["id"]}-#{@block["id"]}-#{@preview}"}
+        phx-update="ignore"
         name={"response[#{@block["id"]}]"}
         maxlength="2000"
         phx-debounce="350"
@@ -377,24 +451,42 @@ defmodule NewYouWeb.LearningPlayer do
           "Druk sertifikaat"
         )}</button>
       </div>
-      <article class="learn-certificate">
-        <p class="learn-kicker">NewYou</p>
-        <h1>{t(@lang, "Certificate of completion", "Sertifikaat van voltooiing")}</h1>
-        <p>
-          {t(@lang, "This recognises the completion of", "Hiermee word die voltooiing erken van")}
-        </p>
-        <h2>{@edition["course"]["title"]}</h2>
-        <p>{t(@lang, "Awarded to", "Toegeken aan")}</p>
-        <p class="learn-certificate-name">{@person["name"]}</p>
-        <p>{t(@lang, "Completed on", "Voltooi op")} {@attempt["completed"]}</p>
-        <p class="learn-muted">{@edition["name"]}</p>
-        <p class="learn-kicker">
-          {t(@lang, "Practice certificate", "Oefensertifikaat")} · {@attempt["id"]}
-        </p>
-      </article>
+      <.diploma
+        lang={@lang}
+        course={@edition["course"]}
+        name={@person["name"]}
+        completed={@attempt["completed"]}
+        edition={@edition["name"]}
+        reference={@attempt["id"]}
+      />
     </div>
     """
   end
+
+  def diploma(assigns) do
+    assigns = assign(assigns, :award, Course.defaults(assigns.course)["award"])
+
+    ~H"""
+    <article class="learn-certificate" data-template={@award["template"]}>
+      <p class="learn-kicker">{caption(@award["issuer"], "NewYou")}</p>
+      <.dynamic_tag tag_name={if @completed, do: "h1", else: "h3"} class="diploma-title">
+        {caption(@award["title"], t(@lang, "Certificate of completion", "Sertifikaat van voltooiing"))}
+      </.dynamic_tag>
+      <p>{t(@lang, "Awarded to", "Toegeken aan")}</p>
+      <p class="learn-certificate-name">{@name}</p>
+      <p>{t(@lang, "For completing", "Vir die voltooiing van")}</p>
+      <h2>{@course["title"]}</h2>
+      <p :if={@award["message"] != ""} class="learn-block-copy">{@award["message"]}</p>
+      <p :if={@completed}>{t(@lang, "Completed on", "Voltooi op")} {@completed}</p>
+      <p :if={@edition} class="learn-muted">{@edition}</p>
+      <p class="learn-kicker">
+        {t(@lang, "Practice certificate", "Oefensertifikaat")} · {@reference}
+      </p>
+    </article>
+    """
+  end
+
+  defp caption(text, fallback), do: if(String.trim(text) == "", do: fallback, else: text)
 
   defp t(lang, en, af), do: Text.t(lang, en, af)
   defp safe_url?(url), do: url != "" and Course.safe_url?(url)

@@ -88,6 +88,7 @@ defmodule NewYouWeb.Router do
       pipe_through :browser
 
       live "/learn", LearningLive, :home
+      live "/learn/studio", LearningLive, :studio
       live "/dashboard", DashboardLive, :index
       live "/operations", OperationsLive, :centre
       live "/operations/participants", OperationsLive, :participants

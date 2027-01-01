@@ -81,3 +81,18 @@
   background: var(--canvas);
   border-radius: var(--radius);
 }
+
+.learn .learn-manage-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: center;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+  border-top: var(--design-border-width) solid var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+.learn .learn-manage-comparison progress {
+  width: 100%;
+  min-width: 0;
+}

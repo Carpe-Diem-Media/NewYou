@@ -18,7 +18,7 @@
     "WELL-580"
   ],
   "implementation_revision": {
-    "git_sha": "9d245e44074fe4f317c6f316d82337517cc3e6b8",
+    "git_sha": "d17254c0cdbc28318f57c8371f5f8076c414c133",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed."
   },
   "authoritative_domain": "Temperament",
@@ -219,7 +219,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "1661bc56302e08bf95a6c217c9a470fdd19cfc204773a460ab91b64f828f7069"
+      "sha256": "3d8ec9f695745194f0f1aef59b66116f6322727d7244318f9a7b68baba98c486"
     },
     {
       "id": "controller",
@@ -309,7 +309,7 @@
       "id": "timeout",
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
-      "sha256": "b77e790d4f1abee39dab5e75e076eb118af2d50a2c05088290a602c09606e766"
+      "sha256": "4a1d6750a41a886b4a8dc49402fd67d7bd3f53ccab036cedd3a2b214b7d56239"
     },
     {
       "id": "unit_scoring",

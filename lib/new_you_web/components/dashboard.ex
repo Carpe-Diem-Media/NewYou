@@ -14,6 +14,7 @@ defmodule NewYouWeb.Dashboard do
   attr :language, :string, default: "en"
   attr :static_navigation, :boolean, default: false
   slot :badge
+  slot :destinations
   slot :tools
   slot :inner_block, required: true
 
@@ -66,6 +67,7 @@ defmodule NewYouWeb.Dashboard do
           >
             <.design_icon name={icon} /><span>{label}</span>
           </.link>
+          {render_slot(@destinations)}
         </nav>
       </aside>
       <main id="workspace" class="desk__main" tabindex="-1">

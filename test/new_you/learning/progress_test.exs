@@ -43,6 +43,18 @@ defmodule NewYou.Learning.ProgressTest do
     assert :available == Progress.status(put_in(e, ["course", "mode"], "free"), a, l, @today)
   end
 
+  test "paused editions and suspended learners cannot update or finish lessons", %{
+    ed: ed,
+    a: attempt,
+    first: lesson
+  } do
+    for locked <- [Map.put(ed, "paused", true), Map.put(ed, "suspended", ["p"])] do
+      assert :expired == Progress.status(locked, attempt, lesson, @today)
+      assert {:error, :locked} = Progress.update(locked, attempt, lesson["id"], %{}, @today)
+      assert {:error, :locked} = Progress.complete(locked, attempt, lesson["id"], @today)
+    end
+  end
+
   test "a late joiner keeps the shared day but relative release uses their own start", %{
     ed: e,
     second: l
@@ -83,6 +95,33 @@ defmodule NewYou.Learning.ProgressTest do
     assert {:ok, finished} = Progress.complete(e, passed, l["id"], Date.add(@today, 1))
     assert finished["completed"] == "2026-12-29"
     assert 100 == Progress.percent(e, finished)
+  end
+
+  test "a choice requires one valid selection and never counts as a quiz", %{
+    ed: ed,
+    a: attempt,
+    first: lesson
+  } do
+    choice = %{Course.block("choice") | "body" => "Pick one", "options" => ["A", "B"]}
+    id = choice["id"]
+    ed = with_first_activity(ed, choice)
+    lesson_id = lesson["id"]
+    assert {:error, [^id]} = Progress.complete(ed, attempt, lesson_id, @today)
+
+    for invalid <- ["2", "-1", "01", %{"0" => "A"}] do
+      assert {:ok, draft} = Progress.update(ed, attempt, lesson_id, %{id => invalid}, @today)
+      refute Map.has_key?(draft["responses"], id)
+      stale = put_in(attempt, ["responses", id], invalid)
+      assert {:error, [^id]} = Progress.complete(ed, stale, lesson_id, @today)
+    end
+
+    for value <- ["0", "1"] do
+      assert {:ok, draft} = Progress.update(ed, attempt, lesson_id, %{id => value}, @today)
+      assert draft["responses"][id] == value
+      assert {:ok, _} = Progress.complete(ed, draft, lesson_id, @today)
+      first = hd(Course.lessons(ed["course"]))
+      assert %{total: 0, percent: 100} = Progress.score(ed["course"], first, draft["responses"])
+    end
   end
 
   test "form fields save independently of completion and require a response to each prompt", %{

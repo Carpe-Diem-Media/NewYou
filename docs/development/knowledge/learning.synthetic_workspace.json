@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "capability_id": "learning.synthetic_workspace",
-  "purpose": "WELL-465 supplies a self-contained browser-scoped synthetic DEV/TEST course-authoring, edition, learner and progress practice workspace. It is not the native governed Programme/Studio feature, enrolment authority or production learning release.",
+  "purpose": "WELL-465 supplies a self-contained browser-scoped synthetic DEV/TEST course-authoring, edition, learner and progress practice workspace. It is not the native governed Programme/Studio feature, enrolment authority or production learning release. WELL-466 extends only this practice workspace with Creator Studio, schedule/review, a synthetic 50-day challenge, learner navigation/study, synthetic assignment management and responses; existing rights, named readiness, error-context and isolated scope remain unchanged.",
   "implementing_tickets": [
-    "WELL-465"
+    "WELL-465",
+    "WELL-466"
   ],
   "implementation_revision": {
-    "git_sha": "9d245e44074fe4f317c6f316d82337517cc3e6b8",
-    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+    "git_sha": "d488cd643489ac7539c2f5be7ac16b5a53c20246",
+    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -372,7 +373,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Exact query-free GET /dev/learn only in DEV/TEST: RegistrationBoundary reads or generates signed workspace UUID in a signed HttpOnly, SameSite=Strict cookie scoped to /dev/learn. No ordinary session attachment; a no-referrer instruction and fresh isolated render connection supply just the workspace scope. Dedicated origin-bound transport has no browser session connect information.",
+      "summary": "Exact query-free GET /dev/learn or /dev/learn/studio only in DEV/TEST: RegistrationBoundary reads or generates signed workspace UUID in a signed HttpOnly, SameSite=Strict cookie scoped to /dev/learn. No ordinary session attachment; a no-referrer instruction and fresh isolated render connection supply just the workspace scope. Dedicated origin-bound transport has no browser session connect information.",
       "source_ids": [
         "dispatch",
         "route",
@@ -424,6 +425,23 @@
         "live",
         "image",
         "progress"
+      ]
+    },
+    {
+      "summary": "The All teams synthetic Operations preview exposes a Studio rail destination, not a business role grant. The dedicated Studio and learner shells share the same signed synthetic cookie scope, one native main and respective navigation, with preserved EN/AF error context. Schedule issues identify named topics, quiz feedback, submission names and release constraints before publication; Management still enforces complete course readiness. Generation-bound draft autosave does not replace current submitted Preview/Publish inputs. Learner text edits stay browser-owned across old acknowledgements while server-owned required error attributes are synchronized; persisted responses and study state remain scoped to the current attempt.",
+      "source_ids": [
+        "operations",
+        "navigation",
+        "outline",
+        "schedule",
+        "schedule_ui",
+        "studio",
+        "course",
+        "management",
+        "live",
+        "player",
+        "validation_ui",
+        "study"
       ]
     }
   ],
@@ -978,6 +996,143 @@
         "validation_ui",
         "template"
       ]
+    },
+    {
+      "path": "test/new_you/learning/schedule_test.exs",
+      "cases": [
+        "bulk schedules ordered lessons across modules and adjusts one lesson",
+        "rejects invalid numbers and unknown lesson without changing course",
+        "review follows course readiness and points to incomplete items",
+        "review points to each missing publication field and its repaired draft"
+      ],
+      "proves": "Synthetic schedule review and readiness, independently repaired invalid draft fields and release constraints.",
+      "limits": "Source-linked test intent, not an assertion of current verification or native production functionality.",
+      "source_ids": [
+        "schedule_test",
+        "schedule",
+        "schedule_ui",
+        "course",
+        "management",
+        "editor"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/learning_operations_test.exs",
+      "cases": [
+        "Operations opens a dedicated Learning Studio, using the existing dashboard and workspace",
+        "the studio entry rejects query strings and unregistered paths",
+        "catalog selection opens the correct item and cannot inject a component",
+        "a complete challenge template can be edited, published, and opened on its shared calendar",
+        "notes and topic checkmarks persist privately on the active attempt",
+        "topic checks remain optional on completed lessons and persist when reopened",
+        "pausing an edition closes its lesson in another tab, and restoring it preserves progress",
+        "same-title drafts are distinct in the quiz, award and publishing pickers",
+        "studio quiz and certificate settings are pinned on publication"
+      ],
+      "proves": "Synthetic dedicated route, creator and learner operations, publication and state changes.",
+      "limits": "Source-linked test intent, not an assertion of current verification or native production functionality.",
+      "source_ids": [
+        "operations_test",
+        "operations",
+        "navigation",
+        "challenge",
+        "live",
+        "management",
+        "study"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/challenge_test.exs",
+      "cases": [
+        "builds a ready, complete scheduled challenge in English and Afrikaans",
+        "localizes lesson titles and tasks for the requested language",
+        "builds fresh ids and survives the Course JSON import and export path",
+        "every release can be completed on its day, with the award only on day 50"
+      ],
+      "proves": "Synthetic 50-day challenge structure and publication readiness.",
+      "limits": "Source-linked test intent, not an assertion of current verification or native production functionality.",
+      "source_ids": [
+        "challenge_test",
+        "challenge",
+        "course"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/study_test.exs",
+      "cases": [
+        "saves private notes per lesson and rejects stale identities",
+        "activity completion is explicit and can be undone",
+        "saves nonnegative finite playback positions only for lesson media"
+      ],
+      "proves": "Private synthetic study state and attempt scope.",
+      "limits": "Source-linked test intent, not an assertion of current verification or native production functionality.",
+      "source_ids": [
+        "study_test",
+        "study",
+        "progress"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/assessment_test.exs",
+      "cases": [
+        "legacy files load with defaults and new settings are strictly validated",
+        "selection, preview and settings are scoped to a draft",
+        "lesson scoring spans topics, requires every answer and preserves required actions"
+      ],
+      "proves": "Synthetic assessment-editor and awards behavior.",
+      "limits": "Source-linked test intent, not an assertion of current verification or native production functionality.",
+      "source_ids": [
+        "assessment_test",
+        "assessment",
+        "course"
+      ]
+    },
+    {
+      "path": "test/assets/learning_operations_browser.mjs",
+      "cases": [
+        "Operations, 50-day outline, drag and keyboard ordering, autosave"
+      ],
+      "proves": "Actual synthetic Operations team/BMI composition, Creator Studio and learner flow, scoped navigation and private notes.",
+      "limits": "Exact current actual Chrome run remains required; no real enrollment or human promotion acceptance is implied.",
+      "source_ids": [
+        "operations_browser",
+        "operations",
+        "navigation",
+        "outline",
+        "schedule_ui",
+        "live",
+        "study_ui"
+      ]
+    },
+    {
+      "path": "test/assets/learning_responses_browser.mjs",
+      "cases": [
+        "Rapid multi-field answers survived autosave, reload and completion."
+      ],
+      "proves": "Real browser required-response error/recovery attributes, acknowledged rapid autosave, reload and disabled completion replay.",
+      "limits": "Exact current actual Chrome run remains required; no real enrollment or human promotion acceptance is implied.",
+      "source_ids": [
+        "responses_browser",
+        "outline",
+        "player",
+        "validation_ui",
+        "progress",
+        "live"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/content_picker_test.exs",
+      "cases": [
+        "copies a draft quiz independently into the selected topic",
+        "offers curated and matching draft media and quiz choices in both languages"
+      ],
+      "proves": "Synthetic draft-local content reuse, fresh IDs, bounded matching media choices and bilingual rendering under the current editor component assigns.",
+      "limits": "Direct component fixture, not actual browser or native authority proof.",
+      "source_ids": [
+        "content_picker_test",
+        "editor",
+        "studio"
+      ]
     }
   ],
   "safe_extensions": [
@@ -993,7 +1148,7 @@
       ]
     },
     {
-      "summary": "WELL-466 DEV/TEST Operations/50-day stacked journey may use this base only after independent integration and exact new stack verification; actual native Programmes/Studio business roles and release remain separately governed.",
+      "summary": "WELL-466 uses the independently protected WELL-465 source base and adds synthetic Operations/50-day practice only; this descriptive candidate requires fresh exact local/deep/browser/hosted proof and review. Native Programmes/Studio business roles and release remain separately governed.",
       "source_ids": [
         "identity_boundary",
         "domain",
@@ -1053,14 +1208,12 @@
   ],
   "proof_limitations": [
     "Descriptive source and test locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending. Previous 310a09f4 targeted real browser and other predecessor receipts cannot transfer after accessibility source changes. Historical exact application or CDP causes remain unproven. No runtime result claimed by authoring this map.",
-    "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-466 is separate and held until resulting-main base proof.",
+    "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465 and WELL-466; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-465 has protected resulting-main proof; WELL-466 needs its own exact successor evidence.",
     "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
     "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
     "PROD routes/actions and dedicated transport are excluded, while the unconditionally applied migration adds a dormant workspace table. Production retention/deletion, production-grade permissions, scale/resource use and real-user media safety are not certified."
   ],
-  "follow_up_tickets": [
-    "WELL-466"
-  ],
+  "follow_up_tickets": [],
   "sources": [
     {
       "id": "domain",
@@ -1096,19 +1249,19 @@
       "id": "route",
       "path": "lib/new_you_web/router.ex",
       "symbol": "live \"/learn\", LearningLive, :home",
-      "sha256": "d43f0682189a3621b20c1eb23ab686b02b44f550cd54e3955868f7a875f764ef"
+      "sha256": "7b661f4eb45a92faf67a7d72540b1caf4d00f4e7e781ac277d2f3d08e948468e"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
-      "symbol": "request_path: \"/dev/learn\", query_string: \"\"",
-      "sha256": "1661bc56302e08bf95a6c217c9a470fdd19cfc204773a460ab91b64f828f7069"
+      "symbol": "when path in [\"/dev/learn\", \"/dev/learn/studio\"] do",
+      "sha256": "3d8ec9f695745194f0f1aef59b66116f6322727d7244318f9a7b68baba98c486"
     },
     {
       "id": "web_boundary",
       "path": "lib/new_you_web/design_system_boundary.ex",
       "symbol": "def render(conn, session) do",
-      "sha256": "1d80785ea933347108b1d5b717f93707ec3cffdbce6e7cac3f5231c1e021ff8d"
+      "sha256": "79dfe04868e46f387f1f98903b32be002a066f0cebc2ef5fd5c3809689c4d350"
     },
     {
       "id": "socket",
@@ -1120,25 +1273,25 @@
       "id": "course",
       "path": "lib/new_you/learning/course.ex",
       "symbol": "def ready?(course, access_days) do",
-      "sha256": "7ca550ad4ef4c6a0d4a2c8feb5808d8e279dc59a694fa5eeec3a303a30f0a078"
+      "sha256": "96203592f27d3967425d88d784782407a256f352fa0c6523eab0ede9b26e9683"
     },
     {
       "id": "editor",
       "path": "lib/new_you/learning/editor.ex",
       "symbol": "defmodule NewYou.Learning.Editor do",
-      "sha256": "c3e8229a62c6257346b3f8dd856383a3efd18999b1949c95394817fc61e9e03b"
+      "sha256": "8dda01a6d821810f751778ad1c654af9a20ba781255df68b96357b9bf827cfd7"
     },
     {
       "id": "management",
       "path": "lib/new_you/learning/management.ex",
       "symbol": "def change(data, ui, \"manage-create\", params, today)",
-      "sha256": "863e33ef9cf0a0f357f434f100b95b03c2b6588034d6d0116e19b59d4abfc356"
+      "sha256": "f5e023bd26f1fd41f5fe1702554a32423e8bbfa25141366ef044830797e43f88"
     },
     {
       "id": "progress",
       "path": "lib/new_you/learning/progress.ex",
       "symbol": "def status(edition, attempt, lesson, today) do",
-      "sha256": "8a3da2dd3685285301f7b29a54dee538b4069baa3d453c31965a531c00a81b2a"
+      "sha256": "793f510e86c9fa7c397c1dd9908f68506e35ffb112f596bbf7f703f1488a3049"
     },
     {
       "id": "image",
@@ -1150,7 +1303,7 @@
       "id": "text",
       "path": "lib/new_you/learning/text.ex",
       "symbol": "def t(\"af\", _, af), do: af",
-      "sha256": "dc854fe1d577ea66359672e8da41ce6f6cb1a13f960d0a3fe3179235c1e7640c"
+      "sha256": "feffd2cf4cf35793ca92dff1ff945f425b9a9c1347f7140993d2690a62a9eb3b"
     },
     {
       "id": "examples",
@@ -1162,31 +1315,31 @@
       "id": "live",
       "path": "lib/new_you_web/live/learning_live.ex",
       "symbol": "defmodule NewYouWeb.LearningLive do",
-      "sha256": "29b546de8b2473ab7ede7949a442e65254a42254047f3c06fc73eaa56f092ef0"
+      "sha256": "804036622dac293ba344f27f6f7a47122ac00d04f00523075462b0782f430b47"
     },
     {
       "id": "template",
       "path": "lib/new_you_web/live/learning_live.html.heex",
       "symbol": "id=\"learning\"",
-      "sha256": "feb6e9f86a81b529bb7ca311af266a23d6038363d1801c2c821405017c1729ec"
+      "sha256": "a9789608288f86a495b0e71a24b56c1f0b72c57faeebaabf86fdba25b64ddb46"
     },
     {
       "id": "studio",
       "path": "lib/new_you_web/live/learning_studio.ex",
       "symbol": "def editor(assigns) do",
-      "sha256": "80bc284728673f71390998c00d01dcdfad378f54ab1c6f9e1819d631a4685d49"
+      "sha256": "01c09792e9c324bdd86dc6f7b898cd9ee5e989bb780f17398483adae916ac08f"
     },
     {
       "id": "manage_ui",
       "path": "lib/new_you_web/live/learning_management.ex",
       "symbol": "def error_message(lang, message) do",
-      "sha256": "b97e10deed355c39168ef4e38d5267a0f4ed9a473be309f423414f70c77cfc2a"
+      "sha256": "6716d3b38ce33ae9975d9c758894556c4d4bce561d786a1f00eea02b25756bb4"
     },
     {
       "id": "player",
       "path": "lib/new_you_web/live/learning_player.ex",
       "symbol": "defmodule NewYouWeb.LearningPlayer do",
-      "sha256": "ddfc80dbef69f32221faa519790cbeb9e322172ac0239dc794bf84faafbd4b0e"
+      "sha256": "99d058c064a0c54de16d39c60075a5c7a1e81b127c90a4f4103918f58aeaecae"
     },
     {
       "id": "workspace_test",
@@ -1204,19 +1357,19 @@
       "id": "editor_test",
       "path": "test/new_you/learning/editor_test.exs",
       "symbol": "modules, lessons and topics move within their own parent",
-      "sha256": "f493e0f296f67c4bc07670e8b559d409b896a443ff076c38816c989559c4a4f6"
+      "sha256": "63208e1fc5971fd7c23173ef5325529b81b864cfc9aa734dc3c2fa4a356c5eca"
     },
     {
       "id": "management_test",
       "path": "test/new_you/learning/management_test.exs",
       "symbol": "publication cannot snapshot an imported quiz until its feedback is corrected",
-      "sha256": "51ca41620534bf0383d86267591e42a68773266702c54cfccd4800cbea819b90"
+      "sha256": "1f0f9223e498d064ac89592ca9af9ea384381c1c56073e75745356691b58f1fd"
     },
     {
       "id": "progress_test",
       "path": "test/new_you/learning/progress_test.exs",
       "symbol": "wrong answers are retained, successful retries never duplicate progress",
-      "sha256": "7c653ace702408346817e637676c678e67e5cb7835cdcc40c6d10ffc1d649f6b"
+      "sha256": "8689b70228358474c0315393b98e40e7a923a0207453bb4e73001462d4b78de0"
     },
     {
       "id": "image_test",
@@ -1234,7 +1387,7 @@
       "id": "live_test",
       "path": "test/new_you_web/live/learning_live_test.exs",
       "symbol": "Manage validation and stale workspace recovery keep their precise EN/AF messages",
-      "sha256": "8e85ae4838b5d834f5a2ebdd32ec91c10434c7a46e0f798c0a51b7ab6501a20b"
+      "sha256": "b5329d3c304b1f946ed24b361437fd4d383bdc1efe54b71238f1730f0db5972d"
     },
     {
       "id": "labels_test",
@@ -1246,31 +1399,157 @@
       "id": "player_test",
       "path": "test/new_you_web/live/learning_player_test.exs",
       "symbol": "preview is read only and allows draft navigation",
-      "sha256": "5a05057e52761e29ec186fb55ceae11558f3edd55df1b4979bf4795ee4bc169a"
+      "sha256": "57be1f7f860ef9e301f9da60651b2197ac687f93ed0790fe8521672c8fe972fa"
     },
     {
       "id": "privacy_test",
       "path": "test/new_you_web/privacy_telemetry_test.exs",
       "symbol": "learning mounts and events keep the original request and Identity session out of the socket",
-      "sha256": "45119e22974a5e5a24f41fadaf6cfb40224a8b0dae3f2d5bd4fe4b00be480406"
+      "sha256": "f879d7d22788fbd5687e866d05c593517a83204146005b406e46e5aba323dca8"
     },
     {
       "id": "reachability_test",
       "path": "test/new_you_web/security/authentication_reachability_test.exs",
       "symbol": "{:get, \"/dev/learn\", Phoenix.LiveView.Plug, :home}",
-      "sha256": "674e5528a38d7e3bd316b625cc364ba543983b29a64ef7fdff8698c84ea91289"
+      "sha256": "8deffabc1f24e2efacb8fed13f71231e90121bfe436baec03ea28d337c0e4c65"
     },
     {
       "id": "browser_test",
       "path": "test/assets/learning_studio_browser.mjs",
       "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-      "sha256": "fc796aca06fe5988d4663d600794409eb62444e585d265585d2277ba85dfda6e"
+      "sha256": "571a378f5fe0af94e9e5c87caf55124ae88963b36941093b42e94ccb75ff1479"
     },
     {
       "id": "validation_ui",
       "path": "lib/new_you_web/live/learning_validation.ex",
       "symbol": "defmodule NewYouWeb.LearningValidation do",
-      "sha256": "425d7a84e4fb4f99e821e876a2c9b79e742182ea3127725ce1583b83ec2b574f"
+      "sha256": "722da53a935889ccd5d2fd985571fdf01c7aac6d800b4ea8084e5dc6cb5a82c8"
+    },
+    {
+      "id": "assessment",
+      "path": "lib/new_you/learning/assessment.ex",
+      "symbol": "defmodule NewYou.Learning.Assessment do",
+      "sha256": "5115172f8fdced220ba002e4cc7214d7dd537bb9a0646077539c52d51be41049"
+    },
+    {
+      "id": "challenge",
+      "path": "lib/new_you/learning/challenge.ex",
+      "symbol": "defmodule NewYou.Learning.Challenge do",
+      "sha256": "b79f15fbd0d421df7351b53adbdb02717e4e643719e82222841722db8e3a0511"
+    },
+    {
+      "id": "schedule",
+      "path": "lib/new_you/learning/schedule.ex",
+      "symbol": "defmodule NewYou.Learning.Schedule do",
+      "sha256": "5e97d10da67a3fd9707c79b8944a5d8c6cdbedcf7e8500d84efbc5a81ab09136"
+    },
+    {
+      "id": "study",
+      "path": "lib/new_you/learning/study.ex",
+      "symbol": "defmodule NewYou.Learning.Study do",
+      "sha256": "cbd90a2912637703ffab9aa325e14fb824dd055d6cd778c050218491a0f884ad"
+    },
+    {
+      "id": "operations",
+      "path": "lib/new_you_web/live/operations_live.ex",
+      "symbol": "href=\"/dev/learn/studio\"",
+      "sha256": "0c7eba2c3a27b107653d918611fe5f0c44c4ba7806d63a51f6007a0a10a745e7"
+    },
+    {
+      "id": "navigation",
+      "path": "lib/new_you_web/live/learning_navigation.ex",
+      "symbol": "defmodule NewYouWeb.LearningNavigation do",
+      "sha256": "93a516bbc510a5d0eb4ba2fc35ffde66613033357cfa46f7177c12eb78c98137"
+    },
+    {
+      "id": "schedule_ui",
+      "path": "lib/new_you_web/live/learning_schedule.ex",
+      "symbol": "defmodule NewYouWeb.LearningSchedule do",
+      "sha256": "8a684b462377f53315c554777b727a97217307a59a4fd798789fa335b58dddb8"
+    },
+    {
+      "id": "assessment_ui",
+      "path": "lib/new_you_web/live/learning_assessment.ex",
+      "symbol": "defmodule NewYouWeb.LearningAssessment do",
+      "sha256": "b897a0484c020f2ff696f6f46a779395ab5c758d1e332d783ce9bd970080775c"
+    },
+    {
+      "id": "journey_ui",
+      "path": "lib/new_you_web/live/learning_journey.ex",
+      "symbol": "defmodule NewYouWeb.LearningJourney do",
+      "sha256": "bf16f51fc74408612ee2f50dc62c1f1887e0ba827b8cf0a91d2a79d3c9027ee5"
+    },
+    {
+      "id": "overview_ui",
+      "path": "lib/new_you_web/live/learning_overview.ex",
+      "symbol": "defmodule NewYouWeb.LearningOverview do",
+      "sha256": "fe64af330a00f00a8dae9302cba93998ccf3c031dba2bc480c98d13852e82773"
+    },
+    {
+      "id": "study_ui",
+      "path": "lib/new_you_web/live/learning_study.ex",
+      "symbol": "defmodule NewYouWeb.LearningStudy do",
+      "sha256": "9eebfd6cb7ba369f4c7e3a3b5cbe7aec9c6e8ae330f85722540c5b6ddb164cc6"
+    },
+    {
+      "id": "outline",
+      "path": "assets/js/learning_outline.js",
+      "symbol": "export const LearningWorkspace",
+      "sha256": "aee77455a043af19ad4f0fab21490936670791c535e984579f156d622419c2e7"
+    },
+    {
+      "id": "study_hook",
+      "path": "assets/js/learning_study.js",
+      "symbol": "export const StudyPlayback",
+      "sha256": "e1ed61701fe2437a37556c58ab5bcee5b24e4623db0376fbb4474e8923d526f7"
+    },
+    {
+      "id": "schedule_test",
+      "path": "test/new_you/learning/schedule_test.exs",
+      "symbol": "defmodule NewYou.Learning.ScheduleTest do",
+      "sha256": "bec264865ee8f19551109bbd603d29db7f7f07c9e1e8447a7752eaef9f39e7c6"
+    },
+    {
+      "id": "operations_test",
+      "path": "test/new_you_web/live/learning_operations_test.exs",
+      "symbol": "defmodule NewYouWeb.LearningOperationsTest do",
+      "sha256": "c94ed3d48b8ebb27d9fe534791df9db5628cceb7cece6fa8dbf31d9e0d142a10"
+    },
+    {
+      "id": "challenge_test",
+      "path": "test/new_you/learning/challenge_test.exs",
+      "symbol": "defmodule NewYou.Learning.ChallengeTest do",
+      "sha256": "de5de192b6c4292d9025a78bb504bca52748fc7d80545e369ab94f69f56bdf2f"
+    },
+    {
+      "id": "study_test",
+      "path": "test/new_you/learning/study_test.exs",
+      "symbol": "defmodule NewYou.Learning.StudyTest do",
+      "sha256": "1b1cdbbbc8d65c801d1d46cf46c846eab44e8e11d38ee9b6bdab51063d0f4801"
+    },
+    {
+      "id": "assessment_test",
+      "path": "test/new_you/learning/assessment_test.exs",
+      "symbol": "defmodule NewYou.Learning.AssessmentTest do",
+      "sha256": "eb4875c32e8ac013fb5a0d599cc69dfadc1e92e8b377971609a4939eaeb3c244"
+    },
+    {
+      "id": "operations_browser",
+      "path": "test/assets/learning_operations_browser.mjs",
+      "symbol": "Operations, 50-day outline, drag and keyboard ordering, autosave",
+      "sha256": "92934741e665452214f390d099f1a0fcdf2e57512aa6515c12694a4679b5baed"
+    },
+    {
+      "id": "responses_browser",
+      "path": "test/assets/learning_responses_browser.mjs",
+      "symbol": "Rapid multi-field answers survived autosave, reload and completion.",
+      "sha256": "31d7e891473d12e3164450e1defbfd3ab267f4e37ea833d0eb66ff9adc4a3e12"
+    },
+    {
+      "id": "content_picker_test",
+      "path": "test/new_you/learning/content_picker_test.exs",
+      "symbol": "defmodule NewYou.Learning.ContentPickerTest do",
+      "sha256": "68c96e0a3746714f1adc294f8302cc752cba45b5d0bf5ae4cb78141b6a0bb9bc"
     }
   ]
 }

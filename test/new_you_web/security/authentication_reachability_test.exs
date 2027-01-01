@@ -134,6 +134,7 @@ defmodule NewYouWeb.Security.AuthenticationReachabilityTest do
                {:post, "/temperament/:locale/continue", NewYouWeb.DeclaredProfileController,
                 :submit},
                {:get, "/dev/learn", Phoenix.LiveView.Plug, :home},
+               {:get, "/dev/learn/studio", Phoenix.LiveView.Plug, :studio},
                {:get, "/dev/dashboard", Phoenix.LiveView.Plug, :index},
                {:get, "/dev/operations", Phoenix.LiveView.Plug, :centre},
                {:get, "/dev/operations/participants", Phoenix.LiveView.Plug, :participants},

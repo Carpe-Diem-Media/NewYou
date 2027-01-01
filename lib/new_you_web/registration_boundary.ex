@@ -426,9 +426,10 @@ defmodule NewYouWeb.RegistrationBoundary do
     end
 
     defp dispatch(
-           %Plug.Conn{method: "GET", request_path: "/dev/learn", query_string: ""} = conn,
+           %Plug.Conn{method: "GET", request_path: path, query_string: ""} = conn,
            _opts
-         ) do
+         )
+         when path in ["/dev/learn", "/dev/learn/studio"] do
       conn = Plug.Conn.fetch_cookies(conn, signed: ~w(learning_workspace))
       id = conn.cookies["learning_workspace"] || Ash.UUID.generate()
 

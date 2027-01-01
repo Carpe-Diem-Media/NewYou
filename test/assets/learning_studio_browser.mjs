@@ -20,7 +20,7 @@ try {
   await page.waitForSelector(".phx-connected")
   const assertMainLandmark = async current => assert.equal(await current.evaluate(() =>
     document.querySelectorAll("main, [role=main]").length === 1 &&
-    document.querySelector("main#learning-main") !== null &&
+    document.querySelector("main#workspace") !== null &&
     document.querySelector("main main") === null), true, "Learning has one unnested main landmark")
   await assertMainLandmark(page)
   await page.click('nav [phx-value-screen="studio"]')
@@ -77,7 +77,7 @@ try {
       await page.click('.learn-grid article:first-child [phx-click="edit"]')
       await page.waitForSelector(editorForm)
       await page.click(".learn-language")
-      await page.waitForSelector('.learn-shell[lang="af"]')
+      await page.waitForSelector('#learning #desk[lang="af"]')
     }
 
     for (const [name, edit, error] of [["duration", "2e", courseError], ["cover", "", courseError], ["title", "", titleError]]) {
@@ -143,12 +143,12 @@ try {
     await replaceInput("title", savedTitle)
     await page.keyboard.press("Enter")
     await page.waitForFunction((title, player, manage) =>
-      document.querySelector("#learn-editor h1")?.textContent.trim() === title ||
+      document.querySelector("#learn-editor .studio-title")?.textContent.trim() === title ||
       Boolean(document.querySelector(player) || document.querySelector(manage)), {}, savedTitle, playerSelector, manageSelector)
     assert.ok(await page.$(editorForm), "Enter must save and stay in the editor")
     assert.equal(await page.$(playerSelector), null)
     assert.equal(await page.$(manageSelector), null)
-    assert.equal(await page.$eval("#learn-editor h1", el => el.textContent.trim()), savedTitle)
+    assert.equal(await page.$eval("#learn-editor .studio-title", el => el.textContent.trim()), savedTitle)
 
     const previewTitle = `Immediate Preview ${lang}`
     await replaceInput("title", previewTitle)
@@ -171,8 +171,14 @@ try {
 
   const navigateManage = async current => {
     await activateManageTab(current, "navigate-management")
-    await current.click('nav [phx-value-screen="manage"]')
+    const enrolments = 'nav [phx-value-screen="enrolments"]'
+    if (!await current.$(enrolments)) {
+      await current.click('nav [phx-value-screen="manage"]')
+      await current.waitForSelector(enrolments, {visible: true})
+    }
+    await current.click(enrolments)
     await current.waitForSelector("#learning-management")
+    await current.waitForSelector('form[phx-submit="manage-add"]')
     await assertMainLandmark(current)
   }
   const addForm = 'form[phx-submit="manage-add"]'
@@ -321,7 +327,7 @@ try {
   }
 
   await navigateManage(page)
-  await page.waitForSelector('.learn-shell[lang="af"]')
+  await page.waitForSelector('#learning #desk[lang="af"]')
   await addLearner(page, "invalid-address", "Invalid address", "sample@example.invalid", "invalid")
   await addLearner(page, "valid-after-rejection", "Before", "before@example.test", "added")
 
@@ -338,7 +344,7 @@ try {
     await stale.waitForSelector(".phx-connected")
     console.log("Manage stale substep", JSON.stringify({phase: "navigate-management"}))
     await navigateManage(stale)
-    await stale.waitForSelector('.learn-shell[lang="af"]')
+    await stale.waitForSelector('#learning #desk[lang="af"]')
     await waitManageReady(stale)
     await assertRoster(stale, "Before", "before@example.test", true)
     await assertRoster(stale, "Winning change", "winner@example.test", false)
@@ -356,7 +362,7 @@ try {
     await stale.reload()
     await stale.waitForSelector(".phx-connected")
     await navigateManage(stale)
-    await stale.waitForSelector('.learn-shell[lang="af"]')
+    await stale.waitForSelector('#learning #desk[lang="af"]')
     await waitManageReady(stale)
     await assertRoster(stale, "Winning change", "winner@example.test", true)
     await assertRoster(stale, "Stale change", "stale@example.test", false)
