@@ -20,6 +20,10 @@ defmodule NewYouWeb.OperationsLive do
     "Nutrition team" => [:centre, :food, :recipes, :nutrition, :plans],
     "Care team" => [:centre, :participants, :health, :safety, :care]
   }
+  @centre_queues %{
+    "Nutrition team" => ["plans"],
+    "Care team" => ["intake", "care"]
+  }
 
   @impl true
   def mount(_, _, socket), do: {:ok, assign(socket, team: "All teams")}
@@ -38,37 +42,47 @@ defmodule NewYouWeb.OperationsLive do
 
   @impl true
   def handle_event("team", %{"team" => team}, socket) when is_map_key(@teams, team) do
-    {:noreply, socket |> assign(team: team) |> push_patch(to: "/dev/operations")}
+    {:noreply,
+     socket
+     |> assign(team: team, filter: "All", detail: nil)
+     |> push_patch(to: "/dev/operations")}
   end
 
   def handle_event("filter", %{"filter" => filter}, socket)
       when filter in ["All", "Needs attention"], do: {:noreply, assign(socket, filter: filter)}
 
   def handle_event("inspect", %{"id" => id}, socket) do
-    {:noreply, assign(socket, detail: Enum.find(visible(socket.assigns), &(&1.id == id)))}
+    %{live_action: page, team: team, filter: filter} = socket.assigns
+    {_, _, items} = scoped_page(page, team)
+    detail = Enum.find(visible(items, filter), &(&1.id == id))
+    {:noreply, assign(socket, detail: detail)}
   end
 
   def handle_event("close", _, socket), do: {:noreply, assign(socket, detail: nil)}
 
-  defp visible(assigns) do
-    {_, _, items} = OperationsSamples.page(assigns.live_action)
-
-    Enum.filter(items, &(assigns.filter == "All" or &1.attention))
+  defp scoped_page(:centre, team) when is_map_key(@centre_queues, team) do
+    {description, headings, items} = OperationsSamples.page(:centre)
+    ids = Map.fetch!(@centre_queues, team)
+    {description, headings, Enum.filter(items, &(&1.id in ids))}
   end
+
+  defp scoped_page(page, _team), do: OperationsSamples.page(page)
+
+  defp visible(items, filter), do: Enum.filter(items, &(filter == "All" or &1.attention))
 
   defp path(:centre), do: "/dev/operations"
   defp path(page), do: "/dev/operations/#{page}"
 
   @impl true
   def render(assigns) do
-    {description, headings, items} = OperationsSamples.page(assigns.live_action)
+    {description, headings, items} = scoped_page(assigns.live_action, assigns.team)
 
     links =
       for {page, title, icon} <- @pages,
           page in @teams[assigns.team],
           do: {title, icon, path(page)}
 
-    rows = for item <- visible(assigns), do: {item.id, item.name, item.cells}
+    rows = for item <- visible(items, assigns.filter), do: {item.id, item.name, item.cells}
 
     assigns =
       assign(assigns,
@@ -76,7 +90,8 @@ defmodule NewYouWeb.OperationsLive do
         rows: rows,
         description: description,
         headings: headings,
-        attention: Enum.any?(items, & &1.attention)
+        attention: Enum.any?(items, & &1.attention),
+        global_overview?: assigns.live_action == :centre and assigns.team == "All teams"
       )
 
     ~H"""
@@ -97,14 +112,6 @@ defmodule NewYouWeb.OperationsLive do
             >{team}</button>
           </div>
         </:tools>
-        <.metrics
-          :if={@live_action == :centre}
-          items={[
-            {"Intake", "12", "Waiting for confirmation"},
-            {"Meal plans", "38", "Delivered this week"},
-            {"Care requests", "4", "Awaiting a response"}
-          ]}
-        />
         <div class="desk__split">
           <section
             id={"operations-results-#{@live_action}-#{String.replace(@team, " ", "-")}"}
@@ -125,8 +132,14 @@ defmodule NewYouWeb.OperationsLive do
             </.search>
             <.records local_preview caption={@page_title} headings={@headings} rows={@rows} />
           </section>
+        </div>
+        <div :if={@global_overview?} class="desk__split">
+          <.metrics items={[
+            {"Intake", "12", "Waiting for confirmation"},
+            {"Meal plans", "38", "Delivered this week"},
+            {"Care requests", "4", "Awaiting a response"}
+          ]} />
           <.chart
-            :if={@live_action == :centre}
             title="Plans delivered this week"
             max={10}
             points={[{"Mon", 6}, {"Tue", 8}, {"Wed", 5}, {"Thu", 10}, {"Fri", 9}]}
