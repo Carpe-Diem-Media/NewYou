@@ -32,8 +32,10 @@ if Mix.env() == :test do
           {key, OfferAdmission.fixture_offer(credentials, product)}
         end)
 
+      # A comparative bundle saving requires an approved same-price-set binding.
+      # The current offer result carries exact amounts, not that comparison evidence.
       offers =
-        for key <- ["assessment", "plan", "bundle"],
+        for key <- ["bundle", "plan", "assessment"],
             {:ok, terms} <- [results[key]],
             CheckoutCopy.eligible_offer?(terms),
             CheckoutCopy.eligible_disclosure?(terms, locale) do
