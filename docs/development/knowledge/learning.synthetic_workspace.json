@@ -1,0 +1,1276 @@
+{
+  "schema_version": 1,
+  "capability_id": "learning.synthetic_workspace",
+  "purpose": "WELL-465 supplies a self-contained browser-scoped synthetic DEV/TEST course-authoring, edition, learner and progress practice workspace. It is not the native governed Programme/Studio feature, enrolment authority or production learning release.",
+  "implementing_tickets": [
+    "WELL-465"
+  ],
+  "implementation_revision": {
+    "git_sha": "d3733048c9668452185b26703cadcf7a29ca1c56",
+    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+  },
+  "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
+  "collaborating_domains": [
+    {
+      "domain": "NewYou.Identity (explicit non-participation boundary)",
+      "interface": "NewYou.Identity.Reconciliation private domain inventory guard; no call or Account/PMR association",
+      "ownership": "Identity retains real Account/PMR and grant authority. Learning is acknowledged in the configured domain inventory but synthetic browser workspace participants carry no Account/PMR relationship or reconciliation consequence. No production IdentityGrant is issued.",
+      "source_ids": [
+        "identity_boundary",
+        "domain",
+        "resource"
+      ]
+    },
+    {
+      "domain": "NewYouWeb (presentation boundary, not business ownership)",
+      "interface": "RegistrationBoundary dispatch, DesignSystemBoundary.render/2, LearningLive and the sessionless design-system transport",
+      "ownership": "Issues a signed browser scope for the synthetic workspace and passes only that workspace scope through a fresh render connection; delegates persisted synthetic state to Learning. No real Identity session or programme permission is supplied.",
+      "source_ids": [
+        "dispatch",
+        "web_boundary",
+        "socket",
+        "live"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Learning",
+      "resource": "NewYou.Learning.Workspace",
+      "actions": [
+        "read",
+        "create",
+        "save"
+      ],
+      "caller_boundary": "Private DEV/TEST actions; all authorize through id == actor.workspace_id. LiveView uses only the server-signed workspace ID as actor via Learning. Production action declarations are absent and domain entry points return disabled.",
+      "source_ids": [
+        "domain",
+        "resource",
+        "dispatch",
+        "live"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Learning",
+      "function": "fetch",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "server-signed workspace ID"
+      ],
+      "returns": [
+        "{:ok, workspace or nil}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Reads only matching workspace; no data write."
+      ],
+      "caller_constraints": [
+        "DEV/TEST; caller uses its workspace scope, not incoming learner ID."
+      ],
+      "source_ids": [
+        "domain",
+        "resource",
+        "live",
+        "dispatch"
+      ]
+    },
+    {
+      "module": "NewYou.Learning",
+      "function": "create",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "server-signed workspace ID",
+        "synthetic workspace data map"
+      ],
+      "returns": [
+        "{:ok, workspace}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Writes one new scoped workspace row."
+      ],
+      "caller_constraints": [
+        "DEV/TEST; matching actor and new unique workspace ID; no alternate shared write path."
+      ],
+      "source_ids": [
+        "domain",
+        "resource",
+        "live",
+        "migration"
+      ]
+    },
+    {
+      "module": "NewYou.Learning",
+      "function": "save",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "server-signed workspace ID",
+        "loaded Workspace struct",
+        "updated synthetic data map"
+      ],
+      "returns": [
+        "{:ok, updated workspace}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Updates data and optimistic version of the matching row; stale writes reject."
+      ],
+      "caller_constraints": [
+        "DEV/TEST; exact loaded workspace and matching actor; failures must be visible and reload rather than overwrite."
+      ],
+      "source_ids": [
+        "domain",
+        "resource",
+        "live",
+        "workspace_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Course",
+      "function": "valid?",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "course map"
+      ],
+      "returns": [
+        "boolean"
+      ],
+      "side_effects": [
+        "Pure structural validation of tree, fields, URL allowlist and unique IDs."
+      ],
+      "caller_constraints": [
+        "Not publication readiness or authorization."
+      ],
+      "source_ids": [
+        "course",
+        "course_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Course",
+      "function": "ready?",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "course map",
+        "edition access days"
+      ],
+      "returns": [
+        "boolean"
+      ],
+      "side_effects": [
+        "Pure publication-readiness validation; no edition write."
+      ],
+      "caller_constraints": [
+        "Validate structure, title/cover/module/lesson/topic titles, block content and type-specific rules; quiz feedback, named submission controls, reachable release days required."
+      ],
+      "source_ids": [
+        "course",
+        "management",
+        "course_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Course",
+      "function": "import_json",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "JSON text"
+      ],
+      "returns": [
+        "{:ok, structurally valid fresh-ID draft}",
+        "{:error, :invalid_course}"
+      ],
+      "side_effects": [
+        "Decodes and renews IDs; no persistence."
+      ],
+      "caller_constraints": [
+        "Incomplete drafts can be imported; LiveView bounds JSON input below 1,000,000 bytes. No imported enrollment, permission or publish authority."
+      ],
+      "source_ids": [
+        "course",
+        "live",
+        "course_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Editor",
+      "function": "change",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "course map",
+        "transient UI state",
+        "editor event",
+        "event parameters"
+      ],
+      "returns": [
+        "{:ok, updated course, UI}",
+        "{:error, validation reason}"
+      ],
+      "side_effects": [
+        "Pure scoped tree edit, reorder, selection or removal; LiveView persists accepted draft."
+      ],
+      "caller_constraints": [
+        "Known item and valid fields, same-parent ordering and last-item protection; title editor validation; no published snapshot edits."
+      ],
+      "source_ids": [
+        "editor",
+        "live",
+        "editor_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Progress",
+      "function": "attempt",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "edition snapshot",
+        "synthetic person ID",
+        "start date"
+      ],
+      "returns": [
+        "new attempt map"
+      ],
+      "side_effects": [
+        "Creates in-memory attempt with empty responses and progress; caller persists if needed."
+      ],
+      "caller_constraints": [
+        "Caller verifies membership when creating/using attempts; no runtime enrolment permission."
+      ],
+      "source_ids": [
+        "progress",
+        "management",
+        "live"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Progress",
+      "function": "status",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "edition snapshot",
+        "attempt",
+        "lesson",
+        "today"
+      ],
+      "returns": [
+        ":future | :prerequisite | :available | :done | :expired"
+      ],
+      "side_effects": [
+        "Pure availability calculation."
+      ],
+      "caller_constraints": [
+        "Respect exact edition/member, expiry, start/release and prerequisites; relative release uses later edition or enrolment start."
+      ],
+      "source_ids": [
+        "progress",
+        "progress_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.Progress",
+      "function": "complete",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "edition snapshot",
+        "attempt",
+        "lesson ID",
+        "today"
+      ],
+      "returns": [
+        "{:ok, updated or prior attempt}",
+        "{:error, missing activity IDs or :locked}"
+      ],
+      "side_effects": [
+        "Pure completed lesson and completion marker update on valid activities; caller persists."
+      ],
+      "caller_constraints": [
+        "Exact available lesson; previously done is idempotent. Never credit unreadable submission."
+      ],
+      "source_ids": [
+        "progress",
+        "image",
+        "live",
+        "progress_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.SubmissionImage",
+      "function": "data_url",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "uploaded image bytes"
+      ],
+      "returns": [
+        "bounded image data URL or nil"
+      ],
+      "side_effects": [
+        "Decodes/validates readable JPEG or PNG and constructs embedded response; no write or provider request."
+      ],
+      "caller_constraints": [
+        "DEV/TEST decoder, 1.5 MB and 16 megapixel bounds; never accept signature-only corrupt bytes."
+      ],
+      "source_ids": [
+        "image",
+        "live",
+        "image_test"
+      ]
+    },
+    {
+      "module": "NewYou.Learning.SubmissionImage",
+      "function": "valid?",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "saved image data URL"
+      ],
+      "returns": [
+        "boolean"
+      ],
+      "side_effects": [
+        "Revalidates saved image decoding and bounds before completion."
+      ],
+      "caller_constraints": [
+        "Invalid previously stored images confer no activity credit."
+      ],
+      "source_ids": [
+        "image",
+        "progress",
+        "progress_test"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261228144611_add_learning_workspaces.exs",
+      "tables": [
+        "learning_workspaces"
+      ],
+      "constraints": [
+        "primary_key: true",
+        "null: false",
+        "default: 1"
+      ],
+      "source_ids": [
+        "migration",
+        "snapshot",
+        "resource"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Exact query-free GET /dev/learn only in DEV/TEST: RegistrationBoundary reads or generates signed workspace UUID in a signed HttpOnly, SameSite=Strict cookie scoped to /dev/learn. No ordinary session attachment; a no-referrer instruction and fresh isolated render connection supply just the workspace scope. Dedicated origin-bound transport has no browser session connect information.",
+      "source_ids": [
+        "dispatch",
+        "route",
+        "web_boundary",
+        "socket",
+        "privacy_test"
+      ]
+    },
+    {
+      "summary": "LearningLive mount fetches the scoped Workspace; if absent it holds a synthetic seed in memory until a mutation. View assigns are derived from scope and the data map; requested synthetic person is found only in that workspace. Persist calls one private owner create/save; only successful writes replace the socket data and version.",
+      "source_ids": [
+        "live",
+        "domain",
+        "resource",
+        "examples"
+      ]
+    },
+    {
+      "summary": "Creator imports a structurally valid incomplete course with regenerated IDs or creates a draft. Editor changes are scoped to a located item and explicit fields. Header Preview and Publish submit the actual selected form through the existing save validator with an allowlisted intent and matching selected item/reset generation, retaining invalid raw fields and preventing navigation on failure; implicit Enter remains ordinary Save. Other pending editor changes must save successfully before navigation. Preview is read-only and not a published learner attempt.",
+      "source_ids": [
+        "course",
+        "editor",
+        "live",
+        "studio",
+        "player"
+      ]
+    },
+    {
+      "summary": "Management.change/5 validates edition settings, date, access days, draft readiness and nonempty known synthetic members; the accepted result copies the course snapshot, allocates an edition ID and increments the version for the same course. LiveView persists data once. Invalid date uses localized edition guidance; incomplete quiz feedback or unnamed topic/submission blocks cannot publish. Synthetic roster import previews and confirms ready rows, filters syntactic example.test addresses and rejects duplicates; review is bound to the exact member attempt and published submission.",
+      "source_ids": [
+        "management",
+        "course",
+        "live",
+        "manage_ui"
+      ]
+    },
+    {
+      "summary": "Learner navigation selects an edition in that person\u2019s enrollment list and checks exact available/done lesson. Progress.update/5 validates allowed block responses; Progress.complete/4 checks required quiz/form/action/readable-image effects. Review completed lesson leaves unfinished resume position intact, completion marker is set when all lesson IDs done; certificates only for completed eligible edition. Workspace save is the sole persistence owner.",
+      "source_ids": [
+        "live",
+        "progress",
+        "player",
+        "image"
+      ]
+    },
+    {
+      "summary": "Attachment checks selected submission block, active lesson and single uploaded sample, decodes with Vix and only stores valid bounded data URL; replacement of a different valid image clears that activity\u2019s old feedback, invalid replacement leaves both untouched. Temporary upload bytes are local to LiveView IO, not sent to a provider by application code.",
+      "source_ids": [
+        "live",
+        "image",
+        "progress"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "workspace_unpersisted_seed",
+      "workspace_persisted",
+      "editable_draft",
+      "published_edition_snapshot",
+      "lesson_future",
+      "lesson_prerequisite",
+      "lesson_available",
+      "lesson_done",
+      "attempt_completed",
+      "lesson_expired"
+    ],
+    "transitions": [
+      {
+        "from_state": "workspace_unpersisted_seed",
+        "to_state": "workspace_persisted",
+        "guards": [
+          "Authorized matching workspace scope; first accepted durable mutation."
+        ],
+        "side_effects": [
+          "Create one workspace row from synthetic seed and edit."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "live",
+          "domain",
+          "resource"
+        ]
+      },
+      {
+        "from_state": "workspace_persisted",
+        "to_state": "workspace_persisted",
+        "guards": [
+          "Matching scope and optimistic loaded version, valid mutation."
+        ],
+        "side_effects": [
+          "Replace data and increment version; stale save does not overwrite."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "live",
+          "resource",
+          "workspace_test"
+        ]
+      },
+      {
+        "from_state": "editable_draft",
+        "to_state": "published_edition_snapshot",
+        "guards": [
+          "Structurally valid and publication-ready course, valid edition/roster."
+        ],
+        "side_effects": [
+          "Create copied course snapshot and next version for same course; subsequent edits do not alter existing edition."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "course",
+          "management"
+        ]
+      },
+      {
+        "from_state": "lesson_future",
+        "to_state": "lesson_available",
+        "guards": [
+          "Current date is within access, scheduled or relative release day reached, prerequisites satisfied when applicable, membership current."
+        ],
+        "side_effects": [
+          "Availability derived from snapshot and attempt; no timer or background write."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress",
+          "management"
+        ]
+      },
+      {
+        "from_state": "lesson_prerequisite",
+        "to_state": "lesson_available",
+        "guards": [
+          "Required earlier lessons completed; valid current membership/window."
+        ],
+        "side_effects": [
+          "Availability derived from attempt state."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress"
+        ]
+      },
+      {
+        "from_state": "lesson_available",
+        "to_state": "lesson_done",
+        "guards": [
+          "Exact lesson accessible; required quiz/form/action/image evidence satisfied."
+        ],
+        "side_effects": [
+          "Append lesson ID once; persist through scoped workspace."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress",
+          "live",
+          "progress_test"
+        ]
+      },
+      {
+        "from_state": "lesson_done",
+        "to_state": "lesson_done",
+        "guards": [
+          "Repeat completion or read-only completed review."
+        ],
+        "side_effects": [
+          "Return existing attempt; never duplicate progress; unfinished resume preserved when reviewing."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress",
+          "live"
+        ]
+      },
+      {
+        "from_state": "lesson_done",
+        "to_state": "attempt_completed",
+        "guards": [
+          "All edition lesson IDs completed."
+        ],
+        "side_effects": [
+          "Set completion date once; certificate display only if edition includes certificate."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "progress",
+          "live",
+          "player"
+        ]
+      },
+      {
+        "from_state": "lesson_available",
+        "to_state": "lesson_expired",
+        "guards": [
+          "Access period ends or attempt edition/member binding no longer matches."
+        ],
+        "side_effects": [
+          "Deny normal interaction; route back to safe view; no new completion."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress",
+          "live"
+        ]
+      },
+      {
+        "from_state": "lesson_done",
+        "to_state": "lesson_expired",
+        "guards": [
+          "Access period ends or attempt edition/member binding no longer matches."
+        ],
+        "side_effects": [
+          "Review is no longer available through expired lesson status; completed evidence is not deleted."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "progress",
+          "live"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Synthetic identifiers never stand in for Account, PMR, Content lifecycle or Programme role/entitlement; workspace actor is server scope rather than learner event parameter. Unauthorized different workspace reads/writes reject. No identity-reconciliation consequence.",
+      "source_ids": [
+        "domain",
+        "resource",
+        "dispatch",
+        "identity_boundary",
+        "workspace_test"
+      ]
+    },
+    {
+      "summary": "Production compilation excludes learning route, guide transport and Workspace actions; Learning interface returns disabled. Migration nevertheless creates the dormant table when applied. No claim of absent production schema or production activation.",
+      "source_ids": [
+        "route",
+        "socket",
+        "resource",
+        "domain",
+        "migration",
+        "privacy_test",
+        "reachability_test"
+      ]
+    },
+    {
+      "summary": "Fresh render connection excludes original session/cookie/query/auth metadata and uses no-store response. Dedicated socket origin-checks connection and does not read browser Identity session; signed workspace cookie is opaque scope, not a production auth design.",
+      "source_ids": [
+        "dispatch",
+        "web_boundary",
+        "socket",
+        "privacy_test"
+      ]
+    },
+    {
+      "summary": "Synthetic roster accepts syntactically restricted example.test emails; names and free-text remain practice inputs with explicit fictional-use instructions, not verified anonymisation. Published snapshots contain only workspace-local synthetic person IDs. Notes/reflections stay out of management submission projection.",
+      "source_ids": [
+        "management",
+        "live",
+        "template",
+        "management_test"
+      ]
+    },
+    {
+      "summary": "Course import validates strict known keys/types, unique IDs and URL allowlist: path pattern blocks local guide traversal; HTTPS requires a nonempty host and rejects userinfo/control characters. Existing HTTPS media may be browser-fetched; no assertion of network isolation or provider/clinical permission.",
+      "source_ids": [
+        "course",
+        "editor",
+        "course_test",
+        "player"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "One optimistic version guards each entire Workspace data map. Loaded row version and matching actor must still match; competing same-workspace writers are not merged and stale writes fail. LiveView retains previous view on failure with exact localized reload instruction. Unique UUID primary key protects duplicate first writes.",
+      "source_ids": [
+        "resource",
+        "migration",
+        "domain",
+        "live",
+        "workspace_test",
+        "live_test"
+      ]
+    },
+    {
+      "summary": "Draft changes, edition versions, roster and attempt responses share that single row and persistence boundary, not separate multi-row transactions or background jobs. Derived availability and preview are local calculations. No real multi-tenant production scalability proof.",
+      "source_ids": [
+        "resource",
+        "management",
+        "progress",
+        "live"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Progress.complete/4 returns existing attempt for a completed lesson; done IDs are not appended twice and completion marker is not duplicated. Response retries respect exact lesson and block type, and completed review preserves unfinished position.",
+      "source_ids": [
+        "progress",
+        "live",
+        "progress_test",
+        "live_test"
+      ]
+    },
+    {
+      "summary": "Roster confirmation uses only ready rows and visible existing conflicts; duplicate manual/confirmed emails and repeat enrollment reject. Valid image retry with same data URL leaves feedback; changed valid image clears only its feedback, invalid upload changes neither.",
+      "source_ids": [
+        "management",
+        "live",
+        "management_test",
+        "live_test"
+      ]
+    },
+    {
+      "summary": "Creating another edition is an intentional new immutable snapshot/version, not a universal idempotent command. After successful publish transient publish selection is cleared; stale concurrent save fails version check. No generic retry after ambiguous writes; reload actual row.",
+      "source_ids": [
+        "management",
+        "resource",
+        "live"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Invalid import, unavailable or stale editor target/context, bad editor or current action-submission values, malformed/impossible dates, incorrect roster/membership or publication-readiness failures return bounded bilingual actionable errors and do not create an edition. Current submitted editor fields remain available until corrected or discarded; failed validation or persistence cannot navigate via Preview or Publish.",
+      "source_ids": [
+        "course",
+        "editor",
+        "management",
+        "manage_ui",
+        "live",
+        "live_test",
+        "studio"
+      ]
+    },
+    {
+      "summary": "Optimistic version mismatch yields the already localized reload instruction (not relocalized by Manage rendering); reconnect/reload reads committed winning roster, failed stale write does not persist, retry from current state can succeed.",
+      "source_ids": [
+        "resource",
+        "live",
+        "manage_ui",
+        "workspace_test",
+        "live_test",
+        "browser_test"
+      ]
+    },
+    {
+      "summary": "Expired/unreleased/locked lessons cannot complete; invalid image replacement must not remove earlier valid image or feedback. Required activities and readable image validation prevent false completion/certificate.",
+      "source_ids": [
+        "progress",
+        "image",
+        "live",
+        "live_test",
+        "progress_test"
+      ]
+    },
+    {
+      "summary": "Migration rollback drops this table and therefore destroys retained synthetic workspace state; no real-data migration/recovery or production release is authorized.",
+      "source_ids": [
+        "migration",
+        "snapshot",
+        "resource"
+      ]
+    },
+    {
+      "summary": "Existing validation and persistence results drive a transient event/form and exact report-target context. The single rendered alert is described by its implicated actual controls and form/group; only individually identified failures are marked invalid. Stale or general recovery is associated at its originating form without marking valid controls invalid. Quiz feedback is uniquely associated by block; required activity and upload errors remain linked to their actual control groups. No new focus stealing, validation rule, storage, business or production authority. One outer main landmark spans each meaningful workspace screen, without nesting a player main.",
+      "source_ids": [
+        "validation_ui",
+        "live",
+        "template",
+        "studio",
+        "manage_ui",
+        "player",
+        "live_test",
+        "management_test",
+        "player_test",
+        "browser_test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/learning/workspace_test.exs",
+      "cases": [
+        "a signed session persists nested string keys and rejects stale saves",
+        "a different session cannot read, create or overwrite another workspace"
+      ],
+      "proves": "Exact workspace isolation and optimistic persistence.",
+      "limits": "Synthetic TEST data; not production identity/session security.",
+      "source_ids": [
+        "workspace_test",
+        "resource",
+        "domain"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/course_test.exs",
+      "cases": [
+        "round trip imports a fresh course with new ids and preserves content and schedule",
+        "a structurally valid quiz draft may import, but publication requires nonblank feedback",
+        "imported topics and submissions must have names for their published controls",
+        "URL allowlist rejects script schemes and local traversal"
+      ],
+      "proves": "Strict structure, new IDs, bounded URL and publication required controls.",
+      "limits": "Source tests only until current exact run; not rights/semantic assessment.",
+      "source_ids": [
+        "course_test",
+        "course"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/editor_test.exs",
+      "cases": [
+        "a nested block can be added, edited, moved and removed without changing its sibling",
+        "modules, lessons and topics move within their own parent",
+        "the library renders each editor and rejects unsafe media"
+      ],
+      "proves": "Scoped tree ordering/edits and media field guards.",
+      "limits": "No human keyboard or screen reader assertion.",
+      "source_ids": [
+        "editor_test",
+        "editor",
+        "studio"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/management_test.exs",
+      "cases": [
+        "only confirmed synthetic rows are added once, with conflicts visible before import",
+        "editions preserve snapshots and validate dates, access and membership",
+        "publication cannot snapshot an imported quiz until its feedback is corrected",
+        "review uses the member's published submission, keeping reflections and notes private",
+        "relative drip starts on enrolment even if the first lesson opens later",
+        "repeated edition and feedback forms associate errors only with the originating target"
+      ],
+      "proves": "Versioned publish, date validation, synthetic roster, scoped review and exact originating repeated-form error association.",
+      "limits": "No real roster/provider/role approval.",
+      "source_ids": [
+        "management_test",
+        "management",
+        "course",
+        "validation_ui",
+        "manage_ui"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/progress_test.exs",
+      "cases": [
+        "calendar, prerequisite, membership and expiry are independent",
+        "a late joiner keeps the shared day but relative release uses their own start",
+        "wrong answers are retained, successful retries never duplicate progress",
+        "a previously stored unreadable image cannot satisfy a required submission"
+      ],
+      "proves": "Availability, retries, correct activity and completion behavior.",
+      "limits": "Synthetic attempts, not native Programme/prescribed health progress.",
+      "source_ids": [
+        "progress_test",
+        "progress",
+        "image"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/submission_image_test.exs",
+      "cases": [
+        "small compressed files still have a decoded pixel limit"
+      ],
+      "proves": "Actual decoder cap even for small compressed image.",
+      "limits": "Sample fixture only; no real upload retention or production safety certification.",
+      "source_ids": [
+        "image_test",
+        "image"
+      ]
+    },
+    {
+      "path": "test/new_you/learning/examples_test.exs",
+      "cases": [
+        "seeds synthetic Mia progress in the scheduled challenge",
+        "includes the requested demo lesson activities and video transcript"
+      ],
+      "proves": "Existing seeded drafts remain publication-ready, synthetic partial journey only.",
+      "limits": "50-day-labelled example contains three lessons, not an implemented full 50-day delivery.",
+      "source_ids": [
+        "examples_test",
+        "examples"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/learning_live_test.exs",
+      "cases": [
+        "an imported draft without a cover cannot create an edition until corrected",
+        "an imported quiz lacking feedback cannot create an edition until corrected",
+        "Manage rejects malformed and impossible start dates with bilingual actionable feedback",
+        "publication rejects unnamed topic and image controls until names are supplied",
+        "Manage validation and stale workspace recovery keep their precise EN/AF messages",
+        "reviewing a finished lesson preserves the saved unfinished lesson after reload",
+        "saved work survives reload, retries produce one certificate and another browser is isolated",
+        "unreadable uploads cannot complete the only required activity or earn a certificate",
+        "a second image activity stays selected during upload and feedback is visible on replay",
+        "preview and publication apply the current edit to the draft before leaving",
+        "preview and publish keep incomplete numbers and empty covers in the editor",
+        "an invalid pending change blocks navigation and can be discarded in Afrikaans",
+        "form actions validate the selected editor item and reject stale or unknown submissions",
+        "form-associated actions validate selected lesson and block fields in both languages",
+        "form action preserves current fields when a stale workspace save fails",
+        "every meaningful learning screen has one unnested main landmark in both languages"
+      ],
+      "proves": "Source-linked regression witnesses for UI event, direct selected-current-form actions and localized validation without prior change acknowledgement, failed save/reload, publication, independent browser scope, recovery, named controls and image/certificate behavior. Bilingual semantic checks cover the single main landmark, explicit error-summary/control and group association, unrelated/cleared/stale negatives and image-upload accessibility.",
+      "limits": "Current revision runtime and human accessibility verification remain pending; LiveView automation is not actual human acceptance.",
+      "source_ids": [
+        "live_test",
+        "live",
+        "player",
+        "manage_ui",
+        "studio",
+        "validation_ui",
+        "template"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/learning_labels_test.exs",
+      "cases": [
+        "learners with the same name remain identifiable in the selector and management feedback",
+        "progress, saved lessons and certificates identify editions with the same name"
+      ],
+      "proves": "Distinguishing synthetic learner and edition metadata in bilingual views.",
+      "limits": "Component-level evidence, not screen reader or real identity.",
+      "source_ids": [
+        "labels_test",
+        "template",
+        "text",
+        "manage_ui"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/learning_player_test.exs",
+      "cases": [
+        "preview is read only and allows draft navigation",
+        "outline numbers continue across modules independently of release days",
+        "preview and playback keep one video and transcript in topic order in each layout",
+        "certificate identifies learner and course and offers printing",
+        "quiz and required activity errors link to their own controls in both languages"
+      ],
+      "proves": "Preview, ordered layout, certificate presentation and exact bilingual quiz/required-activity error association with unrelated and corrected-state negatives.",
+      "limits": "Component contract only; no manual accessibility or real certificate authority.",
+      "source_ids": [
+        "player_test",
+        "player",
+        "validation_ui"
+      ]
+    },
+    {
+      "path": "test/new_you_web/privacy_telemetry_test.exs",
+      "cases": [
+        "learning mounts and events keep the original request and Identity session out of the socket",
+        "production compiles neither guide dispatch nor its sessionless transport",
+        "the dedicated guide transport never reads the browser session"
+      ],
+      "proves": "Dedicated render/transport isolation and substituted PROD behavior.",
+      "limits": "Not production-grade penetration testing; dormant schema still exists if migrated.",
+      "source_ids": [
+        "privacy_test",
+        "dispatch",
+        "socket",
+        "web_boundary",
+        "route"
+      ]
+    },
+    {
+      "path": "test/new_you_web/security/authentication_reachability_test.exs",
+      "cases": [
+        "router exposes only the reviewed public, registration and explicit proof endpoints"
+      ],
+      "proves": "Updated route inventory and unchanged fail-closed boundary.",
+      "limits": "No new native product entry.",
+      "source_ids": [
+        "reachability_test",
+        "route"
+      ]
+    },
+    {
+      "path": "test/assets/learning_studio_browser.mjs",
+      "cases": [
+        "Studio preserved incomplete numbers and blank covers on Preview and Publish",
+        "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
+        "Studio header actions submit current fields in English and Afrikaans; implicit Enter stays in Save",
+        "Manage input witness",
+        "Manage submit witness",
+        "Manage stale substep",
+        "Manage tab visibility",
+        "Studio accessibility witness",
+        "Manage accessibility witness",
+        "Learning has one unnested main landmark"
+      ],
+      "proves": "Sandboxed loopback Chrome regression script checks actual edited Studio fields and real submitter intent, immediate Preview/Publish without pending-change wait, implicit Save and exclusive resulting screen/error; Manage verifies explicit intended-tab foreground visibility, prior unlock, exact entered fields/native validity, actual submitter, exact acknowledged roster/error and email multiplicity across invalid/valid/winner/stale/reload/retry, with distinct navigation/substep evidence. Actual DOM witnesses additionally check native associated labels, one nonnested main, unique alert ID, exact control/form links and group versus individual invalid state.",
+      "limits": "Current exact accessibility successor execution pending; prior private 310a09f4 full targeted browser journey passed but cannot transfer after source changes. Historical cover/Manage/protocol causes remain unproven. Automated DOM witnesses do not replace actual human keyboard/screen-reader/interaction proof.",
+      "source_ids": [
+        "browser_test",
+        "live",
+        "studio",
+        "manage_ui",
+        "validation_ui",
+        "template"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Extend the synthetic workspace via existing Course/Editor/Management/Progress contracts and scoped Workspace save. Preserve exact snapshot/version/member boundaries, named interactive controls, locale, failure semantics and production exclusions.",
+      "source_ids": [
+        "domain",
+        "course",
+        "editor",
+        "management",
+        "progress",
+        "live"
+      ]
+    },
+    {
+      "summary": "WELL-466 DEV/TEST Operations/50-day stacked journey may use this base only after independent integration and exact new stack verification; actual native Programmes/Studio business roles and release remain separately governed.",
+      "source_ids": [
+        "identity_boundary",
+        "domain",
+        "route",
+        "examples"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Use existing Phoenix dedicated design-system transport and fresh render boundary instead of exposing ordinary session, new production route or a separate database service. Use existing AshPostgres/NewYou.Repo and policy-scoped owner save.",
+      "source_ids": [
+        "route",
+        "socket",
+        "web_boundary",
+        "resource"
+      ]
+    },
+    {
+      "summary": "Reuse existing player and editor component structure and preserved bilingual text, response/feedback handling, accessible native controls and current visual system, without implying GUI role authority.",
+      "source_ids": [
+        "studio",
+        "manage_ui",
+        "player",
+        "text"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not wire production routes, actual Account/PMR health data, commercial grants, external invitations/providers, governed Programme rename/publication entitlement or production authorization into this synthetic workspace under WELL-465.",
+      "source_ids": [
+        "domain",
+        "resource",
+        "route",
+        "identity_boundary"
+      ]
+    },
+    {
+      "summary": "Do not treat structural import, sample media signature, stale UI text, a browser-local completion click or a fixture label as accepted publication/completion/release authority. Validate ready snapshot and exact owned persisted outcome.",
+      "source_ids": [
+        "course",
+        "management",
+        "progress",
+        "image",
+        "live"
+      ]
+    },
+    {
+      "summary": "Do not bypass the optimistic version check or use client learner IDs as workspace actor; retain exact source-bound evidence, user-visible stale failure, and reload from committed truth.",
+      "source_ids": [
+        "resource",
+        "domain",
+        "live"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Descriptive source and test locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending. Previous 310a09f4 targeted real browser and other predecessor receipts cannot transfer after accessibility source changes. Historical exact application or CDP causes remain unproven. No runtime result claimed by authoring this map.",
+    "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-466 is separate and held until resulting-main base proof.",
+    "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
+    "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
+    "PROD routes/actions and dedicated transport are excluded, while the unconditionally applied migration adds a dormant workspace table. Production retention/deletion, production-grade permissions, scale/resource use and real-user media safety are not certified."
+  ],
+  "follow_up_tickets": [
+    "WELL-466"
+  ],
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/learning.ex",
+      "symbol": "defmodule NewYou.Learning do",
+      "sha256": "e3acbfc19e3ad461e5e7e1b26a9e5bbff86f0453a0327199bc260ba7e3a97946"
+    },
+    {
+      "id": "resource",
+      "path": "lib/new_you/learning/workspace.ex",
+      "symbol": "defmodule NewYou.Learning.Workspace do",
+      "sha256": "a3792c64b7b5bd091f7da5a4709256fa22fcb4975b7271f64c1b64439c456cd1"
+    },
+    {
+      "id": "migration",
+      "path": "priv/repo/migrations/20261228144611_add_learning_workspaces.exs",
+      "symbol": "create table(:learning_workspaces",
+      "sha256": "32e3aba67b78975ef86c5b539cd10cb77a5d123b18677755fc9bd263df4d38a5"
+    },
+    {
+      "id": "snapshot",
+      "path": "priv/resource_snapshots/repo/learning_workspaces/20261228144612.json",
+      "symbol": "\"table\": \"learning_workspaces\"",
+      "sha256": "f4c299531204e9ccf97d89604878abda9a7d956a37424bba8654ac713d7a1463"
+    },
+    {
+      "id": "identity_boundary",
+      "path": "lib/new_you/identity/reconciliation.ex",
+      "symbol": "Learning workspaces contain synthetic participants",
+      "sha256": "c112708652a975939cf63c763e487547432c7c613adc55508348b3fd03b726cb"
+    },
+    {
+      "id": "route",
+      "path": "lib/new_you_web/router.ex",
+      "symbol": "live \"/learn\", LearningLive, :home",
+      "sha256": "fc9d34c571c0473cdb8d68cf3032805e92626372f731623db16be1617f40cb73"
+    },
+    {
+      "id": "dispatch",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "request_path: \"/dev/learn\", query_string: \"\"",
+      "sha256": "d26f933effaaf98b7b08fa5b18633b596cc68d82280b20e09d6aa3b76e286e35"
+    },
+    {
+      "id": "web_boundary",
+      "path": "lib/new_you_web/design_system_boundary.ex",
+      "symbol": "def render(conn, session) do",
+      "sha256": "79dfe04868e46f387f1f98903b32be002a066f0cebc2ef5fd5c3809689c4d350"
+    },
+    {
+      "id": "socket",
+      "path": "lib/new_you_web/endpoint.ex",
+      "symbol": "socket \"/dev/design-system/live\", Phoenix.LiveView.Socket",
+      "sha256": "c5ab266113b50b3cb0db369460222217246356f960a6938d87a6960c9cdf3041"
+    },
+    {
+      "id": "course",
+      "path": "lib/new_you/learning/course.ex",
+      "symbol": "def ready?(course, access_days) do",
+      "sha256": "7ca550ad4ef4c6a0d4a2c8feb5808d8e279dc59a694fa5eeec3a303a30f0a078"
+    },
+    {
+      "id": "editor",
+      "path": "lib/new_you/learning/editor.ex",
+      "symbol": "defmodule NewYou.Learning.Editor do",
+      "sha256": "c3e8229a62c6257346b3f8dd856383a3efd18999b1949c95394817fc61e9e03b"
+    },
+    {
+      "id": "management",
+      "path": "lib/new_you/learning/management.ex",
+      "symbol": "def change(data, ui, \"manage-create\", params, today)",
+      "sha256": "863e33ef9cf0a0f357f434f100b95b03c2b6588034d6d0116e19b59d4abfc356"
+    },
+    {
+      "id": "progress",
+      "path": "lib/new_you/learning/progress.ex",
+      "symbol": "def status(edition, attempt, lesson, today) do",
+      "sha256": "8a3da2dd3685285301f7b29a54dee538b4069baa3d453c31965a531c00a81b2a"
+    },
+    {
+      "id": "image",
+      "path": "lib/new_you/learning/submission_image.ex",
+      "symbol": "defmodule NewYou.Learning.SubmissionImage do",
+      "sha256": "3718cf509488e10bf2811e6d4fb40eac47a5568d5323a75d800a10beb9c5ebe5"
+    },
+    {
+      "id": "text",
+      "path": "lib/new_you/learning/text.ex",
+      "symbol": "def t(\"af\", _, af), do: af",
+      "sha256": "dc854fe1d577ea66359672e8da41ce6f6cb1a13f960d0a3fe3179235c1e7640c"
+    },
+    {
+      "id": "examples",
+      "path": "lib/new_you/learning/examples.ex",
+      "symbol": "def seed(today) do",
+      "sha256": "355fd073fb1111e2986ec0cd52f33a8d5ecab34605bd8818dcf60dca196c68f6"
+    },
+    {
+      "id": "live",
+      "path": "lib/new_you_web/live/learning_live.ex",
+      "symbol": "defmodule NewYouWeb.LearningLive do",
+      "sha256": "29b546de8b2473ab7ede7949a442e65254a42254047f3c06fc73eaa56f092ef0"
+    },
+    {
+      "id": "template",
+      "path": "lib/new_you_web/live/learning_live.html.heex",
+      "symbol": "id=\"learning\"",
+      "sha256": "feb6e9f86a81b529bb7ca311af266a23d6038363d1801c2c821405017c1729ec"
+    },
+    {
+      "id": "studio",
+      "path": "lib/new_you_web/live/learning_studio.ex",
+      "symbol": "def editor(assigns) do",
+      "sha256": "80bc284728673f71390998c00d01dcdfad378f54ab1c6f9e1819d631a4685d49"
+    },
+    {
+      "id": "manage_ui",
+      "path": "lib/new_you_web/live/learning_management.ex",
+      "symbol": "def error_message(lang, message) do",
+      "sha256": "b97e10deed355c39168ef4e38d5267a0f4ed9a473be309f423414f70c77cfc2a"
+    },
+    {
+      "id": "player",
+      "path": "lib/new_you_web/live/learning_player.ex",
+      "symbol": "defmodule NewYouWeb.LearningPlayer do",
+      "sha256": "ddfc80dbef69f32221faa519790cbeb9e322172ac0239dc794bf84faafbd4b0e"
+    },
+    {
+      "id": "workspace_test",
+      "path": "test/new_you/learning/workspace_test.exs",
+      "symbol": "a signed session persists nested string keys and rejects stale saves",
+      "sha256": "4b59c95ec34c32f6ae21b646e16582a9fb415e4bd9f3165e37167dd1bb102f61"
+    },
+    {
+      "id": "course_test",
+      "path": "test/new_you/learning/course_test.exs",
+      "symbol": "imported topics and submissions must have names for their published controls",
+      "sha256": "e19d60c6e19a3e7f2094cf98327fc62dc93143e54e8e39b75ee67f38172ad105"
+    },
+    {
+      "id": "editor_test",
+      "path": "test/new_you/learning/editor_test.exs",
+      "symbol": "modules, lessons and topics move within their own parent",
+      "sha256": "f493e0f296f67c4bc07670e8b559d409b896a443ff076c38816c989559c4a4f6"
+    },
+    {
+      "id": "management_test",
+      "path": "test/new_you/learning/management_test.exs",
+      "symbol": "publication cannot snapshot an imported quiz until its feedback is corrected",
+      "sha256": "51ca41620534bf0383d86267591e42a68773266702c54cfccd4800cbea819b90"
+    },
+    {
+      "id": "progress_test",
+      "path": "test/new_you/learning/progress_test.exs",
+      "symbol": "wrong answers are retained, successful retries never duplicate progress",
+      "sha256": "7c653ace702408346817e637676c678e67e5cb7835cdcc40c6d10ffc1d649f6b"
+    },
+    {
+      "id": "image_test",
+      "path": "test/new_you/learning/submission_image_test.exs",
+      "symbol": "small compressed files still have a decoded pixel limit",
+      "sha256": "57fd0167e294af7f4836fd587874e0aacaa3e2912831fe05dd6743e0392cd6c7"
+    },
+    {
+      "id": "examples_test",
+      "path": "test/new_you/learning/examples_test.exs",
+      "symbol": "seeds synthetic Mia progress in the scheduled challenge",
+      "sha256": "1ceb3fe924fe03f56dce584efe240de4081b929ba8a5c4bf7c53adfe3b236546"
+    },
+    {
+      "id": "live_test",
+      "path": "test/new_you_web/live/learning_live_test.exs",
+      "symbol": "Manage validation and stale workspace recovery keep their precise EN/AF messages",
+      "sha256": "8e85ae4838b5d834f5a2ebdd32ec91c10434c7a46e0f798c0a51b7ab6501a20b"
+    },
+    {
+      "id": "labels_test",
+      "path": "test/new_you_web/live/learning_labels_test.exs",
+      "symbol": "learners with the same name remain identifiable",
+      "sha256": "9c0e43c6302dd4a09ba2db522e803a1835ac3373d8665a40fc7374f4028e1029"
+    },
+    {
+      "id": "player_test",
+      "path": "test/new_you_web/live/learning_player_test.exs",
+      "symbol": "preview is read only and allows draft navigation",
+      "sha256": "5a05057e52761e29ec186fb55ceae11558f3edd55df1b4979bf4795ee4bc169a"
+    },
+    {
+      "id": "privacy_test",
+      "path": "test/new_you_web/privacy_telemetry_test.exs",
+      "symbol": "learning mounts and events keep the original request and Identity session out of the socket",
+      "sha256": "7f186bff07201dfb5a5adfc1355efed8331d28f205174a1463242d4ec344d8cd"
+    },
+    {
+      "id": "reachability_test",
+      "path": "test/new_you_web/security/authentication_reachability_test.exs",
+      "symbol": "{:get, \"/dev/learn\", Phoenix.LiveView.Plug, :home}",
+      "sha256": "489cfa70bb99c1a667bf60874bd866c3ff4a1ae51dcb70d09e57fed4f80842bb"
+    },
+    {
+      "id": "browser_test",
+      "path": "test/assets/learning_studio_browser.mjs",
+      "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
+      "sha256": "fc796aca06fe5988d4663d600794409eb62444e585d265585d2277ba85dfda6e"
+    },
+    {
+      "id": "validation_ui",
+      "path": "lib/new_you_web/live/learning_validation.ex",
+      "symbol": "defmodule NewYouWeb.LearningValidation do",
+      "sha256": "425d7a84e4fb4f99e821e876a2c9b79e742182ea3127725ce1583b83ec2b574f"
+    }
+  ]
+}

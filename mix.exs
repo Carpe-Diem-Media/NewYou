@@ -149,7 +149,8 @@ defmodule NewYou.MixProject do
       {:req, "== 0.7.5"},
       {:dns_cluster, "~> 0.3.0"},
       {:bandit, "~> 1.5"},
-      {:ex_dna, "~> 1.5.4", only: [:dev, :test], runtime: false}
+      {:ex_dna, "~> 1.5.4", only: [:dev, :test], runtime: false},
+      {:vix, "== 0.46.0", only: [:dev, :test]}
     ]
   end
 
