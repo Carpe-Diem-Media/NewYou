@@ -1079,6 +1079,146 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     )
   end
 
+  for locale <- ~w(en af) do
+    @version_locale locale
+    test "AC006 a fictional 25-question draft survives a 37-question successor (#{locale})" do
+      locale = @version_locale
+      {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+      old_subject = variable_question_bank(1, 25)
+      new_subject = variable_question_bank(2, 37)
+      path = "/participant/#{locale}"
+
+      with_publication(old_subject, fn f, old_binding ->
+        {old_paid, original, original_credit} =
+          PaidFixtureBundle.with_paid_bundle(fn paid ->
+            allow_attempts(paid)
+            owner = paid.recipient
+            page = start_variable_journey(owner, locale)
+            assert_variable_question(page, locale, 1, 25, old_subject)
+            page |> form("#assessment-question", choice: choice(page, 1)) |> render_submit()
+            assert has_element?(page, "#assessment-save-status", copy.saved)
+
+            assert {:ok,
+                    %{binding: ^old_binding, revision: 1, answers: %{"q1" => "o2"}} = original} =
+                     Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+            assert original.answers == %{"q1" => "o2"}
+            assert Enum.map(original.questions, & &1.id) == old_subject["scored"]
+            credit = assessment_credit(paid)
+            assert credit.state == :held_unconsumed and is_binary(credit.claim_id)
+
+            assert {:error, {:redirect, %{to: ^path}}} =
+                     page |> element(~s(button[phx-click="home"])) |> render_click()
+
+            {paid, original, credit}
+          end)
+
+        assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, old_binding)
+        next_binding = approved(f, new_subject)
+        refute next_binding.digest == old_binding.digest
+
+        PaidFixtureBundle.with_paid_bundle(fn paid ->
+          allow_attempts(paid)
+          refute paid.recipient.account_id == old_paid.recipient.account_id
+          refute paid.accepted.purchase_id == old_paid.accepted.purchase_id
+          assert_start_denied(paid, locale)
+
+          assert {:ok, ^next_binding} = Temperament.publish_candidate(f.publisher, next_binding)
+
+          assert {:error, :unavailable} =
+                   Temperament.start_attempt(paid.recipient.credentials, %{
+                     purchase_id: paid.accepted.purchase_id,
+                     author_id: f.author.id,
+                     operation_id: Ecto.UUID.generate(),
+                     locale: locale,
+                     binding: old_binding
+                   })
+
+          assert {[], %{claim_id: nil}} = assessment_snapshot(paid)
+          new_page = start_variable_journey(paid.recipient, locale)
+          assert_variable_question(new_page, locale, 1, 37, new_subject)
+
+          assert {:ok, %{binding: ^next_binding, revision: 0, answers: %{}} = new_screen} =
+                   Temperament.participant_assessment(paid.recipient.credentials, locale, :screen)
+
+          assert new_screen.answers == %{}
+          assert length(new_screen.questions) == 37
+          assert Enum.map(new_screen.questions, & &1.id) == new_subject["scored"]
+          assert hd(new_screen.questions).id == "q26"
+          refute new_screen.id == original.id
+
+          fresh = new_session(old_paid.recipient)
+          {:ok, home, _} = live(signed_in(fresh, locale), path)
+          assert has_element?(home, "#assessment-continue")
+          refute has_element?(home, "#assessment-start")
+
+          {:ok, resumed, _} = live(signed_in(fresh, locale), path <> "/assessment")
+          assert_variable_question(resumed, locale, 2, 25, old_subject)
+
+          assert has_element?(
+                   resumed,
+                   "#assessment-deadline[datetime='#{DateTime.to_iso8601(original.deadline)}']"
+                 )
+
+          resumed |> element(~s(button[phx-click="back"])) |> render_click()
+          assert_variable_question(resumed, locale, 1, 25, old_subject)
+          assert has_element?(resumed, "#assessment-question label:nth-of-type(2) input:checked")
+
+          assert {:ok, ^original} =
+                   Temperament.participant_assessment(fresh.credentials, locale, :screen)
+
+          assert %{right_id: right, claim_id: claim} =
+                   Ash.get!(Temperament.Attempt, original.id, authorize?: false)
+
+          assert {right, claim} == {original_credit.id, original_credit.claim_id}
+          assert assessment_credit(old_paid) == original_credit
+        end)
+      end)
+    end
+  end
+
+  defp variable_question_bank(version, count) do
+    seed = package(version)
+    ids = Enum.map(1..count, &"q#{&1}")
+    order = if version == 1, do: ids, else: Enum.drop(ids, 25) ++ Enum.take(ids, 25)
+
+    # Actual TEST publication deliberately accepts only the existing closed
+    # neutral vocabulary. Distinguish versions by the trusted pin, IDs and order.
+    Enum.reduce(~w(questions en af), %{seed | "scored" => order}, fn key, acc ->
+      Map.put(acc, key, Map.new(ids, &{&1, seed[key]["q1"]}))
+    end)
+  end
+
+  defp start_variable_journey(owner, locale) do
+    path = "/participant/#{locale}"
+    {:ok, home, _} = live(signed_in(owner, locale), path)
+    assert has_element?(home, "#assessment-start")
+    assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+    {:ok, page, _} = live(signed_in(owner, locale), path <> "/assessment")
+    page
+  end
+
+  defp assert_variable_question(page, locale, n, count, subject) do
+    heading = if locale == "en", do: "Question #{n} of #{count}", else: "Vraag #{n} van #{count}"
+    qid = Enum.at(subject["scored"], n - 1)
+    question = subject[locale][qid]
+    other = if locale == "en", do: "af", else: "en"
+    assert has_element?(page, "#assessment-question-heading", heading)
+    assert has_element?(page, "#assessment-question legend", question["text"])
+    refute has_element?(page, "#assessment-question legend", subject[other][qid]["text"])
+    assert length(Regex.scan(~r/name="choice" value=/, render(page))) == 4
+
+    for {oid, option} <- question["options"] do
+      assert has_element?(page, "#assessment-question label", option["text"])
+
+      refute has_element?(
+               page,
+               "#assessment-question label",
+               subject[other][qid]["options"][oid]["text"]
+             )
+    end
+  end
+
   test "a signed-out browser does not retain protected questions through page controls" do
     fixture(fn paid, _, _ ->
       participant = paid.recipient

@@ -120,6 +120,17 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
 .desk #bmi-preview :focus-visible { outline-color: var(--context-focus); }
 
 .desk__split > :only-child { grid-column: 1 / -1; }
+
+.participant-preview .meal-photo {
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+.participant-preview .water-log { @apply flex flex-wrap gap-design-xs; color: var(--primary); }
+.participant-preview .water-log span { width: var(--text-heading-md); block-size: var(--text-heading-md); }
+.participant-preview .desk summary { cursor: pointer; }
+.participant-preview .desk details[open] > summary { margin-bottom: var(--space-sm); }
 .pricing-workspace {
   display: grid;
   min-width: 0;

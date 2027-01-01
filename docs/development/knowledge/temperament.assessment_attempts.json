@@ -12,8 +12,8 @@
     "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "d17254c0cdbc28318f57c8371f5f8076c414c133",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
+    "git_sha": "d974b879138324620b3c378f53e46d4630514d89",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor."
   },
   "sources": [
     {
@@ -206,7 +206,7 @@
       "id": "participant_route",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "protected_live_request",
-      "sha256": "3d8ec9f695745194f0f1aef59b66116f6322727d7244318f9a7b68baba98c486"
+      "sha256": "cf722ff8a91a09afc29d450cb638ecca9dca140b0bbc129626eff2c94abecac1"
     },
     {
       "id": "participant_transport",
@@ -230,7 +230,7 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "8cdb6c0a4fc78381a51f40d504398ef7534b76df04cc53a1b32cc1ccd9bf9fa8"
+      "sha256": "0f32474766ca024be8c2f6933d9db0f0905bbfb7cfd6622609b554405d512aaf"
     },
     {
       "id": "participant_browser",
@@ -777,9 +777,10 @@
         "ordinary empty submit in a stale tab",
         "R3-450-1 owner rejection, retained valid selection and one successful retry in EN and AF",
         "checking progress keeps a compatible unsaved selection and its Home warning",
-        "malformed and replayed saves alongside a valid edit cannot duplicate its effect"
+        "malformed and replayed saves alongside a valid edit cannot duplicate its effect",
+        "AC006 a fictional 25-question draft survives a 37-question successor"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim. The fictional variable-size regression exercises both EN and AF through actual owner Start, confirmed save, Home and fresh resume. New admission rejects the retired binding and opens the eligible 37-question successor; the old 25-question pin, selected answer, original deadline, revision and credit claim remain unchanged.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
       "source_ids": [
         "participant_test",
