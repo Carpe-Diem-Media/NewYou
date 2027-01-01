@@ -282,10 +282,12 @@ defmodule NewYouWeb.ParticipantLive do
           <% :health -> %>
             <section id="participant-health" class="desk__panel">
               <h2>{@t.("Your information", "Jou inligting")}</h2>
-              <p>{@t.(
-                "Sample profile only. No real health record is read or updated.",
-                "Slegs ’n voorbeeldprofiel. Geen werklike gesondheidsrekord word gelees of opgedateer nie."
-              )}</p>
+              <p>
+                {@t.(
+                  "Sample profile only. No real health record is read or updated.",
+                  "Slegs ’n voorbeeldprofiel. Geen werklike gesondheidsrekord word gelees of opgedateer nie."
+                )}
+              </p>
               <details :for={
                 {label, value} <- [
                   {@t.("Goals", "Doelwitte"), @t.("Regular meals", "Gereelde etes")},
@@ -306,10 +308,12 @@ defmodule NewYouWeb.ParticipantLive do
           <% :care -> %>
             <section id="participant-care" class="desk__panel">
               <h2>{@t.("Meal preparation", "Maaltydvoorbereiding")}</h2>
-              <p>{@t.(
-                "Fictional care history only. Nothing has been shared with a real professional.",
-                "Slegs fiktiewe sorggeskiedenis. Niks is met ’n werklike professionele persoon gedeel nie."
-              )}</p>
+              <p>
+                {@t.(
+                  "Fictional care history only. Nothing has been shared with a real professional.",
+                  "Slegs fiktiewe sorggeskiedenis. Niks is met ’n werklike professionele persoon gedeel nie."
+                )}
+              </p>
               <ol class="desk__steps">
                 <li>
                   {@t.(
