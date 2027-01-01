@@ -32,7 +32,7 @@ Open either local HTML file in a fresh browser profile. Use fictional examples o
 
 The sanitized review copy retains 88 USDA FoodData Central records, sample measures and a fictional product. Counts and search results differ from the full local originals. The patch holds the two differences between entry points.
 
-**Media scope.** The twelve embedded JPEGs and one embedded font from the historical walkthrough are omitted, not licensed by this archive. Their twelve image slots use a single original, locally generated placeholder (`media-omitted.svg`), and the font uses the system fallback. Existing Heroicons MIT and historical Inter OFL attribution notices are retained. No embedded photo or font is shipped, and no original media rights, clinical method or release approval is asserted. Visual fidelity to the historical photos and font is deliberately not preserved.
+**Media scope.** The twelve embedded JPEGs and one embedded font from the historical walkthrough are omitted, not licensed by this archive. Their twelve image slots use a single original, locally generated placeholder (`media-omitted.svg`), and the font uses the system fallback. Existing Heroicons MIT and historical Inter OFL attribution notices are retained. No embedded photo or font is shipped, and no original media rights, clinical method or release approval is asserted. Visual fidelity to the historical photos and font is deliberately not preserved. The dated design and walkthrough notes describe the historical originals; their references to Unsplash or NewYou photographs and earlier v1/v2/v3 files do not assert that any of those assets ship in this sanitized archive.
 
 The following digests identify this sanitized review copy (including the reconstructed participant entry):
 
