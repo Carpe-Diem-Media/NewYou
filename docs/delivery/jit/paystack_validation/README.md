@@ -1,13 +1,15 @@
-# NewYou Paystack Pre-JIT — Current Working Context v1.0.8
+# NewYou Paystack Pre-JIT — Current Working Context v1.0.9
 
-- **Status:** WORKING / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-344)
+- **Status:** WORKING / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-22)
 - **Patch character:** EVIDENCE RECONCILIATION ONLY — no provider request, no new provider semantics, no Product or Architecture change, no EV case change
-- **Repository baseline:** `caf598bbaebd28ee1723a4a0202ef53ad9ab3eaa`
+- **Repository baseline:** `c20000e5885324d6a8847e689ae3173a726f02b3`
 - **Provider validation status:** `OQ-004 / FP-002 APPLICABLE SCOPE — BLOCKED ON EMPIRICAL TESTS`
 - **Product authority:** DEC-314 and Product §21R.2 settle G-01. EV-049 controlled non-attribution proof passed. Conditional release confirmation remains open.
 - **Deep provenance ledger:** `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md`
 
-WELL-344 publishes the [WELL-22 adjudication](https://app.plane.so/symphony-development/browse/WELL-22#comment-eefbc2f8-5c83-4db7-89f2-e776e429bbc9) for EV-054 only. The enabled internal TEST path passes the Privacy/Audit contract. See [evidence index §16](NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.7.md#16-ev-054-internal-dispute-evidence-17-december-2026) for G-10 scope and outstanding release obligations. No new run took place.
+WELL-22 publishes only the [EV-005 equivalence adjudication](https://app.plane.so/symphony-development/browse/WELL-22#comment-db0f96c5-26b6-4b9d-af61-1b0d89edc052) for the selected TEST non-acknowledgement and redelivery stage. The predecessor's NOT_EXECUTED row becomes PASS. See [evidence index §17](NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.8.md#17-ev-005-selected-non-acknowledgement-equivalence-20-december-2026). No new run, broader promotion, provider action or release authority.
+
+WELL-344 published the [WELL-22 adjudication](https://app.plane.so/symphony-development/browse/WELL-22#comment-eefbc2f8-5c83-4db7-89f2-e776e429bbc9) for EV-054 only. The enabled internal TEST path passes the Privacy/Audit contract. See [evidence index §16](NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.7.md#16-ev-054-internal-dispute-evidence-17-december-2026) for G-10 scope and outstanding release obligations. No new run took place.
 
 WELL-339 records only the EV-021 actual HTTP-stack PASS under the [WELL-334 certification](https://app.plane.so/symphony-development/browse/WELL-334#comment-c6ff2113-e6e7-4dc2-9d63-7fb148c72ae3). See evidence index §15 for the scope and review history.
 
@@ -17,25 +19,25 @@ WELL-196 records EV-043/044 PASS and EV-055 PASS for the internal three-feed cas
 
 ## Execution summary (derived)
 
-| Measure | v1.0.8 value |
+| Measure | v1.0.9 value |
 |---|---:|
 | Cases with any executed stage | 42 / 59 |
-| Fully satisfied cases | 27 / 59 |
-| Executed stage slots | 53 / 85 |
+| Fully satisfied cases | 28 / 59 |
+| Executed stage slots | 54 / 85 |
 | Stage dispositions: `FAIL` | 0 |
 | Stage dispositions: `GOVERNED_NA` | 4 |
 | Stage dispositions: `INCONCLUSIVE` | 6 |
-| Stage dispositions: `NOT_EXECUTED` | 28 |
-| Stage dispositions: `PASS` | 47 |
+| Stage dispositions: `NOT_EXECUTED` | 27 |
+| Stage dispositions: `PASS` | 48 |
 
 ## Start here
 
 For ordinary FP-002 planning or JIT work, load these files in this order:
 
 1. `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` — current effective semantics and invariants; unchanged.
-2. `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.7.md` — open blockers split by stage reconciliation, provider mechanics, Phase 8, and release, with owner tickets.
-3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.8.md` — routing (Wave, Execution Stage, Gate Effect) and the per-stage disposition table, with Master Gate flags in §5.
-4. `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.7.md` — Paystack documentary sources, run register (`RUN-nn`), owner-attested statements and scope limits.
+2. `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.8.md` — open blockers split by stage reconciliation, provider mechanics, Phase 8, and release, with owner tickets.
+3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.9.md` — routing (Wave, Execution Stage, Gate Effect) and the per-stage disposition table, with Master Gate flags in §5.
+4. `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.8.md` — Paystack documentary sources, run register (`RUN-nn`), owner-attested statements and scope limits.
 
 Superseded working files (v1.0.2 gap register, manifest, evidence index, and this README at v1.0.2) are preserved unchanged. Do not use them for current routing.
 
@@ -43,7 +45,7 @@ Superseded working files (v1.0.2 gap register, manifest, evidence index, and thi
 
 Before executing any empirical case, load its exact `### PAYSTACK-EV-...` definition from the deep v0.11.0 ledger unless the full setup, PASS and FAIL definition has been promoted into the empirical manifest. The one-line purpose in the manifest is not enough to invent a test procedure.
 
-Use the compact contract for semantics, the v1.0.8 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
+Use the compact contract for semantics, the v1.0.9 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
 
 ## What v1.0.3 changed
 
@@ -90,21 +92,24 @@ The v1.0.2 bundle column preserves original digests. The repository column cover
 | `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.5.md` | — | `716910add5362a3e2a8ed4d71b37cb8ae139b4611a3f4d2932d0d26e184a22c7` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.6.md` | — | `78e336b6cc5b61dc8b5ac2c5864528a2fa68a489674cb78212573ae3a04cab54` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.7.md` | — | `89fec813d4443a02d634222cbf2f60d661f16b1e7e49660bc010ccf469266ece` | preserved (superseded) |
-| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.8.md` | — | `4c9b3e568d274c3d94866b22d91e3104300a8a2c84502319ae6664aec410586f` | current |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.8.md` | — | `4c9b3e568d274c3d94866b22d91e3104300a8a2c84502319ae6664aec410586f` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.9.md` | — | `c9049cc497dd4157ccea9214cbd1e938aa2f19da2ee631d4b6af0c9070179780` | current |
 | `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `2321834317b8ee82d9a2cec17e460dfbf6937b7e9cb9cbf8757297bd32853dde` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.4.md` | — | `7c8293b88f2104be38c246a9dd0712f2895089025e14d016529c906b5b1695e9` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.5.md` | — | `6ceb487399ffb1193b0f7bb993ebf57b154862d6c791e6b0e84ca548da4db858` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.6.md` | — | `56fa4ac29fbc603902b55a73331d39d58429db5918cb262603eef7f84444e7fd` | preserved (superseded) |
-| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.7.md` | — | `efcd917edf5753b7cc6b8f13d734170ef9fdc5de388eea71e782a88be6690272` | current |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.7.md` | — | `efcd917edf5753b7cc6b8f13d734170ef9fdc5de388eea71e782a88be6690272` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.8.md` | — | `7b1a762e3a0ee68a6be6ee665653e07f34eb66acc14ff598df896205aef2f5fd` | current |
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `bd766ec6da5e12bba854765bda61287c236119448956029880455c45c04c3339` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.4.md` | — | `17d45143370f84ea849b20e24f4328acace08fd10e1b0efb7eb262e7c426ae4a` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.5.md` | — | `aa33e9a8341704f45b4a62779ce5c825724379af96c2af8927244ba905f67983` | preserved (superseded) |
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.6.md` | — | `c26bde005130599f4ff71b0741a4b19b306a908ec1d0ad00dcc4220c4f2e2b8c` | preserved (superseded) |
-| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.7.md` | — | `75e352e73c47cd80684edc79f4615081c5f6ffc92861b5f8002284e77bcde113` | current |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.7.md` | — | `75e352e73c47cd80684edc79f4615081c5f6ffc92861b5f8002284e77bcde113` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.8.md` | — | `d5b5c6e0f53b40793069f23499be09e5223645221ddb5dd839ce6187f61a9242` | current |
 
 The three current document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
 
-The checker verifies the three current files against this table and pins manifests v1.0.2–v1.0.7, the v1.0.3–v1.0.6 evidence indexes and gap registers, and the deep v0.11.0 ledger. The original bundle column records provenance only.
+The checker verifies the three current files against this table and pins manifests v1.0.2–v1.0.8, the v1.0.3–v1.0.7 evidence indexes and gap registers, and the deep v0.11.0 ledger. The original bundle column records provenance only.
 
 ## Recommended next empirical action
 
