@@ -706,7 +706,12 @@ certify the whole PR or close WELL-114.
 
 The shared `Field.design_field/1` accepts `label_placement="floating"` for text,
 email and password inputs. Review `/dev/design-system#floating-labels` before
-adopting it on a production page. Existing callers retain stacked labels.
+adopting it on a production page. Stacked remains the default. The WELL-144
+DEV/TEST registration candidate opts in for exactly first name, surname, email
+and password in the shared `/` and `/register` form. It does not change age/legal
+checkboxes, the language fieldset, password value handling, or eligibility.
+The [route-family inventory](research/acss-4.0.3-inventory/well-144-frontend-routes.md)
+links the consumer proof and names the still-separate runtime and Hallmark gates.
 The component projects its variant as `data-label-placement="floating"`; callers
 do not supply visual classes or mirror native value/focus state into attributes.
 
