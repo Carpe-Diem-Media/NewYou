@@ -1,0 +1,33 @@
+name: Acer PR smoke
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/acer-smoke-331b77b6'
+    runs-on: acer-newyou
+    timeout-minutes: 10
+    steps:
+      - name: Verify Acer runner
+        run: |
+          set -eu
+          test "$RUNNER_NAME" = acer-newyou-01
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          echo "Runner $RUNNER_NAME, merge commit $GITHUB_SHA"
+          docker version --format '{{.Server.Version}}'
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate NewYou foundation
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m tools.foundation_integrity_smoke \
+            --governance-router docs/governance/CURRENT_GOVERNANCE_ROUTER.json \
+            --delivery-router docs/delivery/CURRENT_DELIVERY_ROUTER.json --json
