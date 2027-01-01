@@ -74,7 +74,10 @@ defmodule NewYou.Learning.ContentPickerTest do
           course: course,
           ui: %{"selected" => topic["id"]},
           courses: [source],
-          lang: lang
+          lang: lang,
+          error: nil,
+          error_context: nil,
+          uploads: %{}
         )
 
       assert html =~ "Reusable question"
@@ -85,7 +88,10 @@ defmodule NewYou.Learning.ContentPickerTest do
           course: course,
           ui: %{"selected" => course["id"]},
           courses: [source],
-          lang: lang
+          lang: lang,
+          error: nil,
+          error_context: nil,
+          uploads: %{}
         )
 
       assert cover =~ "/images/guide/hills.jpg"
