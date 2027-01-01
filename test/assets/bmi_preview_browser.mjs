@@ -168,6 +168,51 @@ try {
       return [localStorage, sessionStorage].every(store => !sample.test(JSON.stringify(store)))
     }, markers.source), "sample leaked into storage")
     stage = "teardown"
+    if (path === "/dev/operations/health") {
+      stage = "interaction"
+      action = "same-mounted team navigation"
+      await page.waitForFunction(() => window.liveSocket?.isConnected())
+      // A token on the existing document proves each transition is a LiveView patch, not a reload.
+      await page.evaluate(() => { window.__bmiTeamView = true })
+      const team = name => page.click(`button[phx-value-team="${name}"]`)
+      const waitCentre = name => page.waitForFunction(value =>
+        location.pathname === "/dev/operations" &&
+        document.querySelector(`#operations-results-centre-${value}`), {}, name)
+      const queue = () => page.$$eval("#workspace section tbody button[phx-value-id]", rows =>
+        rows.map(row => row.getAttribute("phx-value-id")))
+      const overview = () => page.$("#workspace > .desk__split .desk__grid, #workspace > .desk__split figure")
+      await team("Care team")
+      await waitCentre("Care-team")
+      assert.deepEqual(await queue(), ["intake", "care"])
+      assert.equal(await overview(), null)
+      assert.equal(await page.$(root), null)
+      await page.click('nav a[href="/dev/operations/health"]')
+      await page.waitForSelector(root + " fieldset:enabled", {visible: true})
+      assert.ok(await page.evaluate(() => window.__bmiTeamView))
+      assert.equal(await page.$eval(height, el => el.value), "")
+      await page.type(height, "170.51234")
+      await page.type(weight, "70.12345")
+      await page.click(form + " button[type=submit]")
+      assert.equal(await result(), "24.1 kg/m²")
+      await team("Nutrition team")
+      await waitCentre("Nutrition-team")
+      assert.deepEqual(await queue(), ["plans"])
+      assert.equal(await page.$(root), null)
+      assert.equal(await overview(), null)
+      assert.equal(await page.$('nav a[href="/dev/operations/health"]'), null)
+      assert.ok(await page.evaluate(() => window.__bmiTeamView))
+      await team("All teams")
+      await waitCentre("All-teams")
+      assert.deepEqual(await queue(), ["intake", "plans", "care"])
+      assert.ok(await overview())
+      assert.equal(await page.$(root), null)
+      await page.click('nav a[href="/dev/operations/health"]')
+      await page.waitForSelector(root + " fieldset:enabled", {visible: true})
+      assert.ok(await page.evaluate(() => window.__bmiTeamView))
+      assert.ok(await page.$$eval(root + " input", fields => fields.every(field => field.value === "")))
+      assert.equal(await overview(), null)
+      stage = "teardown"
+    }
     action = "reload"
     await page.reload()
     await page.waitForSelector(root + " fieldset:enabled", {visible: true})
