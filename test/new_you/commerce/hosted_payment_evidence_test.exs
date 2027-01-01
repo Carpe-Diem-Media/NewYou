@@ -551,6 +551,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       csrf_state = Plug.CSRFProtection.dump_state()
       offers = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
       assert offers.status == 200
+
+      offer_document = LazyHTML.from_document(offers.resp_body)
+
+      assert offer_document
+             |> LazyHTML.query("main form[data-checkout-offer] input[name=product]")
+             |> LazyHTML.attribute("value") == ["bundle", "plan", "assessment"]
+
+      assert_no_comparative_saving(offers.resp_body)
+
       [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
       [_, operation] = Regex.run(~r/name="operation" value="([^"]+)"/, offers.resp_body)
       P805.track_operation(operation)
@@ -687,6 +696,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             assert next_offers.resp_body =~ ~s(name="product" value="plan")
             refute next_offers.resp_body =~ ~s(name="product" value="bundle")
             refute next_offers.resp_body =~ ~s(name="product" value="assessment")
+            assert_no_comparative_saving(next_offers.resp_body)
 
             {:ok, credit_body} =
               NewYouWeb.CheckoutCopy.fetch(
@@ -774,6 +784,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           offers = checkout_request(payer, :get, "/checkout/" <> locale, %{}, state)
           assert offers.status == 200
           assert offers.resp_body =~ ~s(name="product" value="plan") == (phase == :repriced)
+          assert offers.resp_body =~ ~s(name="product" value="bundle")
+          assert_no_comparative_saving(offers.resp_body)
           [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
 
           review =
@@ -836,6 +848,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           offers = checkout_request(payer, :get, "/checkout/" <> locale, %{}, state)
           assert offers.status == 200
           assert offers.resp_body =~ price
+          assert_no_comparative_saving(offers.resp_body)
           [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
 
           review =
@@ -1979,6 +1992,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       )
 
     published
+  end
+
+  defp assert_no_comparative_saving(html) do
+    main = html |> LazyHTML.from_document() |> LazyHTML.query("main") |> LazyHTML.text()
+    assert String.trim(main) != ""
+    refute main =~ "compared with buying"
+    refute main =~ "teenoor die afsonderlike"
   end
 
   defp checkout_request(party, method, path, params, csrf_state) do

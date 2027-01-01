@@ -9,8 +9,8 @@
     "WELL-211"
   ],
   "implementation_revision": {
-    "git_sha": "99ac143d587af4990de1735755068cc47bde07bb",
-    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms."
+    "git_sha": "f4a9b0c72090740eb05c73bef68f83e346e40786",
+    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -905,7 +905,7 @@
       ]
     },
     {
-      "summary": "Commerce recomputes both locale bindings from exact terms at publication and checks them at quote and acceptance. Legacy and variable bundle reviews omit comparative savings because neither binds a verified standalone price set. They still show the original allocation.",
+      "summary": "Commerce recomputes both locale bindings from exact terms at publication and checks them at quote and acceptance. Legacy and variable bundle cards and reviews omit comparative savings because neither binds a verified standalone price set. They still show the original allocation.",
       "source_ids": [
         "pricing_copy",
         "admission",
@@ -1168,9 +1168,10 @@
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "cases": [
         "Variable product and checkout amounts in both languages",
-        "Legacy bundle review after standalone repricing and withdrawal"
+        "Legacy bundle review after standalone repricing and withdrawal",
+        "No unsupported comparative savings on full, restricted, repriced, withdrawn or variable offer cards"
       ],
-      "proves": "EN and AF reviews retain exact prices and allocations and omit unverified savings across legacy and variable offers.",
+      "proves": "EN and AF reviews retain exact prices and allocations and omit unverified savings across legacy and variable offers. Offer presentation also retains the omission of an unverified standalone comparison.",
       "limits": "Synthetic TEST only, without provider traffic.",
       "source_ids": [
         "pricing_checkout_test"
@@ -1601,7 +1602,7 @@
       "id": "pricing_checkout_test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest do",
-      "sha256": "8f2c24c623f6ce23009c0e9e82b90e33a23efd5f135ec05656dd71f14b3c445e"
+      "sha256": "ea8a9fdee19eaa9df310b8841d458bcc052568c349e28e1563a4e71d476d6063"
     },
     {
       "id": "pricing_refund_test",
@@ -1619,7 +1620,7 @@
       "id": "pricing_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "defp allocation(%{product: :bundle} = quote, locale) do",
-      "sha256": "dc96d69e6908ba704d88d49cda20ed4732808a9eddb1c12e1f9b940f4af6b16a"
+      "sha256": "4f114bf530f72e6bbcf979580e082c5b0d0e2e8cbfa006f413e91455d457bc34"
     }
   ]
 }
