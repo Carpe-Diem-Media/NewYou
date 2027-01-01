@@ -6,7 +6,7 @@
     "WELL-465"
   ],
   "implementation_revision": {
-    "git_sha": "99ac143d587af4990de1735755068cc47bde07bb",
+    "git_sha": "9d245e44074fe4f317c6f316d82337517cc3e6b8",
     "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
@@ -1096,19 +1096,19 @@
       "id": "route",
       "path": "lib/new_you_web/router.ex",
       "symbol": "live \"/learn\", LearningLive, :home",
-      "sha256": "fc9d34c571c0473cdb8d68cf3032805e92626372f731623db16be1617f40cb73"
+      "sha256": "d43f0682189a3621b20c1eb23ab686b02b44f550cd54e3955868f7a875f764ef"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "request_path: \"/dev/learn\", query_string: \"\"",
-      "sha256": "a2444920c4e23e61d080d461bcc0bf1c1a3cf8df26da0f0bf25db6744c89255f"
+      "sha256": "1661bc56302e08bf95a6c217c9a470fdd19cfc204773a460ab91b64f828f7069"
     },
     {
       "id": "web_boundary",
       "path": "lib/new_you_web/design_system_boundary.ex",
       "symbol": "def render(conn, session) do",
-      "sha256": "79dfe04868e46f387f1f98903b32be002a066f0cebc2ef5fd5c3809689c4d350"
+      "sha256": "1d80785ea933347108b1d5b717f93707ec3cffdbce6e7cac3f5231c1e021ff8d"
     },
     {
       "id": "socket",
@@ -1252,13 +1252,13 @@
       "id": "privacy_test",
       "path": "test/new_you_web/privacy_telemetry_test.exs",
       "symbol": "learning mounts and events keep the original request and Identity session out of the socket",
-      "sha256": "7f186bff07201dfb5a5adfc1355efed8331d28f205174a1463242d4ec344d8cd"
+      "sha256": "45119e22974a5e5a24f41fadaf6cfb40224a8b0dae3f2d5bd4fe4b00be480406"
     },
     {
       "id": "reachability_test",
       "path": "test/new_you_web/security/authentication_reachability_test.exs",
       "symbol": "{:get, \"/dev/learn\", Phoenix.LiveView.Plug, :home}",
-      "sha256": "489cfa70bb99c1a667bf60874bd866c3ff4a1ae51dcb70d09e57fed4f80842bb"
+      "sha256": "674e5528a38d7e3bd316b625cc364ba543983b29a64ef7fdff8698c84ea91289"
     },
     {
       "id": "browser_test",

@@ -20,7 +20,7 @@
     "WELL-144"
   ],
   "implementation_revision": {
-    "git_sha": "99ac143d587af4990de1735755068cc47bde07bb",
+    "git_sha": "9d245e44074fe4f317c6f316d82337517cc3e6b8",
     "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior. WELL-471 adds restricted synthetic navigation through existing Identity actions. WELL-144 opts the existing first name, surname, email and password fields into the shared floating label variant on the governed DEV/TEST registration entry. Same localized copy, validation and transport; age/legal choices, CSRF, pending/resend and Identity owner writes remain unchanged. The route inventory describes current ownership and non-adoption limits; linked proof code is not a passing execution receipt. The admitted WELL-471 restricted registration routes reuse the same four-field presentation; the restricted entry, selected locale, legal gates and Identity authority are unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -848,7 +848,7 @@
       "id": "router",
       "path": "lib/new_you_web/router.ex",
       "symbol": "get \"/\", RegistrationController, :new",
-      "sha256": "fc9d34c571c0473cdb8d68cf3032805e92626372f731623db16be1617f40cb73"
+      "sha256": "d43f0682189a3621b20c1eb23ab686b02b44f550cd54e3955868f7a875f764ef"
     },
     {
       "id": "verification_controller",
@@ -908,7 +908,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defmodule",
-      "sha256": "a2444920c4e23e61d080d461bcc0bf1c1a3cf8df26da0f0bf25db6744c89255f"
+      "sha256": "1661bc56302e08bf95a6c217c9a470fdd19cfc204773a460ab91b64f828f7069"
     },
     {
       "id": "telemetry",
