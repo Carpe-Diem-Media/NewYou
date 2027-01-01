@@ -58,7 +58,48 @@ See [Foundation Integrity CI](foundation-integrity-ci.md) for certification hist
 
 ## Eligible development merge
 
-Before creating or updating a routine PR, run `gh api user --jq .login` and `python3 -m tools.newyou_attest pr-preflight`, adding `--pr NUMBER` for an existing PR. Use authenticated `JC-Agents` or `JCSchoeman96`. Use the PR author's account for routine implementation updates; synchronization events from the other account do not fail CI. The other account independently reviews the exact final head and must not have made the latest reviewable push. Git commit name and email do not verify GitHub identity. Stop on mismatched or unverifiable authentication. Each account authenticates separately.
+Before creating or updating a routine PR, run `gh api user --jq .login` and `python3 -m tools.newyou_attest pr-preflight`, adding `--pr NUMBER` for an existing PR. Without explicit transport and ref-transition arguments this is an API identity check for metadata-only operations, not push authority. For every routine source push, first use the same preflight with `--transport`, `--ref`, `--before`, and `--after`; execute only the same explicitly approved per-command Git transport; then verify actual latest GitHub repository Activity with `pr-push-proof --preflight-json` and the captured typed preflight (including expected actor ID and `checked_at`) before claiming publication, opening/readying the PR or requesting independent review. Follow the exact transport and Activity procedure in the Foundation Integrity merge gate. Use authenticated `JC-Agents` or `JCSchoeman96`. Use the PR author's account for routine implementation updates; synchronization events from the other account do not fail CI. The other account independently reviews the exact final head and must not have made the latest reviewable push. Git commit name, email, signature, and an API login alone do not prove who actually pushed. Mismatched, ambiguous or unverifiable authentication, transport or post-push actor evidence holds the work. Each account authenticates separately. Do not change protection or manufacture pushes to clear an identity mismatch.
+
+The routine source-push guard is read-only and does not perform a Git mutation or authorize a push. Establish the separate existing account context and use only the canonical repository, explicit source ref and exact old/new commit IDs; the existing PR author, local HEAD and live remote branch must match. For a new branch use the all-zero before SHA. For an existing branch use the exact live old head and `--pr NUMBER` where a PR exists; the guard checks for an existing source PR even if that argument is omitted. The helper rejects ambiguous Git configuration, URL rewrites or a canonical URL configured as a remote name, ambient token/interactive authentication overrides, dirty/changed local source, replacement refs or non-fast-forward intent (original-object ancestry), and ambient trace/debug configuration. Git filters every relevant generic and URL-scoped authentication setting by value without returning credential/header contents. Nonempty extra headers, cookie files, client certificate/key, proxy or address overrides, conflicting helpers/users, insecure TLS verification and configured server push options are refused even if a later value would appear to clear them. Never print credential values or private authentication configuration. Work in a process-local shell context, not global Git/SSH/settings changes; remove unexpected authentication overrides from that context only.
+
+For both transports use only the documented literal URL and single exact refspec. Explicitly clear inherited server push options and disable implicit all-branch, mirror, tag/follow-tag and submodule pushes and force-if-includes. These per-command options preserve normal pre-push hooks and native non-force fast-forward behavior. For HTTPS use the **same** verified `gh` account context and exact explicit credential helper/header reset/URL for the actual authorized push. The following uses an existing separate authenticated account context, explicit values already independently checked, and a local source branch with an actual signed head. Do not execute the push merely to test credentials.
+
+```bash
+set -euo pipefail
+# Set REF=refs/heads/<exact-source>, BEFORE=<exact live old SHA or all zeros>,
+# AFTER=<exact signed local HEAD>, PR_NUMBER=<existing PR when applicable>.
+# Add --pr "$PR_NUMBER" to preflight for an existing PR (captured JSON binds it).
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+unset GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_SSH GIT_SSH_VARIANT GIT_SSH_COMMAND
+unset GIT_ASKPASS SSH_ASKPASS GIT_SSL_NO_VERIFY GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+unset GIT_REPLACE_REF_BASE GIT_REPLACE_REF GIT_NO_REPLACE_OBJECTS GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
+for var in "${!GIT_TRACE@}"; do unset "$var"; done
+unset GIT_CURL_VERBOSE GH_DEBUG
+export GIT_TERMINAL_PROMPT=0
+PREFLIGHT="$(python3 -m tools.newyou_attest pr-preflight \
+  --transport https --ref "$REF" --before "$BEFORE" --after "$AFTER")"
+git -c push.pushOption= -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c http.extraHeader= \
+  push --no-all --no-mirror --no-tags --no-follow-tags --recurse-submodules=no --no-force-if-includes \
+  https://github.com/Carpe-Diem-Media/NewYou.git "$AFTER:$REF"
+python3 -m tools.newyou_attest pr-push-proof --preflight-json "$PREFLIGHT"
+```
+
+For SSH use an existing explicitly selected public-key file that selects the authorized identity in the existing active SSH agent. Do not export private keys or change authentication configuration. Set the exact `GIT_SSH_COMMAND` from the same options used for the greeting probe; the helper runs a non-interactive strict-host-key greeting with those options and requires the actual expected GitHub account (GitHub's successful no-shell greeting exits 1). The public selector and socket paths below are operator-provided existing paths, not newly provisioned credentials.
+
+```bash
+set -euo pipefail
+# Reuse the same actor context, REF, BEFORE, AFTER and scoped environment above.
+# Set PUBLIC_KEY=<absolute existing .pub selector> and SSH_AUTH_SOCK=<existing authorized socket>.
+export GIT_SSH_COMMAND="$(python3 -c 'import shlex,sys; print(shlex.join(["ssh","-F","/dev/null","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","UpdateHostKeys=no","-o","IdentitiesOnly=yes","-o","IdentityAgent="+sys.argv[1],"-i",sys.argv[2]]))' "$SSH_AUTH_SOCK" "$PUBLIC_KEY")"
+PREFLIGHT="$(python3 -m tools.newyou_attest pr-preflight \
+  --transport ssh --ssh-public-key "$PUBLIC_KEY" --ref "$REF" --before "$BEFORE" --after "$AFTER")"
+git -c push.pushOption= push --no-all --no-mirror --no-tags --no-follow-tags --recurse-submodules=no --no-force-if-includes \
+  git@github.com:Carpe-Diem-Media/NewYou.git "$AFTER:$REF"
+python3 -m tools.newyou_attest pr-push-proof --preflight-json "$PREFLIGHT"
+```
+
+Fresh after-push proof matches provider Repository Activity's **latest** exact ref transition (push or branch creation), actor login and numeric ID, chronology, live named ref and existing PR head; this is distinct from signed source, API login and commit author. Obtain the proof promptly with the exact captured, typed preflight JSON (including expected actor and numeric ID, transport, ref, before/after, PR binding and `checked_at`; ten-minute bounded observation window). A fresh authentication lookup cannot substitute for the actor actually witnessed before push. A provider delay may justify bounded **read-only** metadata rechecks, never another push. If evidence stays missing, late, contradictory or ambiguous, keep the work held and resolve authorization/native last-pusher state independently; do not add a dummy commit or manufacture transport evidence. The command is not a substitute for current exact CI, independent counterpart approval or native candidate/result attestation. This routine author safeguard does not add a candidate CI sender-equals-author gate, invalidate legitimate separately authorized synchronization, or change the native latest-push rule.
+
 
 For eligible development work, after the independent Master Gate technical review, the other account submits one authenticated GitHub APPROVED review for the exact final head. That review supplies technical approval and standing merge authorization. Any head change requires fresh approval. Foundation Integrity checks the GitHub PR author's login and account ID without requiring the event sender to equal the author. Native GitHub protection independently requires approval of the latest reviewable push by someone other than its pusher. The read-only attestation checks the opposite account's latest decisive review against the exact PR head. Both accounts must have effective GitHub write access or higher. GitHub uses the base branch’s CODEOWNERS. The rollout PR must use the rules already on main, and the reciprocal workflow takes effect after the change reaches main.
 

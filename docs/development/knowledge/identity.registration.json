@@ -908,7 +908,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defmodule",
-      "sha256": "0bb28d8f1d03152ba1823ad7d14842863dedb79c78b796e74ed7152f548d8a5d"
+      "sha256": "0a2c4b913ade1ca6305bd31fcb00340dabd2540618950a7f88a0737c0e2ed15a"
     },
     {
       "id": "telemetry",
@@ -992,7 +992,7 @@
       "id": "registration_route_inventory",
       "path": "docs/development/research/acss-4.0.3-inventory/well-144-frontend-routes.md",
       "symbol": "# WELL-144: native form rollout inventory",
-      "sha256": "df6c516611e67ebcd09eab1d1149917d73b3fd3266bf98cf1e0ba4d8c13382db"
+      "sha256": "99e554deab23faf0deca02b4689161af4e359537dbcae1cf4157cc0fa1d260a3"
     }
   ]
 }

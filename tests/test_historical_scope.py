@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests import foundation_test_support as history
+from tests.synthetic_git_fixture import fixture_git_environment
 from tools import foundation_integrity_audit as audit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +39,7 @@ class HistoricalScopeTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(
             ["git", *args], cwd=self.root, check=True, capture_output=True,
-            text=True, env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"},
+            text=True, env=fixture_git_environment(),
         ).stdout.strip()
 
     def write(self, path, content):
@@ -103,10 +103,10 @@ class HistoricalSuccessorAuditTests(unittest.TestCase):
             repository = Path(directory) / "history"
             subprocess.run(
                 ["git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(repository)],
-                check=True, capture_output=True,
+                check=True, capture_output=True, env=fixture_git_environment(),
             )
             env = {
-                **os.environ,
+                **fixture_git_environment(),
                 "GIT_AUTHOR_NAME": "Historical scope fixture",
                 "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
                 "GIT_COMMITTER_NAME": "Historical scope fixture",
