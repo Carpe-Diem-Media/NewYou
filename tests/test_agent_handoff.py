@@ -828,7 +828,7 @@ class HandoffTests(unittest.TestCase):
             with patch.object(gate, "ROOT", root), patch.object(gate, "verify_base"), \
                  patch.object(gate, "worktree", return_value=(BINDING, [])), \
                  patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                 patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=lambda samples, **_: samples.append({})), \
                  patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                  patch.object(gate.parallel_admission, "recheck", side_effect=ValueError("pressure changed")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
@@ -1014,7 +1014,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate, "worktree", return_value=(BINDING, [])), \
                      patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples, **_: samples.append({})), \
                      patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={}), \
@@ -1059,7 +1059,7 @@ class HandoffTests(unittest.TestCase):
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples, **_: samples.append({})), \
                      patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={"available_bytes": 9*1024**3}), \
@@ -1080,6 +1080,188 @@ class HandoffTests(unittest.TestCase):
                         self.assertEqual(json.loads(saved.read_text())["status"], "admitted")
                     validator.assert_called_once_with(record, verdict, {"head": HEAD, "tree": BINDING["tree"]},
                                                       BASE, 17, False)
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_binds_early_peak_even_without_expanded_memory_spread(self, _host):
+        from tests.test_devcore_verification import ParallelAdmissionTests
+        rows = ParallelAdmissionTests().bounded_cooling_trace(spread=gate.parallel_admission.MAX_MEMORY_SPREAD)
+        focused = "python3 -m unittest tests.test_devcore_verification"
+        events = []
+
+        def observation(samples, **options):
+            self.assertEqual(options, {"coexistence": True})
+            samples.extend(rows)
+            gate.parallel_admission.check_window(samples, **options)
+            events.append("observation")
+
+        def run(argv, *, cwd, stdout, stderr, **options):
+            if argv[0] == "/reviewed/devcore-project":
+                self.assertEqual(argv[-2:], ["--workers", "4"])
+                events.append("engine")
+            else:
+                self.assertEqual(argv, focused.split())
+                stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                events.append("focus")
+            return SimpleNamespace(returncode=0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            immediate = dict(rows[-1], at=121)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                 patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                 patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=observation), \
+                 patch.object(gate.parallel_admission, "observe_settle") as settle, \
+                 patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
+                 patch.object(gate.parallel_admission, "sample", return_value=immediate), \
+                 patch.object(gate.parallel_admission, "bind_launch") as bind, \
+                 patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                 patch.object(gate.local_verification, "evidence_directory", return_value=(root/"owned", {})), \
+                 patch.object(gate.local_verification, "response", return_value={}), \
+                 patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 4}), \
+                 patch.object(gate, "run_owned", side_effect=run):
+                gate.local(state, BINDING, [], [focused], verification="parallel",
+                           parallel_approved=True, four_or_two=True)
+            settle.assert_not_called()
+            self.assertEqual(events, ["observation", "focus", "engine"])
+            self.assertFalse(gate.parallel_admission.expanded_memory_window(rows))
+            self.assertTrue(bind.call_args.kwargs["high_headroom_extension"])
+            self.assertTrue(bind.call_args.kwargs["cooling_io"])
+            self.assertEqual(bind.call_args.args[4:6], (rows[0], immediate))
+            self.assertTrue(state.exists())
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_settlement_is_one_no_launch_wait_before_any_focus(self, _host):
+        from tests.test_devcore_verification import ParallelAdmissionTests
+        helper = ParallelAdmissionTests()
+        for outcome in ("success", "ineligible", "settle", "fresh", "engine"):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root / "state.json"
+                events = []
+                first = helper.transient_window()
+                if outcome == "ineligible":
+                    first[-1]["swap_out_bytes"] = gate.parallel_admission.SETTLE_BURST_CEILING
+                quiet = helper.quiet_after(first[-1], gate.parallel_admission.SETTLE_SECONDS)
+                fresh = helper.quiet_after(quiet[-1], gate.parallel_admission.WINDOW_SECONDS)
+                if outcome == "success":
+                    fresh[12]["available_bytes"] += 2*1024**3
+                if outcome == "fresh":
+                    fresh[-1]["swap_out_bytes"] += gate.parallel_admission.MAX_SWAP_OUT + 4096
+                focused = "python3 -m unittest tests.test_devcore_verification"
+
+                def observation(rows, *, coexistence=False):
+                    self.assertTrue(coexistence)
+                    if not events:
+                        events.append("first")
+                        rows.extend(first)
+                    else:
+                        self.assertEqual(events, ["first", "settle"])
+                        events.append("fresh")
+                        rows.extend(fresh)
+                    gate.parallel_admission.check_window(rows, coexistence=True)
+
+                def wait(previous, rows):
+                    self.assertEqual(previous, first[-1])
+                    events.append("settle")
+                    rows.extend(quiet)
+                    if outcome == "settle":
+                        raise gate.parallel_admission.AdmissionError("settling refused renewed swap")
+
+                def run(argv, *, cwd, stdout, stderr, **options):
+                    if argv[0] == "/reviewed/devcore-project":
+                        events.append("engine")
+                        return SimpleNamespace(returncode=1 if outcome == "engine" else 0)
+                    events.append("focus")
+                    stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                    return SimpleNamespace(returncode=0)
+
+                with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                     patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                     patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=observation), \
+                     patch.object(gate.parallel_admission, "observe_settle", side_effect=wait), \
+                     patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
+                     patch.object(gate.parallel_admission, "recheck", return_value=fresh[-1]), \
+                     patch.object(gate.parallel_admission, "bind_launch") as bind, \
+                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "evidence_directory", return_value=(root/"owned", {})), \
+                     patch.object(gate.local_verification, "response", return_value={}), \
+                     patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 4}), \
+                     patch.object(gate, "run_owned", side_effect=run):
+                    if outcome == "success":
+                        gate.local(state, BINDING, [], [focused], verification="parallel",
+                                   parallel_approved=True, four_or_two=True)
+                    else:
+                        with self.assertRaises(ValueError):
+                            gate.local(state, BINDING, [], [focused], verification="parallel",
+                                       parallel_approved=True, four_or_two=True)
+
+                evidence = json.loads(next(root.glob("parallel-preflight-*.json")).read_text())
+                if outcome == "ineligible":
+                    self.assertEqual(events, ["first"])
+                    self.assertNotIn("settlement", evidence)
+                else:
+                    self.assertEqual(evidence["settlement"]["failed_samples"], json.loads(json.dumps(first)))
+                    self.assertEqual(evidence["settlement"]["quiet_samples"], json.loads(json.dumps(quiet)))
+                    if outcome == "settle":
+                        self.assertEqual(events, ["first", "settle"])
+                    elif outcome == "fresh":
+                        self.assertEqual(events, ["first", "settle", "fresh"])
+                    else:
+                        self.assertEqual(events, ["first", "settle", "fresh", "focus", "engine"])
+                        self.assertEqual(bind.call_args.args[4], fresh[0])
+                        self.assertTrue(bind.call_args.kwargs["cooling_io"])
+                        self.assertEqual(bind.call_args.kwargs.get("high_headroom_extension", False), outcome == "success")
+                        self.assertEqual(evidence["settlement"]["status"], "fresh_window_qualified")
+                self.assertEqual(state.exists(), outcome == "success")
+                if outcome not in ("success", "engine"):
+                    self.assertEqual(evidence["status"], "deferred")
+                    bind.assert_not_called()
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_guarded_four_never_settles_after_failed_aged_postfocus_window(self, _host):
+        from tests.test_devcore_verification import ParallelAdmissionTests
+        helper = ParallelAdmissionTests()
+        focused = "python3 -m unittest tests.test_devcore_verification"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            phases = []
+
+            def observation(rows, *, coexistence=False):
+                self.assertTrue(coexistence)
+                phases.append("observe")
+                rows.extend(helper.cooling_samples() if len(phases)==1 else helper.transient_window())
+                gate.parallel_admission.check_window(rows, coexistence=True)
+
+            def run(argv, *, cwd, stdout, stderr, **options):
+                self.assertEqual(argv, focused.split())
+                phases.append("focus")
+                stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                return SimpleNamespace(returncode=0)
+
+            with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                 patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                 patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=observation), \
+                 patch.object(gate.parallel_admission, "observe_settle") as settle, \
+                 patch.object(gate.parallel_admission, "preflight_age", return_value=61), \
+                 patch.object(gate.parallel_admission, "bind_launch") as bind, \
+                 patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                 patch.object(gate, "run_owned", side_effect=run):
+                with self.assertRaises(gate.parallel_admission.SwapBudgetExceeded):
+                    gate.local(state, BINDING, [], [focused], verification="parallel",
+                               parallel_approved=True, four_or_two=True)
+            self.assertEqual(phases, ["observe", "focus", "observe"])
+            settle.assert_not_called()
+            bind.assert_not_called()
+            self.assertFalse(state.exists())
+            evidence = json.loads(next(root.glob("parallel-preflight-*.json")).read_text())
+            self.assertEqual(evidence["status"], "deferred")
+            self.assertIn("refresh", evidence)
+            self.assertNotIn("settlement", evidence)
 
     def test_cli_rejects_shared_ci_before_any_tool_call(self):
         with patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}), \

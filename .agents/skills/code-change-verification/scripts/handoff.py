@@ -788,10 +788,35 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
 
         print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
         try:
-            parallel_admission.observe(samples)
+            if workers == 4:
+                parallel_admission.observe(samples, coexistence=True)
+            else:
+                parallel_admission.observe(samples)
         except (ValueError, OSError) as exc:
-            save_preflight('deferred', reason=str(exc))
-            raise
+            if not (workers == 4 and isinstance(exc, parallel_admission.SwapBudgetExceeded)
+                    and parallel_admission.settle_eligible(samples)):
+                save_preflight('deferred', reason=str(exc))
+                raise
+            # A failed window never qualifies. Only a bounded non-executing
+            # wait is allowed here, before any focused command or DevCore
+            # request. The earlier measured burst remains private evidence.
+            quiet_samples = []
+            preflight_context['settlement'] = dict(
+                reason=str(exc), failed_samples=samples, quiet_samples=quiet_samples,
+                status='waiting', duration_seconds=parallel_admission.SETTLE_SECONDS)
+            save_preflight('settling')
+            try:
+                parallel_admission.observe_settle(samples[-1], quiet_samples)
+                samples = []
+                preflight_context['settlement']['status'] = 'reobserving'
+                save_preflight('settling')
+                parallel_admission.observe(samples, coexistence=True)
+                parallel_admission.check_recovered_window(quiet_samples, samples)
+            except (ValueError, OSError) as failure:
+                preflight_context['settlement']['status'] = 'deferred'
+                save_preflight('deferred', reason=str(failure))
+                raise
+            preflight_context['settlement']['status'] = 'fresh_window_qualified'
         save_preflight('observed')
         require(worktree()[0] == binding, 'worktree changed during parallel preflight')
     else:
@@ -842,7 +867,12 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     samples = []
                     save_preflight('refreshing')
                     print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
-                    parallel_admission.observe(samples)
+                    if workers == 4:
+                        parallel_admission.observe(samples, coexistence=True)
+                        if 'settlement' in preflight_context:
+                            parallel_admission.check_window(samples, coexistence=True, transient=False)
+                    else:
+                        parallel_admission.observe(samples)
                     # Preserve the cumulative hard swap-out budget across
                     # both windows and the zero-swap guard across the unsampled gap.
                     original_last = preflight_context["initial_samples"][-1]
@@ -863,12 +893,19 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     preflight_context['refresh']['post_refresh_age_seconds'] = refreshed_age
                     require(refreshed_age <= parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS,
                             'refreshed parallel preflight expired before launch')
-                    immediate = parallel_admission.recheck(samples, original_first=original_first)
+                    recheck_options = {'original_first': original_first}
                 else:
-                    immediate = parallel_admission.recheck(samples)
+                    recheck_options = {}
+                if workers == 4:
+                    recheck_options['coexistence'] = True
+                immediate = parallel_admission.recheck(samples, **recheck_options)
                 source = {key: binding[key] for key in ('head', 'tree')}
+                cooling = workers == 4 and parallel_admission.cooling_io_window(samples)
+                launch_options = {'cooling_io': True} if cooling else {}
+                if workers == 4 and parallel_admission.high_headroom_extension_used(samples):
+                    launch_options['high_headroom_extension'] = True
                 parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
-                                               four_or_two=workers == 4)
+                                               four_or_two=workers == 4, **launch_options)
             except (ValueError, OSError) as exc:
                 details = dict(reason=str(exc))
                 rejected = getattr(exc, 'rejected_sample', immediate)
