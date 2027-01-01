@@ -119,8 +119,14 @@ try {
   })
 
   await visit("/dev/participant/track", "en", "Track")
+  assert.deepEqual(await page.$$eval('button[phx-click="energy"]', buttons =>
+    buttons.map(button => [button.type, button.value, button.getAttribute("phx-value-value")])
+  ), [["button", "low", "low"], ["button", "steady", "steady"], ["button", "high", "high"]])
   await page.click('button[phx-value-value="high"]')
   await page.waitForSelector('button[phx-value-value="high"][aria-pressed="true"]')
+  assert.deepEqual(await page.$$eval('button[phx-click="energy"][aria-pressed="true"]', buttons =>
+    buttons.map(button => button.value)
+  ), ["high"])
   await openByKeyboard(journal, async () => {
     assert.ok(await page.$eval("dialog", el => el.textContent.includes("Private sample only") && !el.querySelector("input, textarea, form")))
   })

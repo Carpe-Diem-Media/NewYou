@@ -239,6 +239,8 @@ defmodule NewYouWeb.ParticipantLive do
                           @t.(~w(Low Steady High), ~w(Laag Bestendig Hoog))
                         )
                     }
+                    type="button"
+                    value={value}
                     phx-click="energy"
                     phx-value-value={value}
                     aria-pressed={to_string(@energy == value)}

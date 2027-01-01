@@ -113,6 +113,13 @@ defmodule NewYouWeb.ParticipantLiveTest do
     visit(view, "/dev/participant/track")
     refute has_element?(view, "dialog")
     assert has_element?(view, "#water", "3 × 250 ml")
+    for energy <- ~w(low steady high) do
+      assert has_element?(
+               view,
+               ~s(button[type=button][phx-click=energy][value="#{energy}"][phx-value-value="#{energy}"])
+             )
+    end
+
     view |> element("[phx-value-value=high]") |> render_click()
     assert has_element?(view, "[phx-value-value=high][aria-pressed=true]")
     refute has_element?(view, "[phx-value-value=low][aria-pressed=true]")
