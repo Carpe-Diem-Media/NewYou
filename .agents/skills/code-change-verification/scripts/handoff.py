@@ -581,6 +581,87 @@ def dual_handoff_directory():
     return Path(command('git','rev-parse','--path-format=absolute','--git-path','agent-handoff'))
 
 
+def release_failed_dual_scope(state_path,root,mode,launch_path,launch,pending_path,status):
+    """After a known nonzero scope exit, attempt only exact own-lane release.
+
+    Keep the original failure even when physical reconciliation or its
+    diagnostic fails. Neither private diagnostic is a verification receipt.
+    The outer common SH and worktree EX remain held; recover_lane uses the
+    compatible common SH, own lane EX, engine SH and admission lock.
+    """
+    if type(status) is not int or not 1<=status<=255:
+        return
+    lease_id,lane=launch['lease'],launch['lane']
+    directory=state_path.parent
+    failed_path=directory/f'dual-failed-{lease_id}.json'
+    release_path=directory/f'dual-release-{lease_id}.json'
+    failure=None
+    disposition='unverified'
+    released=None
+    try:
+        owner=launch['owner']
+        require(owner==full_verification_lease.identity(os.getpid())
+                and dual.mode_record(root)==mode and dual.read_json(launch_path)==launch,
+                'failed dual outer authority changed')
+        dual.held_descriptor(root/dual.COMMON,owner[1],launch['common_fd'],shared=True)
+        dual.held_descriptor(directory/'lock',owner[1],launch['handoff_fd'],shared=False)
+        require(dual.read_bytes(failed_path,missing=True) is None
+                and dual.read_bytes(release_path,missing=True) is None,
+                'failed dual outer disposition already exists')
+        failure=dict(schema=1,kind='failed-dual-scope',lease=lease_id,lane=lane,mode=mode['mode'],
+                     binding=launch['binding'],scope_exit_code=status,
+                     launch_sha256=hashlib.sha256(dual.read_bytes(launch_path)).hexdigest())
+        dual.write_json(failed_path,failure)
+        require(dual.read_json(failed_path)==failure,'failed dual scope evidence differs')
+        row=dual.read_row(root,mode,lane)
+        if row is None or row['lease']!=lease_id:
+            disposition='no-current-owned-reservation'
+        else:
+            require(row['binding']==launch['binding'] and row['checkout']==launch['checkout']
+                    and row['requested']==launch['requested'],
+                    'failed dual reservation source differs')
+            require(full_verification_lease.identity(row['owner'][1])!=row['owner'],
+                    'failed dual scope owner still live')
+            if row['status']=='clean':
+                dual.scope_absent(row)
+                disposition='no-release-needed'
+            else:
+                op=row['operation']
+                require(row['status']=='quarantined' and row['drained']
+                        and row['owner'][0]==full_verification_lease.boot_identity()
+                        and op is not None and op['phase']=='launched'
+                        and full_verification_lease.valid_identity(op['launch'])
+                        and op['launch'][0]==row['owner'][0]
+                        and full_verification_lease.identity(op['launch'][1])!=op['launch'],
+                        'failed dual operation is not exactly drained and launched')
+                require(dual.read_bytes(pending_path,missing=True) is None
+                        and dual.read_bytes(state_path,missing=True) is None,
+                        'failed dual scope has contradictory receipt evidence')
+                # The existing exact release-only route revalidates this
+                # snapshot under its own lane lock and proves actual absence.
+                released=dual.recover_lane(lane,lease_id,expected_row=row)
+                disposition='release-only'
+    except Exception:
+        # Failed evidence storage or uncertain recovery must not replace
+        # the original nonzero scope result or lead to a second attempt.
+        disposition='unverified'
+    if failure is not None:
+        try:
+            require(dual.read_json(failed_path)==failure
+                    and dual.read_bytes(release_path,missing=True) is None,
+                    'failed dual disposition custody differs')
+            outcome=dict(schema=1,kind='dual-release-only-disposition',lease=lease_id,
+                         failure_sha256=hashlib.sha256(dual.read_bytes(failed_path)).hexdigest(),
+                         disposition=disposition)
+            if disposition=='release-only':
+                op=released['operation']
+                outcome['operation']=dict(id=op['id'],kind=op['kind'],generation=op['generation'])
+            dual.write_json(release_path,outcome)
+            require(dual.read_json(release_path)==outcome,'failed dual disposition readback differs')
+        except Exception:
+            pass
+
+
 def launch_dual_local(state_path,binding,lane,workers):
     root=dual.directory(dual.state_root())
     dual.mode_record(root)
@@ -596,6 +677,8 @@ def launch_dual_local(state_path,binding,lane,workers):
                     binding=binding,checkout=str(ROOT),owner=owner,common_fd=common_fd,handoff_fd=handoff_fd)
         dual.write_json(launch_path,launch)
         status=dual.launch_scope(lane,workers,[str(Path(__file__).resolve()),*sys.argv[1:]],ROOT,lease_id)
+        if status!=0:
+            release_failed_dual_scope(state_path,root,mode,launch_path,launch,pending_path,status)
         require(status==0,'dual scope deferred or failed; no canonical receipt')
         pending=dual.read_json(pending_path)
         require(isinstance(pending,dict) and pending.get('binding')==binding

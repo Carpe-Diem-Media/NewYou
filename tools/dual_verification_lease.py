@@ -673,13 +673,56 @@ def required_capacity(rows):
             HOST_CPU+sum(APP_CPU[row["requested"]]+PG_CPU*row["requested"] for row in rows))
 
 
+def _capacity_refusal_diagnostic(frame,need_memory,need_cpu):
+    """Closed aggregate scalars from the same refused capacity frame.
+
+    No new observation, peer identity, filesystem path or application data.
+    The caller uses this only after the original predicate already refused.
+    """
+    maximum=(1<<63)-1
+    available,credit,cpu,disk=(frame[k] for k in ("available","anon_credit","cpu_milli","disk"))
+    require(type(available) is int and -maximum<=available<=maximum
+            and all(type(v) is int and 0<=v<=maximum for v in (credit,cpu,disk,need_memory,need_cpu))
+            and -maximum<=available+credit<=maximum,"unreportable dual capacity byte/cpu values")
+    memory,io=(frame["pressure"][k] for k in ("memory","io"))
+    require(all(type(v) in (int,float) and 0<=v<=100 for v in (memory,io)),
+            "unreportable dual capacity pressure")
+    bounds=[frame[k] for k in ("paging_before_at","paging_before_end_at","paging_after_at","observed_at")]
+    require(all(type(v) in (int,float) and 0<=v<=10**12 for v in bounds)
+            and bounds==sorted(bounds),"unreportable dual capacity counter bounds")
+    checks=[]
+    for name,actual,limit,comparison in (
+            ("host_memory_reserve_bytes",available,HOST_MEMORY,">="),
+            ("aggregate_memory_bytes",available+credit,need_memory,">="),
+            ("effective_cpu_milli",cpu,need_cpu,">="),
+            ("disk_free_bytes",disk,DISK_FLOOR,">="),
+            ("memory_full_avg10_pct",memory,1,"<="),
+            ("io_full_avg10_pct",io,5,"<=")):
+        checks.append(dict(predicate=name,actual=actual,limit=limit,comparison=comparison,
+                           passed=actual>=limit if comparison==">=" else actual<=limit))
+    failures=[check["predicate"] for check in checks if not check["passed"]]
+    require(failures,"dual capacity diagnostic does not describe a refusal")
+    return dict(schema="newyou-dual-capacity-refusal/v1",first_failed=failures[0],
+                failed=failures,checks=checks,aggregate_anon_credit_bytes=credit,
+                paging_counter_read_bounds_monotonic_seconds=bounds)
+
+
 def capacity(root,row,peers):
     need_memory,need_cpu=required_capacity([row,*peers])
     frame=host_frame(root,row,peers)
-    require(frame["available"]>=HOST_MEMORY and frame["available"]+frame["anon_credit"]>=need_memory
+    if not (frame["available"]>=HOST_MEMORY and frame["available"]+frame["anon_credit"]>=need_memory
             and frame["cpu_milli"]>=need_cpu and frame["disk"]>=DISK_FLOOR
-            and frame["pressure"]["memory"]<=1 and frame["pressure"]["io"]<=5,
-            "dual whole-operation capacity deferred before preparation")
+            and frame["pressure"]["memory"]<=1 and frame["pressure"]["io"]<=5):
+        message="dual whole-operation capacity deferred before preparation"
+        try:
+            diagnostic=_capacity_refusal_diagnostic(frame,need_memory,need_cpu)
+            # One complete typed suffix in the existing exception captured
+            # by the private failure log. Diagnostic failure cannot replace
+            # the original refusal, nor create any new admission authority.
+            message+="; capacity_refusal="+json.dumps(diagnostic,sort_keys=True,separators=(",",":"),allow_nan=False)
+        except Exception:
+            pass
+        require(False,message)
     return frame
 
 
@@ -1245,6 +1288,51 @@ def adapter_authority(request,phase, *, effective_work=None):
     return row,state,expected
 
 
+def prove_own_loopback_absent(row,port):
+    """One already-authorized exact owned port, never a peer pool probe."""
+    require(type(port) is int and port in pool(row["lane"],row["requested"]),
+            "unexpected own dual reserved port")
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+        probe.bind(("127.0.0.1",port));probe.listen(1)
+
+
+def prove_focused_release_absent(row):
+    """Additional absence proof for the automatic focused failure route.
+
+    A focused command has no authorized canonical engine operation. Do not
+    infer that merely from its dead application scope: require no registry
+    record bound to its exact launch or lane lease, and check only its own
+    requested reserved ports. An independently active peer's registry row
+    is evidence of a different reservation, not a target for these checks.
+    """
+    op=row["operation"]
+    require(op is not None and op["kind"]=="focused" and op["phase"]=="launched"
+            and op["generation"] is None,"focused release has uncertain engine authority")
+    registry=directory(engine_registry_root())
+    for run in sorted(path for path in registry.iterdir() if path.name.startswith("run-")):
+        directory(run)
+        require(legacy.identifier(run.name.removeprefix("run-")),"unknown focused release registry identity")
+        state=read_json(run/"state.json",missing=True)
+        if state is None:
+            # The engine publishes its private state before any allocation.
+            require(not list(run.iterdir()),"unknown engine registry publication")
+            continue
+        require(isinstance(state,dict) and state.get("generation")==run.name.removeprefix("run-")
+                and legacy.valid_identity(state.get("owner")),"unknown focused release engine custody")
+        profile,other,lease=(state.get(k) for k in ("profile","lane","lane_lease"))
+        if profile is None:
+            require(other is None and lease is None,"unknown focused release stock custody")
+        else:
+            require(isinstance(profile,str) and isinstance(other,str) and other in LANES
+                    and profile=="dual-four-"+other and legacy.identifier(lease),
+                    "unknown focused release lane custody")
+        require(state["owner"]!=op["launch"] and lease!=row["lease"],
+                "focused operation has an exact canonical engine record")
+    for port in pool(row["lane"],row["requested"]):
+        prove_own_loopback_absent(row,port)
+
+
 def prove_engine_clean(row,run, *, release_only=False):
     generation=run.name.removeprefix("run-")
     registry=directory(engine_registry_root())
@@ -1293,19 +1381,21 @@ def prove_engine_clean(row,run, *, release_only=False):
                     require(fields[19]!=birth,"exact owned PostgreSQL process remains")
         # Only the exact occupied lane's recorded allocated pool is probed.
         require(port in profile["ports"],"unexpected dual allocation port")
-        with socket.socket() as probe:
-            probe.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-            probe.bind(("127.0.0.1",port));probe.listen(1)
+        prove_own_loopback_absent(row,port)
     require(legacy.docker_absent("label=io.devcore.verify.generation="+generation),
             "dual engine generation still owns resources")
     require(read_json(run/"state.json")==state,"dual engine receipt changed during cleanup")
     return generation
 
 
-def recover_lane(lane,lease_id):
+def recover_lane(lane,lease_id, *, expected_row=None):
     """Release only one exact abandoned lane after authoritative process
     drain and exact engine cleanup. No success receipt, no peer cleanup,
     no raw operator assertion or unknown generation substitution.
+
+    A failed outer-scope caller may supply its exact observed journal row.
+    That narrower route requires a current-boot, drained, known failed
+    operation and compares the entire row again under the real lane lock.
     """
     require(lane in LANES and legacy.identifier(lease_id),"invalid exact dual recovery target")
     root=directory(state_root())
@@ -1317,6 +1407,14 @@ def recover_lane(lane,lease_id):
             require(row is not None and row["lease"]==lease_id and row["status"] in ("active","quarantined")
                     and legacy.identity(row["owner"][1])!=row["owner"],
                     "dual recovery is not the exact abandoned reservation")
+            if expected_row is not None:
+                op=row["operation"]
+                require(row==expected_row and row["status"]=="quarantined" and row["drained"]
+                        and row["owner"][0]==legacy.boot_identity()
+                        and op is not None and op["phase"]=="launched"
+                        and legacy.valid_identity(op["launch"]) and op["launch"][0]==row["owner"][0],
+                        "exact failed outer scope recovery authority changed or is uncertain")
+                executable(mode["pin"])
             require(row["drained"] or row["owner"][0]!=legacy.boot_identity(),
                     "same-boot unknown whole-operation drain remains quarantined")
             scope_absent(row)
@@ -1340,6 +1438,10 @@ def recover_lane(lane,lease_id):
                     generation=prove_engine_clean(row,matches[0],release_only=True)
                     require(op["generation"] in (None,generation),"abandoned generation differs")
                     op["generation"]=generation
+                elif expected_row is not None:
+                    # Preserve existing explicit manual focused recovery; the
+                    # new automatic route requires additional owned absence.
+                    prove_focused_release_absent(row)
                 op["phase"]="clean"
             row["status"]="clean";row["drained"]=True
             with file_lock(root/SUBDIR/"admission.lock",wait=1):
@@ -1347,8 +1449,13 @@ def recover_lane(lane,lease_id):
                 require(original is not None and original["lease"]==lease_id
                         and original["owner"]==row["owner"] and original["status"] in ("active","quarantined"),
                         "dual recovery target changed")
+                if expected_row is not None:
+                    require(original==expected_row and mode_record(root)==mode,
+                            "exact failed outer scope recovery changed before release")
                 scope_absent(row)
                 write_row(root,mode,row)
+                require(read_row(root,mode,lane)==row,"dual recovery release readback differs")
+                return row
 
 
 def gated_exec(arguments):
