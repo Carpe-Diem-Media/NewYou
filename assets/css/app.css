@@ -4,6 +4,10 @@
 @import "tailwindcss" source(none);
 @import "./design-tokens.css";
 @import "./tokens.css";
+@import "./learning.css";
+@import "./learning-player.css";
+@import "./learning-studio.css";
+@import "./learning-management.css";
 @import "./design-components.css";
 @import "./design-system.css";
 @import "./design-typography.css";

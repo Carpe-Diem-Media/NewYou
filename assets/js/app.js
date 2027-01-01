@@ -35,14 +35,15 @@ import {AccountPreview, FrameSlider, RomeoCards} from "./interactive_frames"
 import {PhotoGallery} from "./photo_gallery"
 import {ArticleGuide, ContactPreview} from "./journal_frames"
 import {MediaViewer} from "./media_viewer"
+import {BmiPreview} from "./bmi_preview"
 import {DashboardDetail, DashboardPreviewSearch} from "./dashboard"
 import "./public_shell"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
-const preview = document.querySelector("#design-system[data-live-socket], #dashboard-preview[data-live-socket]")
+const preview = document.querySelector("#design-system[data-live-socket], #dashboard-preview[data-live-socket], #learning[data-live-socket]")
 if (preview) {
-  // Only bounded display choices reach the sessionless previews.
+  // Development views use the sessionless socket and a canonical URL.
   window.history.replaceState(window.history.state, "", preview.dataset.liveUrl + window.location.hash)
 }
 const liveSocket = new LiveSocket(preview ? preview.dataset.liveSocket : "/live", Socket, {
@@ -51,7 +52,7 @@ const liveSocket = new LiveSocket(preview ? preview.dataset.liveSocket : "/live"
   hooks: {
     ...colocatedHooks, FramePreview,
     ...navigationFrames, ...discoveryFrames, ...eventsFrames, ...participantFrames, ...commerceFrames, ...supportFrames,
-    DesignSystem, DashboardDetail, DashboardPreviewSearch, PhotoGallery, MediaViewer, EmailPreview,
+    DesignSystem, DashboardDetail, DashboardPreviewSearch, BmiPreview, PhotoGallery, MediaViewer, EmailPreview,
     ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
   },
 })

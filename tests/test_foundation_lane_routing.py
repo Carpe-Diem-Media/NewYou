@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
+import os
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -33,8 +37,37 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         workflow = (WORKFLOWS / 'application-ci.yml').read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
         shards = workflow.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
-        self.assertIn("run: mix assets.build", setup)
+        self.assertIn('run: python3 tools/ci/hosted_build_guard.py assets --state-dir "$CI_BUILD_GUARD_DIR"', setup)
         self.assertLess(shards.index("application-test-setup"), shards.index("tools.exunit_ci execute"))
+
+    def test_tailwind_download_is_verified_before_install(self):
+        setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
+        before_build = setup.split("    - name: Build browser assets", 1)[0]
+        self.assertIn("    - name: Install verified Tailwind", before_build)
+        step = before_build.split("    - name: Install verified Tailwind", 1)[1]
+        self.assertIn("if: inputs.assets == 'true'", step)
+        script = textwrap.dedent(step.split("run: |\n", 1)[1])
+        self.assertIn('config :tailwind,\n  version: "4.3.3"', (ROOT / "config/config.exs").read_text())
+        digest = "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a"
+        self.assertIn(digest, script)
+        # Exercise the actual installer offline, replacing only the published digest.
+        script = script.replace(digest, hashlib.sha256(b"fixture").hexdigest())
+        for payload, status, success in [("fixture", 0, True), ("wrong", 0, False), ("fixture", 60, False)]:
+            with self.subTest(payload=payload, status=status), tempfile.TemporaryDirectory() as tmp:
+                stub = f'curl() {{ echo "$@" > args; printf %s {payload}; return {status}; }}\n'
+                result = subprocess.run(["bash", "-c", stub + script], cwd=tmp, capture_output=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                args = (Path(tmp) / "args").read_text().split()
+                self.assertEqual(args[args.index("--proto") + 1], "=https")
+                self.assertEqual(args[args.index("--proto-redir") + 1], "=https")
+                self.assertNotIn("--insecure", args)
+                self.assertNotIn("-k", args)
+                self.assertIn("https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64", args)
+                binary = Path(tmp) / "_build/tailwind-linux-x64-4.3.3"
+                self.assertEqual(binary.exists(), success)
+                if success:
+                    self.assertEqual(binary.read_bytes(), b"fixture")
+                    self.assertTrue(binary.stat().st_mode & 0o100)
 
     def test_application_source_runs_application_ci_without_full(self):
         decision = _route(["lib/new_you/accounts.ex"])
@@ -77,6 +110,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             ".ex_dna.exs",
             "tools/architecture/ash_write_boundary.ex",
             "tools/local_verification.py",
+            "tools/hosted_verification.py",
             "tools/parallel_admission.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
@@ -84,6 +118,15 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         ]:
             with self.subTest(path=path):
                 self.assertEqual("application", classify_path(path))
+
+    def test_dual_lease_tool_routes_required_application_and_hex_checks(self):
+        path = "tools/dual_verification_lease.py"
+        self.assertEqual("application", classify_path(path))
+        self.assertEqual({"application_changes": True}, _route([path]))
+        self.assertTrue(classify_hex_audit_changes([path]))
+        self.assertFalse(classify_deep_application_changes([path]))
+        with self.assertRaises(ValueError):
+            _route(["tools/dual_verification_lease_unknown.py"])
 
     def test_ex_dna_config_routes_like_credo_config(self):
         path = ".ex_dna.exs"
@@ -189,6 +232,9 @@ class MixedAndUnknownRoutingTests(unittest.TestCase):
     def test_mixed_application_and_governance_runs_both(self):
         decision = _route(["lib/new_you/accounts.ex", "docs/history/02_OPEN_WORK_v1.2.90.md"])
         self.assertEqual({"application_changes": True}, decision)
+
+    def test_hosted_browser_build_guard_selects_application_ci(self):
+        self.assertEqual({"application_changes": True}, _route(["tools/ci/hosted_build_guard.py"]))
 
     def test_disposable_test_runner_selects_application_ci(self):
         self.assertEqual({"application_changes": True}, _route(["tools/disposable_test.sh"]))
@@ -332,6 +378,8 @@ class EventRoutingTests(unittest.TestCase):
         git("init", "--quiet", "-b", "main")
         git("config", "user.email", "routing@example.invalid")
         git("config", "user.name", "Routing Test")
+        # This throwaway synthetic repository never uses delivery signing credentials.
+        git("config", "--local", "commit.gpgsign", "false")
         (root / "lib").mkdir()
         (root / "lib/app.ex").write_text("defmodule App do\nend\n", encoding="utf-8")
         (root / "docs/governance/product").mkdir(parents=True)
@@ -339,6 +387,34 @@ class EventRoutingTests(unittest.TestCase):
         git("add", ".")
         git("commit", "--quiet", "-m", "baseline")
         return root, git
+
+    def test_synthetic_commits_do_not_use_ambient_signing_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = root / "fixture"
+            fixture.mkdir()
+            policy = root / "synthetic-gitconfig"
+            policy.write_text(
+                "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n"
+                f'[gpg "ssh"]\n\tprogram = "{root / "absent-synthetic-signer"}"\n'
+                f'[user]\n\tsigningKey = "{root / "absent-synthetic-key"}"\n',
+                encoding="utf-8",
+            )
+            original_policy = policy.read_bytes()
+            with patch.dict(os.environ, {
+                "GIT_CONFIG_GLOBAL": str(policy), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0"
+            }):
+                repo, git = self._repo(str(fixture))
+                self.assertEqual("true", git("config", "--global", "--bool", "commit.gpgsign"))
+                self.assertEqual("false", git("config", "--local", "--bool", "commit.gpgsign"))
+                base = git("rev-parse", "HEAD")
+                self.assertNotIn("\ngpgsig ", git("cat-file", "commit", base))
+                (repo / "lib/app.ex").write_text("defmodule App2 do\nend\n", encoding="utf-8")
+                git("commit", "--quiet", "-am", "application change")
+                head = git("rev-parse", "HEAD")
+                self.assertNotIn("\ngpgsig ", git("cat-file", "commit", head))
+                self.assertEqual({"application_changes": True}, classify_event("pull_request", base, head, str(repo)))
+            self.assertEqual(original_policy, policy.read_bytes())
 
     def test_manual_dispatch_is_not_a_supported_foundation_full_event(self):
         with self.assertRaises(ValueError):
@@ -510,6 +586,22 @@ class TopologyTests(unittest.TestCase):
             in path.read_text(encoding="utf-8")
         ]
         self.assertEqual(["nightly-hardening.yml"], callers)
+
+
+    def test_foundation_full_provisions_pinned_beam_before_historical_tests(self):
+        workflow = (WORKFLOWS / "foundation-full.yml").read_text(encoding="utf-8")
+        setup_beam = (
+            "      - name: Set up Erlang and Elixir from .tool-versions\n"
+            "        uses: erlef/setup-beam@v1\n"
+            "        with:\n"
+            "          version-file: .tool-versions\n"
+            "          version-type: strict\n"
+        )
+        self.assertEqual(1, workflow.count(setup_beam))
+        self.assertLess(
+            workflow.index(setup_beam),
+            workflow.index("run: python tools/run_foundation_full_tests.py"),
+        )
 
 
 class NonExecutableDocumentationRoutingTests(unittest.TestCase):

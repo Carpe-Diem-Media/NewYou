@@ -62,7 +62,11 @@ runs:
             result=manifest-rejected
           fi
         fi
-        bash tools/ci/prepare_cached_dependencies.sh | tee "$RUNNER_TEMP/application-dependency-prep.log"
+        # One private observation directory for this composite invocation.
+        # Dependency/cache commands remain unchanged inside the observer.
+        guard_dir="$(mktemp -d "$RUNNER_TEMP/newyou-ci-build.XXXXXXXX")"
+        echo "CI_BUILD_GUARD_DIR=$guard_dir" >> "$GITHUB_ENV"
+        python3 tools/ci/hosted_build_guard.py dependencies --state-dir "$guard_dir" | tee "$RUNNER_TEMP/application-dependency-prep.log"
         if grep -Fxq 'Verified dependency cache manifest.' "$RUNNER_TEMP/application-dependency-prep.log"; then
           result=verified-hit
         fi
@@ -73,7 +77,7 @@ runs:
         echo "CI_TEST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
     - name: Reject unused dependency locks
       shell: bash
-      run: mix deps.unlock --check-unused
+      run: python3 tools/ci/hosted_build_guard.py unused-locks --state-dir "$CI_BUILD_GUARD_DIR"
     - name: Provision and verify isolated TEST
       shell: bash
       env:
@@ -106,7 +110,25 @@ runs:
           echo "CI_TEST_DATABASE_ID=$(printf '%s' "$marker" | sha256sum | cut -d' ' -f1)"
           echo "CI_TEST_POSTGRES_VERSION=$(PGPASSWORD="$password" psql -XAt -h 127.0.0.1 -p 55433 -U new_you_test -d new_you_test -c 'SHOW server_version')"
         } >> "$GITHUB_ENV"
+    - name: Install verified Tailwind
+      if: inputs.assets == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The Hex installer caps TLS depth at two. Use the runner's verified
+        # HTTPS client and pin the upstream release digest before execution.
+        version=4.3.3
+        sha256=dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a
+        mkdir -p _build
+        tmp=$(mktemp _build/tailwind.XXXXXXXX)
+        trap 'rm -f "$tmp"' EXIT
+        curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+          "https://github.com/tailwindlabs/tailwindcss/releases/download/v$version/tailwindcss-linux-x64" > "$tmp"
+        echo "$sha256  $tmp" | sha256sum --check
+        chmod 755 "$tmp"
+        mv -f "$tmp" "_build/tailwind-linux-x64-$version"
     - name: Build browser assets
       if: inputs.assets == 'true'
       shell: bash
-      run: mix assets.build
+      # Keep Mix's native lock; bounded job-local failure/diagnostics only.
+      run: python3 tools/ci/hosted_build_guard.py assets --state-dir "$CI_BUILD_GUARD_DIR"

@@ -551,6 +551,10 @@ defmodule NewYou.Identity.Reconciliation do
     # Privacy is registered for the P8-17 proof purpose but does not participate
     # in reconciliation or own any reconciliation consequence. Analytics owns
     # only derived projections and likewise contributes no reconciliation truth.
+    # Programmes has no Account fields or remap commands. Rename receipts stay
+    # bound to the original Identity grant, so the stored owner review is unchanged.
+    # Learning workspaces contain synthetic participants keyed by a private
+    # browser workspace, with no Account or PMR relationship to reconcile.
     with true <-
            Enum.sort(Application.get_env(:new_you, :ash_domains, [])) ==
              Enum.sort([
@@ -559,10 +563,12 @@ defmodule NewYou.Identity.Reconciliation do
                Audit,
                NewYou.Privacy,
                NewYou.Analytics,
+               NewYou.Programmes,
                NewYou.Commerce,
                NewYou.Content,
                NewYou.Entitlements,
-               NewYou.Temperament
+               NewYou.Temperament,
+               NewYou.Learning
              ]),
          {:ok, communications} <-
            Communications.review_identity_reconciliation(

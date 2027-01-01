@@ -29,6 +29,7 @@ defmodule NewYou.Audit do
         not_found_error?: false
     end
 
+    resource NewYou.Audit.StudioEvent
     resource NewYou.Audit.PricingOutcome
     resource NewYou.Audit.PricingDenial
     resource NewYou.Audit.PricingAttempt
@@ -67,7 +68,14 @@ defmodule NewYou.Audit do
 
   if Mix.env() == :test do
     require Ash.Query
-    alias NewYou.Audit.{AssessmentDisclosure, AssessmentDisclosureOutcome, CandidateEvent}
+
+    alias NewYou.Audit.{
+      AssessmentDisclosure,
+      AssessmentDisclosureOutcome,
+      AssessmentObservation,
+      CandidateEvent
+    }
+
     alias NewYou.Temperament.{CandidateReview, CandidateApproval}
 
     # The committed admission itself is the E2 obligation until its one
@@ -94,8 +102,9 @@ defmodule NewYou.Audit do
           AssessmentDisclosure |> Ash.Query.filter(id == ^id) |> Ash.Query.lock(:for_update)
 
         with {:ok, %AssessmentDisclosure{}} <- Ash.read_one(admission, authorize?: false),
-             {:ok, result} <- append_observation(id, observation) do
-          Map.take(result, [:disclosure_id, :observation, :recorded_at])
+             {:ok, %{} = receipt} <-
+               AssessmentObservation.project(id, append_observation(id, observation)) do
+          receipt
         else
           _ -> {:error, :unavailable}
         end

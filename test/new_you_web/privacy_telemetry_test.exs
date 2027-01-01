@@ -314,6 +314,36 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     assert_guide_metadata(observed_metadata(), [:handle_event])
   end
 
+  test "learning mounts and events keep the original request and Identity session out of the socket" do
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo)
+    :ok = Ecto.Adapters.SQL.Sandbox.mode(NewYou.Repo, {:shared, self()})
+
+    handler =
+      attach([
+        [:phoenix, :live_view, :mount, :start],
+        [:phoenix, :live_view, :handle_event, :start]
+      ])
+
+    try do
+      conn =
+        Phoenix.ConnTest.build_conn()
+        |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
+        |> put_req_header("cookie", "synthetic-session-transport")
+        |> put_req_header("authorization", "Bearer synthetic-authorization")
+        |> assign(:private_context, "synthetic-private-context")
+
+      assert get(conn, "/dev/learn?proof=synthetic-query-proof").status == 404
+      result = get(conn, "/dev/learn")
+      assert get_resp_header(result, "cache-control") == ["no-store"]
+      assert result.resp_body =~ ~s|data-live-socket="/dev/design-system/live"|
+      {:ok, view, _} = live(put_private(result, :live_view_connect_info, %{session: %{}}))
+      render_click(view, "navigate", %{"screen" => "studio"})
+      assert_guide_metadata(observed_metadata(), [:mount, :handle_event])
+    after
+      :telemetry.detach(handler)
+    end
+  end
+
   test "the dedicated guide transport never reads the browser session" do
     assert {_, _, options} =
              Enum.find(@endpoint.__sockets__(), fn {path, _, _} ->
@@ -376,6 +406,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     assert views == [
              NewYouWeb.PricingLive,
+             NewYouWeb.LearningLive,
              NewYouWeb.DashboardLive,
              NewYouWeb.OperationsLive,
              NewYouWeb.ParticipantLive,
@@ -412,7 +443,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     assert boundary.call(Phoenix.ConnTest.build_conn(:post, "/language"), []).status == 404
 
-    for path <- ["/en", "/af", "/operations/pricing" | @preview_paths] do
+    for path <- ["/en", "/af", "/operations/pricing", "/dev/learn" | @preview_paths] do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

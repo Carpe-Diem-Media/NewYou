@@ -7,7 +7,9 @@ defmodule NewYouWeb.DesignSystemBoundary do
   # Render through a fresh connection: LiveView telemetry retains its Conn.
   # The real request sends the response but never enters a LiveView socket.
   @spec render(Plug.Conn.t()) :: Plug.Conn.t()
-  def render(conn) do
+  def render(conn), do: render(conn, %{})
+
+  def render(conn, session) do
     %{phoenix_live_view: {view, action, options, live_session}} =
       Phoenix.Router.route_info(Router, "GET", conn.request_path, conn.host)
 
@@ -22,6 +24,9 @@ defmodule NewYouWeb.DesignSystemBoundary do
 
         NewYouWeb.ParticipantLive ->
           {NewYouWeb.ParticipantLive.page_title(action, "en"), %{}}
+
+        NewYouWeb.LearningLive ->
+          {"Learning | NewYou", %{}}
 
         NewYouWeb.DashboardLive ->
           {"Dashboard preview", %{}}
@@ -52,7 +57,8 @@ defmodule NewYouWeb.DesignSystemBoundary do
       }
     }
 
-    content = Phoenix.Component.live_render(render_conn, view, options)
+    content =
+      Phoenix.Component.live_render(render_conn, view, Keyword.put(options, :session, session))
 
     conn
     |> Map.put(:query_string, query)

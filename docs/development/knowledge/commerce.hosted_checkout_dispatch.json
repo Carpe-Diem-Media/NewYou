@@ -9,7 +9,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "eeeacade97190193de4be2c5c675213713e3e6d5",
+    "git_sha": "99ac143d587af4990de1735755068cc47bde07bb",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -617,7 +617,7 @@
       "id": "dev_proof_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "name: Paystack fast proof",
-      "sha256": "fdfdcbe4d640cd06ea5888bb8d760df5d8d513052533ce36905cb456286b4e43"
+      "sha256": "0269bbb9152533c72201cea02b3cead093580823dc35cacb491f6955000206e2"
     },
     {
       "id": "checkout",
@@ -659,7 +659,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "schema",
@@ -719,7 +719,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "098defd7c62ea4a8dd2f6006c9a105fedd34b6f04c47761fe79419f047e0f455"
+      "sha256": "bb5c87b923ec409163a6e4f2b189264b85526c4a201bd21ca0c2b0e817b0ae88"
     },
     {
       "id": "test_integration",
@@ -737,7 +737,7 @@
       "id": "local_config",
       "path": "lib/new_you/local_config.ex",
       "symbol": "def paystack_development_plan",
-      "sha256": "3e550776167c2cf4f12f9c2164ad9020997b021603d851fef69e0d77028d981b"
+      "sha256": "e5188a6de719adc4c275597134a8d8cbec347d28a268ac2f0d9fa5c0c428e01b"
     },
     {
       "id": "development_source",

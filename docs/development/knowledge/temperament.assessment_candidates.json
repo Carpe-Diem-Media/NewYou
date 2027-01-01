@@ -8,15 +8,18 @@
     "WELL-333",
     "WELL-365",
     "WELL-366",
+    "WELL-369",
     "WELL-372",
     "WELL-397",
     "WELL-402",
     "WELL-403",
-    "WELL-437"
+    "WELL-437",
+    "WELL-395",
+    "WELL-580"
   ],
   "implementation_revision": {
-    "git_sha": "fff086d8744f1294bdca81d6654e35661b62bdc9",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview."
+    "git_sha": "7686e8bd3de467c14427db90a849d20e42b338f8",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -66,19 +69,19 @@
       "id": "authority",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def assessment_authority",
-      "sha256": "158aa4a07cd6e869715f628aa0e409f1ba78d5d8f1e6a305cc8008b2c348565d"
+      "sha256": "81a21a4a3bbc7c46e655457ca7bd4b91e63602b1e971bd32b48dfc0f17623845"
     },
     {
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "create :provision_fixture_assessment",
-      "sha256": "1d35dffa8a3bbcd5882983fb9a563735f5ff4f26b1625d86c733c1afdce5ab76"
+      "sha256": "379341268edc60ab26a4f10a2877e19c958038b7646d578d91c0d1b5d5016ca5"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
+      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
     },
     {
       "id": "events",
@@ -216,7 +219,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "87f6bb2cb2336e8f483d60093344d21dd5e7a2c79ee668b8f3d3f5b4f7dc6bc4"
+      "sha256": "a2444920c4e23e61d080d461bcc0bf1c1a3cf8df26da0f0bf25db6744c89255f"
     },
     {
       "id": "controller",
@@ -246,7 +249,19 @@
       "id": "operator_tests",
       "path": "test/new_you_web/controllers/methodology_controller_test.exs",
       "symbol": "AC042/049",
-      "sha256": "d099b6762c1f5509f19d3d0930d220f9daa2285528b721870ff1816a3edf4e25"
+      "sha256": "3f628da006ed512cde73ddfc2cc0fa0e09c82de9473dd28488e8af1d0ad73e41"
+    },
+    {
+      "id": "withdrawal_marker",
+      "path": "test/support/proof/methodology_withdrawal_marker.ex",
+      "symbol": "def location(",
+      "sha256": "7e877f919e8c4664ec81ca8e80aa966778eddf33492b6bdc6d638d62bd01c414"
+    },
+    {
+      "id": "withdrawal_marker_tests",
+      "path": "test/new_you/proof/methodology_withdrawal_marker_test.exs",
+      "symbol": "raw withdrawal oracle fails",
+      "sha256": "047841d47e9decd1b4b60ca9576e855977b3fda73b1e17d8840953f606fc4dd4"
     },
     {
       "id": "browser",
@@ -294,7 +309,7 @@
       "id": "timeout",
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
-      "sha256": "0ecc8b1c1fcea4726ab6898824c836d1c400054dbf9f0d2db1bb8650b7e3baa5"
+      "sha256": "b77e790d4f1abee39dab5e75e076eb118af2d50a2c05088290a602c09606e766"
     },
     {
       "id": "unit_scoring",
@@ -361,6 +376,30 @@
       "path": "test/new_you/temperament/submission_input_score_test.exs",
       "symbol": "composes exact native input and scoring",
       "sha256": "dda5123a671a1298c9293129ec1e6328398b77dd78ac70f5070727d0b6d72ac7"
+    },
+    {
+      "id": "wording_preview",
+      "path": "lib/new_you_web/components/assessment_wording.ex",
+      "symbol": "def editor(",
+      "sha256": "8bb20ca08c12b53eda11ac023152a7690cfe42c75e56494bfa35fdfd4bef4535"
+    },
+    {
+      "id": "wording_preview_tests",
+      "path": "test/new_you_web/live/assessment_wording_test.exs",
+      "symbol": "the dashboard test host previews",
+      "sha256": "be0604a6e5c11fa036f3759eb5b3c00bd279e84de08ead9e43499a220fb6500e"
+    },
+    {
+      "id": "observation_projection",
+      "path": "lib/new_you/audit/assessment_observation.ex",
+      "symbol": "def project",
+      "sha256": "9d78aa0966f3cd38baf338d1c3fe9c26725cbc3695fb20d8f6b59bc818a0891d"
+    },
+    {
+      "id": "observation_projection_test",
+      "path": "test/new_you/audit/assessment_observation_test.exs",
+      "symbol": "only successful explicit absence means pending",
+      "sha256": "6ff438c8bc5df71d5b4aca877a85d2e88bc4e352e88876c697fd7b0781f10f24"
     }
   ],
   "collaborating_domains": [
@@ -930,6 +969,30 @@
       "source_ids": [
         "submission_score",
         "submission_score_test"
+      ]
+    },
+    {
+      "module": "NewYouWeb.AssessmentWording",
+      "function": "edit",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Latest in-memory AssessmentDraft owned by one host",
+        "A complete pair of language wordings for one question, with stable option IDs and supplied draft revision"
+      ],
+      "returns": [
+        "{:ok, AssessmentDraft.t()}",
+        "{:error, :invalid_draft | :stale_draft}"
+      ],
+      "side_effects": [
+        "None. The optional unmounted editor function renders a caller-owned snapshot; the host chooses whether to use an accepted new in-memory draft."
+      ],
+      "caller_constraints": [
+        "The host owns the trusted source and current draft. Revision is not an access check or a cross-process lock. Only neutral TEST fixtures have an interactive host. No live route, prepare, approval or publish operation."
+      ],
+      "source_ids": [
+        "assessment_draft",
+        "wording_preview"
       ]
     }
   ],
@@ -1515,16 +1578,34 @@
         "AC033",
         "AC042",
         "AC051",
-        "AC081"
+        "AC081",
+        "MG-333-03"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation. In the withdrawal-first ordering an in-memory copy of the actual response tests the raw intent-marker false positive, mixed visible content and admission-present negative; the original response remains unchanged and the protected preview must be empty.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
         "operator",
         "disclosure_restart",
         "outcome",
-        "content"
+        "content",
+        "withdrawal_marker"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/methodology_withdrawal_marker_test.exs",
+      "cases": [
+        "raw withdrawal oracle fails",
+        "visible, structural, raw, unknown and mixed markers",
+        "malformed, duplicate, extra, nested and wrong-form contexts"
+      ],
+      "proves": "Pinned TEST renderer and approved EN/AF copy produce the exact withdrawn form inventory. Deterministic inert shaped encrypted intent bytes alone can contain the raw marker. Verified comparison excludes only those bytes; visible, decoded, structural, raw, CSRF, recovery, malformed, unknown, mixed and admission-present controls still fail.",
+      "limits": "TEST oracle only. No actual credential is authenticated, submitted, decrypted or persisted. No historical failure cause, absence of every disclosure or native/production release is established.",
+      "source_ids": [
+        "withdrawal_marker",
+        "withdrawal_marker_tests",
+        "interface",
+        "controller"
       ]
     },
     {
@@ -1669,6 +1750,39 @@
         "submission_score_test",
         "unit_scoring"
       ]
+    },
+    {
+      "path": "test/new_you_web/live/assessment_wording_test.exs",
+      "cases": [
+        "the dashboard test host previews",
+        "applying a wording edit by question and option identity",
+        "stale, invalid and misidentified proposals",
+        "the accepted source and every non-wording field",
+        "submitting rendered multiline wording preserves every untouched byte",
+        "an empty accepted draft"
+      ],
+      "proves": "A fictional isolated LiveView host renders both exact locale variants in question order, changes wording without changing IDs, mappings or the caller's original, and rejects incomplete, malformed or stale edits. Rendered native fields keep leading line breaks and Unicode; an unchanged browser-normalized value keeps the stored bytes and an exact no-op preserves the revision.",
+      "limits": "LiveView host plus an opt-in Chromium FormData and multipart check of rendered fictional controls, not a mounted application route, browser-to-LiveView deployment walkthrough, cross-process persistence, staff authorization, review or publication.",
+      "source_ids": [
+        "assessment_draft",
+        "wording_preview",
+        "wording_preview_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/audit/assessment_observation_test.exs",
+      "cases": [
+        "explicit pending and unavailable",
+        "minimal exact unknown and response_sent",
+        "mismatched, malformed or unsupported outcome"
+      ],
+      "proves": "Already-read fictional outcomes correlate to the exact trusted admission and project only the existing three receipt fields.",
+      "limits": "No authority/read/write, actual browser receipt, new Audit event selection, or official WELL-377 proof.",
+      "source_ids": [
+        "observation_projection",
+        "observation_projection_test",
+        "audit"
+      ]
     }
   ],
   "proof_limitations": [
@@ -1677,7 +1791,9 @@
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
     "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
     "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
-    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available."
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
+    "WELL-369 has no runtime caller. Its workflow is tested via a fictional dashboard test host; real role, durable change history, error recovery and publication remain WELL-364 concerns. Displayed option order is by stable ID for comparison only.",
+    "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt."
   ],
   "follow_up_tickets": []
 }
