@@ -143,6 +143,70 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
     assert {:ok, ^original} = calculate(c)
   end
 
+  test "a later larger fictional bank cannot reinterpret a historical pinned distribution", c do
+    historical = method(1, 25)
+    future = method(2, 37)
+
+    for locale <- ["en", "af"] do
+      old_row = %{c.row | locale: locale, answers: fictional_answers([13, 6, 6, 0])}
+
+      new_row = %{
+        old_row
+        | revision: old_row.revision + 1,
+          answers: fictional_answers([10, 10, 10, 7])
+      }
+
+      old = Map.put(historical, :row, old_row)
+      new = Map.put(future, :row, new_row)
+
+      assert {:ok, original} = calculate(old)
+
+      assert NeutralResult.project(original) === %{
+               pin: Map.take(historical.binding, [:id, :version, :digest]),
+               source_revision: old_row.revision,
+               distribution: %{
+                 raw: %{"a" => 13, "b" => 6, "c" => 6, "d" => 0},
+                 fractions: %{"a" => {13, 25}, "b" => {6, 25}, "c" => {6, 25}, "d" => {0, 25}},
+                 ties: MapSet.new([MapSet.new(~w(b c))])
+               }
+             }
+
+      assert {:ok, later} = calculate(new)
+
+      assert NeutralResult.project(later) === %{
+               pin: Map.take(future.binding, [:id, :version, :digest]),
+               source_revision: new_row.revision,
+               distribution: %{
+                 raw: %{"a" => 10, "b" => 10, "c" => 10, "d" => 7},
+                 fractions: %{"a" => {10, 37}, "b" => {10, 37}, "c" => {10, 37}, "d" => {7, 37}},
+                 ties: MapSet.new([MapSet.new(~w(a b c))])
+               }
+             }
+
+      # Both complete projections are internally valid, but not interchangeable.
+      assert {:error, :unavailable} =
+               SubmissionInput.score(
+                 future.subject,
+                 future.binding,
+                 locale,
+                 old_row.revision,
+                 Progress.view(old_row, historical.binding)
+               )
+
+      assert {:error, :unavailable} =
+               SubmissionInput.score(
+                 historical.subject,
+                 historical.binding,
+                 locale,
+                 new_row.revision,
+                 Progress.view(new_row, future.binding)
+               )
+
+      assert {:ok, ^original} = calculate(old)
+      assert {:ok, ^later} = calculate(new)
+    end
+  end
+
   test "fictitious stale pins or bad selections return only unavailability", c do
     progress = Progress.view(c.row, c.binding)
     altered = put_in(c.subject, ["af", "q1", "text"], "ander toets weergawe")
@@ -197,9 +261,17 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
     )
   end
 
-  defp method(version) do
+  defp fictional_answers(units) do
+    ~w(o1 o2 o3 o4)
+    |> Enum.zip(units)
+    |> Enum.flat_map(fn {option, count} -> List.duplicate(option, count) end)
+    |> Enum.with_index(1)
+    |> Map.new(fn {option, index} -> {"q#{index}", option} end)
+  end
+
+  defp method(version, count \\ 4) do
     seed = CandidatePackage.neutral(version)
-    ids = ~w(q1 q2 q3 q4)
+    ids = Enum.map(1..count, &"q#{&1}")
 
     subject =
       Enum.reduce(~w(questions en af), %{seed | "scored" => ids}, fn field, acc ->
