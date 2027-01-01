@@ -1,0 +1,116 @@
+COPY 2.243 s
+rows ZA code name brand ZA_named: [[4755629, 10235, 4755628, 4411400, 3033506, 9499]]
+Global without index 9.888 s
+Barcode without index 0.228 s
+ZA without index 0.262 s
+off_code 6.333 s
+off_za 0.309 s
+off_all 19.649 s
+distinct and repeated codes: [[4755567, 61]]
+bench_off bytes: [[360448000]]
+off_code bytes: [[150650880]]
+off_za bytes: [[589824]]
+off_all bytes: [[101990400]]
+prefix results 20
+prefix ms median 37.007 p95 38.145
+Limit  (cost=1349.89..1349.94 rows=20 width=47) (actual rows=20.00 loops=1)
+  Buffers: local hit=2 read=9642
+  ->  Sort  (cost=1349.89..1350.69 rows=320 width=47) (actual rows=20.00 loops=1)
+        Sort Key: code
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: local hit=2 read=9642
+        ->  Bitmap Heap Scan on bench_off  (cost=61.26..1341.37 rows=320 width=47) (actual rows=14973.00 loops=1)
+              Recheck Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''chick'':* & ''breas'':*'::tsquery)
+              Heap Blocks: exact=9610
+              Buffers: local hit=2 read=9642
+              ->  Bitmap Index Scan on off_all  (cost=0.00..61.18 rows=320 width=0) (actual rows=14973.00 loops=1)
+                    Index Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''chick'':* & ''breas'':*'::tsquery)
+                    Index Searches: 1
+                    Buffers: local hit=2 read=32
+Planning:
+  Buffers: local read=1
+Planning Time: 0.115 ms
+Execution Time: 36.699 ms
+ZA prefix results 20
+ZA prefix ms median 0.694 p95 0.774
+Limit  (cost=1648.39..1648.44 rows=20 width=47) (actual rows=20.00 loops=1)
+  Buffers: local hit=482
+  ->  Sort  (cost=1648.39..1649.40 rows=406 width=47) (actual rows=20.00 loops=1)
+        Sort Key: code
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: local hit=482
+        ->  Bitmap Heap Scan on bench_off  (cost=25.55..1637.59 rows=406 width=47) (actual rows=500.00 loops=1)
+              Recheck Cond: ((to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''choc'':*'::tsquery) AND za)
+              Heap Blocks: exact=479
+              Buffers: local hit=482
+              ->  Bitmap Index Scan on off_za  (cost=0.00..25.45 rows=406 width=0) (actual rows=500.00 loops=1)
+                    Index Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''choc'':*'::tsquery)
+                    Index Searches: 1
+                    Buffers: local hit=3
+Planning:
+  Buffers: local hit=2
+Planning Time: 0.120 ms
+Execution Time: 0.430 ms
+common results 20
+common ms median 14.25 p95 14.472
+Limit  (cost=0.43..688.99 rows=20 width=47) (actual rows=20.00 loops=1)
+  Buffers: local hit=2557 read=1518
+  ->  Index Scan using off_code on bench_off  (cost=0.43..1545082.10 rows=44879 width=47) (actual rows=20.00 loops=1)
+        Filter: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''milk'''::tsquery)
+        Rows Removed by Filter: 5535
+        Index Searches: 1
+        Buffers: local hit=2557 read=1518
+Planning:
+  Buffers: local read=1
+Planning Time: 0.100 ms
+Execution Time: 14.195 ms
+barcode results 1
+barcode ms median 0.224 p95 0.254
+Limit  (cost=0.43..8.45 rows=1 width=47) (actual rows=1.00 loops=1)
+  Buffers: local hit=4
+  ->  Index Scan using off_code on bench_off  (cost=0.43..8.45 rows=1 width=47) (actual rows=1.00 loops=1)
+        Index Cond: (code = '0075070350560'::text)
+        Index Searches: 1
+        Buffers: local hit=4
+Planning Time: 0.019 ms
+Execution Time: 0.035 ms
+ZA results 20
+ZA ms median 0.488 p95 0.525
+Limit  (cost=990.29..990.34 rows=20 width=47) (actual rows=20.00 loops=1)
+  Buffers: local hit=368
+  ->  Sort  (cost=990.29..990.89 rows=240 width=47) (actual rows=20.00 loops=1)
+        Sort Key: code
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: local hit=368
+        ->  Bitmap Heap Scan on bench_off  (cost=12.88..983.90 rows=240 width=47) (actual rows=380.00 loops=1)
+              Recheck Cond: ((to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''chocolate'''::tsquery) AND za)
+              Heap Blocks: exact=365
+              Buffers: local hit=368
+              ->  Bitmap Index Scan on off_za  (cost=0.00..12.82 rows=240 width=0) (actual rows=380.00 loops=1)
+                    Index Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''chocolate'''::tsquery)
+                    Index Searches: 1
+                    Buffers: local hit=3
+Planning:
+  Buffers: local hit=2
+Planning Time: 0.083 ms
+Execution Time: 0.204 ms
+global results 20
+global ms median 30.4605 p95 32.752
+Limit  (cost=709.61..709.66 rows=20 width=47) (actual rows=20.00 loops=1)
+  Buffers: local hit=9 read=11705
+  ->  Sort  (cost=709.61..710.02 rows=163 width=47) (actual rows=20.00 loops=1)
+        Sort Key: code
+        Sort Method: top-N heapsort  Memory: 27kB
+        Buffers: local hit=9 read=11705
+        ->  Bitmap Heap Scan on bench_off  (cost=39.44..705.27 rows=163 width=47) (actual rows=16605.00 loops=1)
+              Recheck Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''peanut'' & ''butter'''::tsquery)
+              Heap Blocks: exact=11685
+              Buffers: local hit=9 read=11705
+              ->  Bitmap Index Scan on off_all  (cost=0.00..39.39 rows=163 width=0) (actual rows=16605.00 loops=1)
+                    Index Cond: (to_tsvector('simple'::regconfig, ((COALESCE(product, ''::text) || ' '::text) || COALESCE(brand, ''::text))) @@ '''peanut'' & ''butter'''::tsquery)
+                    Index Searches: 1
+                    Buffers: local hit=9 read=20
+Planning:
+  Buffers: local read=1
+Planning Time: 0.095 ms
+Execution Time: 29.684 ms
