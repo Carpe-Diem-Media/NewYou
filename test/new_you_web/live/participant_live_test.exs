@@ -113,6 +113,7 @@ defmodule NewYouWeb.ParticipantLiveTest do
     visit(view, "/dev/participant/track")
     refute has_element?(view, "dialog")
     assert has_element?(view, "#water", "3 × 250 ml")
+
     for energy <- ~w(low steady high) do
       assert has_element?(
                view,
