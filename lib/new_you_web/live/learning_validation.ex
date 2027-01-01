@@ -49,8 +49,7 @@ defmodule NewYouWeb.LearningValidation do
       :day -> link(context, ["day"], ["day"])
       :content -> link(context, ["body"], ["body"])
       :course -> link(context, ~w(duration cover))
-      :form -> link(context, ~w(body options))
-      :choice -> link(context, ~w(body options))
+      reason when reason in [:form, :choice] -> link(context, ~w(body options))
       :quiz -> link(context, ~w(body options answer feedback))
       :media -> link(context, ~w(body url))
       _ -> context
