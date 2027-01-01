@@ -19,10 +19,17 @@ defmodule NewYouWeb.LearningValidation do
   def context(event, params) do
     target =
       case event do
-        event when event in ~w(manage-enrol manage-pause manage-resume manage-reuse) -> params["edition"]
-        event when event in ~w(manage-suspend manage-restore) -> {params["edition"], params["person"]}
-        "manage-feedback" -> {params["attempt"], params["block"]}
-        _ -> nil
+        event when event in ~w(manage-enrol manage-pause manage-resume manage-reuse) ->
+          params["edition"]
+
+        event when event in ~w(manage-suspend manage-restore) ->
+          {params["edition"], params["person"]}
+
+        "manage-feedback" ->
+          {params["attempt"], params["block"]}
+
+        _ ->
+          nil
       end
 
     %{event: event, target: target, fields: [], invalid: []}

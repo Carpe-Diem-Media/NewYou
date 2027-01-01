@@ -166,7 +166,14 @@ defmodule NewYouWeb.LearningLive do
          params["editor_generation"] == Integer.to_string(a.ui["reset"] || 0) do
       ref = make_ref()
       Process.send_after(self(), {:autosave, ref}, 900)
-      assign(socket, ui: Map.merge(a.ui, %{"pending" => Map.delete(params, "editor_generation"), "autosave" => ref}))
+
+      assign(socket,
+        ui:
+          Map.merge(a.ui, %{
+            "pending" => Map.delete(params, "editor_generation"),
+            "autosave" => ref
+          })
+      )
     else
       socket
     end

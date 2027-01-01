@@ -196,8 +196,17 @@
           </div>
           <details class="learn-card">
             <summary>{t(@lang, "Import a course draft", "Voer ’n kursuskonsep in")}</summary>
-            <form phx-submit="import" class="learn-stack" {LearningValidation.form_attrs(@error, @error_context, "import")}>
-              <label class="learn-field">JSON<textarea required name="json" rows="6" {LearningValidation.field_attrs(@error, @error_context, "import", "json")}></textarea></label>
+            <form
+              phx-submit="import"
+              class="learn-stack"
+              {LearningValidation.form_attrs(@error, @error_context, "import")}
+            >
+              <label class="learn-field">JSON<textarea
+                required
+                name="json"
+                rows="6"
+                {LearningValidation.field_attrs(@error, @error_context, "import", "json")}
+              ></textarea></label>
               <button class="learn-btn">{t(@lang, "Import draft", "Voer konsep in")}</button>
             </form>
           </details>
@@ -236,7 +245,7 @@
               uploads={@uploads}
               ui={@ui}
               error={@error}
-            error_context={@error_context}
+              error_context={@error_context}
               preview={@preview}
             />
           </div>

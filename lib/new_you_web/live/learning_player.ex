@@ -364,7 +364,14 @@ defmodule NewYouWeb.LearningPlayer do
         :if={@block["type"] in ~w(quiz choice)}
         disabled={@preview}
         class="learn-quiz"
-        aria-describedby={if @incorrect, do: if(@block["type"] == "quiz", do: "learn-answer-error-#{@block["id"]}", else: @required_error && "learning-error")}
+        aria-describedby={
+          if @incorrect,
+            do:
+              if(@block["type"] == "quiz",
+                do: "learn-answer-error-#{@block["id"]}",
+                else: @required_error && "learning-error"
+              )
+        }
         aria-invalid={@incorrect && (@block["type"] == "quiz" || @required_error) && "true"}
       >
         <legend>
@@ -378,9 +385,21 @@ defmodule NewYouWeb.LearningPlayer do
           name={"response[#{@block["id"]}]"}
           value={index}
           checked={@value == Integer.to_string(index)}
-          aria-describedby={if @incorrect, do: if(@block["type"] == "quiz", do: "learn-answer-error-#{@block["id"]}", else: @required_error && "learning-error")}
+          aria-describedby={
+            if @incorrect,
+              do:
+                if(@block["type"] == "quiz",
+                  do: "learn-answer-error-#{@block["id"]}",
+                  else: @required_error && "learning-error"
+                )
+          }
         /> {option}</label>
-        <p :if={@incorrect && @block["type"] == "quiz"} id={"learn-answer-error-#{@block["id"]}"} class="learn-error" role="alert">
+        <p
+          :if={@incorrect && @block["type"] == "quiz"}
+          id={"learn-answer-error-#{@block["id"]}"}
+          class="learn-error"
+          role="alert"
+        >
           {if @block["feedback"] == "",
             do: t(@lang, "Try again.", "Probeer weer."),
             else: @block["feedback"]}

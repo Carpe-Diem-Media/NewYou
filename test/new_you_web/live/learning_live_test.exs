@@ -139,6 +139,7 @@ defmodule NewYouWeb.LearningLiveTest do
                )
 
         refute has_element?(view, ~s(form[phx-submit=manage-add]))
+
         refute has_element?(
                  view,
                  ~s(form[phx-submit=manage-add][aria-describedby=learning-error])

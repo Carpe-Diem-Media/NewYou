@@ -435,7 +435,11 @@ defmodule NewYouWeb.LearningManagement do
       </div>
       <details
         :if={@enrolling && @available != []}
-        open={map_size(LearningValidation.form_attrs(@error, @error_context, "manage-enrol", @edition["id"])) > 0}
+        open={
+          map_size(
+            LearningValidation.form_attrs(@error, @error_context, "manage-enrol", @edition["id"])
+          ) > 0
+        }
       >
         <summary>{t(@lang, "Enrol more learners", "Skryf nog leerders in")}</summary>
         <form
