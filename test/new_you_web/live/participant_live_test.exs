@@ -88,6 +88,7 @@ defmodule NewYouWeb.ParticipantLiveTest do
 
     view |> element("[phx-value-detail=meal]") |> render_click()
     assert has_element?(view, "dialog", "120 g roasted chicken breast")
+    refute has_element?(view, "dialog[phx-mounted]")
     view |> element("#close-detail") |> render_click()
     refute has_element?(view, "dialog")
     view |> element("#water-add") |> render_click()
@@ -103,6 +104,7 @@ defmodule NewYouWeb.ParticipantLiveTest do
     assert has_element?(view, "#participant-menu li:nth-child(2) p", "Lentil and tomato salad")
 
     view |> element("[phx-value-detail=shopping]") |> render_click()
+    assert has_element?(view, ~s(dialog[phx-mounted*="ignore_attrs"]))
     view |> element("dialog input[phx-value-item='0']") |> render_click()
     assert has_element?(view, "dialog input[phx-value-item='0'][checked]")
     view |> element("#close-detail") |> render_click()
@@ -116,6 +118,7 @@ defmodule NewYouWeb.ParticipantLiveTest do
     refute has_element?(view, "[phx-value-value=low][aria-pressed=true]")
     view |> element("[phx-value-detail=journal]") |> render_click()
     assert has_element?(view, "dialog", "Private sample only")
+    refute has_element?(view, "dialog[phx-mounted]")
     refute has_element?(view, "dialog input")
     refute has_element?(view, "dialog textarea")
 

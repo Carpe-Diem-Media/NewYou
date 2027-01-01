@@ -333,6 +333,7 @@ defmodule NewYouWeb.ParticipantLive do
         <% end %>
         <.drawer
           :if={@detail == "shopping"}
+          preserve_open={true}
           title={@t.("Shopping list", "Inkopielys")}
           close={@t.("Close", "Sluit")}
         >

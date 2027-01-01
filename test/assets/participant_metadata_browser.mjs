@@ -56,13 +56,20 @@ try {
     await page.waitForSelector(selector, {visible: true})
     await page.focus(selector)
     await page.keyboard.press("Enter")
-    await page.waitForSelector("dialog[open]", {visible: true})
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector("dialog[open]")
+      return dialog?.matches(":modal") && dialog.contains(document.activeElement) &&
+        dialog.getAnimations().every(animation => animation.playState !== "running" && !animation.pending)
+    })
     assert.ok(await page.$eval("dialog", dialog =>
       dialog.getAttribute("role") === "dialog" && document.getElementById(dialog.getAttribute("aria-labelledby")) !== null
     ))
     await check()
+    assert.ok(await page.$eval("dialog", dialog =>
+      dialog.open && dialog.matches(":modal") && dialog.contains(document.activeElement)
+    ), "The native modal and focus must survive any acknowledged inner update")
     await page.keyboard.press("Escape")
-    await page.waitForSelector("dialog", {hidden: true})
+    await page.waitForFunction(() => !document.querySelector("dialog"))
     await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, selector)
   }
 
@@ -93,8 +100,19 @@ try {
   await page.waitForSelector('button[phx-click="preference"][aria-pressed="true"]')
   assert.deepEqual(await menu(), originalMenu)
   await openByKeyboard(shopping, async () => {
-    await page.click('dialog input[phx-value-item="0"]')
-    await page.waitForFunction(() => document.querySelector('dialog input[phx-value-item="0"]')?.checked)
+    const checkbox = 'dialog input[phx-value-item="0"]'
+    await page.waitForFunction(selector => {
+      const input = document.querySelector(selector)
+      if (!input || input.disabled) return false
+      const rect = input.getBoundingClientRect()
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      return !!rect.width && !!rect.height && target === input
+    }, {}, checkbox)
+    await page.click(checkbox)
+    await page.waitForFunction(selector => {
+      const input = document.querySelector(selector)
+      return input?.checked && input.hasAttribute("checked")
+    }, {}, checkbox)
   })
   await openByKeyboard(shopping, async () => {
     assert.ok(await page.$eval('dialog input[phx-value-item="0"]', el => el.checked))

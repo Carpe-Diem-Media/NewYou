@@ -190,6 +190,7 @@ defmodule NewYouWeb.Dashboard do
 
   attr :title, :string, required: true
   attr :close, :string, default: "Close"
+  attr :preserve_open, :boolean, default: false
   slot :inner_block, required: true
 
   def drawer(assigns) do
@@ -198,6 +199,7 @@ defmodule NewYouWeb.Dashboard do
       id="detail"
       role="dialog"
       phx-hook="DashboardDetail"
+      phx-mounted={if @preserve_open, do: JS.ignore_attributes("open")}
       aria-labelledby="detail-title"
       class="desk__drawer"
     >
