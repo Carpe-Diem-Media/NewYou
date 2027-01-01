@@ -1,5 +1,6 @@
 defmodule NewYouWeb.AccountWorkspaceHTML do
   use NewYouWeb, :html
+  alias NewYouWeb.Components.Design.Link
   alias NewYouWeb.Dashboard
 
   def show(assigns) do
@@ -38,8 +39,8 @@ defmodule NewYouWeb.AccountWorkspaceHTML do
           links={@links}
           static_navigation
         >
-          <div class="desk__panel">
-            <a class="inline-flex min-h-11 items-center underline" href={@destination}>{@label}</a>
+          <div class="desk__panel [&>a]:inline-flex [&>a]:min-h-11 [&>a]:min-w-11 [&>a]:max-w-full [&>a]:items-center [&>a]:break-words">
+            <Link.text_link href={@destination}><span class="min-w-0">{@label}</span></Link.text_link>
           </div>
         </Dashboard.shell>
       </body>

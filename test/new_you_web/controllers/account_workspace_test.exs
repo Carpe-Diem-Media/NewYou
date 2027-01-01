@@ -52,6 +52,8 @@ defmodule NewYouWeb.AccountWorkspaceTest do
                  |> Enum.member?(other)
 
           action = doc |> LazyHTML.query("main a")
+          assert Enum.count(action) == 1
+          assert Enum.count(LazyHTML.query(doc, "main a.ds-design-link")) == 1
           assert LazyHTML.attribute(action, "href") == [dest <> "?locale=" <> locale]
           assert String.trim(LazyHTML.text(action)) == label
           assert get(recycle(signed), dest <> "?locale=" <> locale).status == 200

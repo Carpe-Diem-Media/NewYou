@@ -46,6 +46,68 @@ defmodule NewYouWeb.DashboardLiveTest do
     assert has_element?(library, ~s(iframe[src="/dev/frames/preview"]))
   end
 
+  test "the frame library exposes a fictional bilingual member stage specimen", %{conn: conn} do
+    {:ok, library, _} = live(conn, "/dev/frames")
+
+    assert has_element?(
+             library,
+             ~s(button[data-frame="member_stage_dashboard"][data-category="Participant"]),
+             "Member dashboard stages"
+           )
+
+    assert has_element?(library, ~s(button[data-frame="today"][data-category="Pages"]))
+
+    {:ok, preview, _} = live(conn, "/dev/frames/preview")
+    frame = "#frame-member_stage_dashboard"
+    assert has_element?(preview, "#{frame} h2", "Member dashboard stages")
+
+    for {locale, sample, resume, pending, ready, progress} <- [
+          {"en", "Fictional design example", "Resume setup", "There’s nothing to do right now.",
+           "View today’s plan", "Progress"},
+          {"af", "Fiktiewe ontwerpvoorbeeld", "Gaan voort met opstelling",
+           "Jy hoef nou niks te doen nie.", "Bekyk vandag se plan", "Vordering"}
+        ] do
+      scope = ~s(#{frame} section[lang="#{locale}"])
+      assert has_element?(preview, "#{scope} header p", sample)
+      assert has_element?(preview, "#{scope} article:nth-of-type(1)[data-stage=resume]")
+
+      assert has_element?(
+               preview,
+               "#{scope} article[data-stage=resume] [data-example-action]",
+               resume
+             )
+
+      refute has_element?(preview, "#{scope} article[data-stage=resume] [data-example-progress]")
+
+      assert has_element?(
+               preview,
+               "#{scope} article:nth-of-type(2)[data-stage=pending] p",
+               pending
+             )
+
+      refute has_element?(preview, "#{scope} article[data-stage=pending] [data-example-action]")
+      refute has_element?(preview, "#{scope} article[data-stage=pending] [data-example-progress]")
+      assert has_element?(preview, "#{scope} article:nth-of-type(3)[data-stage=ready]")
+
+      assert has_element?(
+               preview,
+               "#{scope} article[data-stage=ready] [data-example-action]",
+               ready
+             )
+
+      assert has_element?(
+               preview,
+               "#{scope} article[data-stage=ready] [data-example-action] + [data-example-progress] h5",
+               progress
+             )
+    end
+
+    for selector <-
+          ~w(a button form input select textarea [tabindex] [phx-click] [phx-change] [phx-submit]) do
+      refute has_element?(preview, "#{frame} #{selector}")
+    end
+  end
+
   test "filters preview items, exposes details and recovers from a failed preview", %{conn: conn} do
     {:ok, view, _} = live(conn, "/dev/dashboard")
     view |> form("#queue-search", q: "oats") |> render_change()

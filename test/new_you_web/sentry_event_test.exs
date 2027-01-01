@@ -92,6 +92,11 @@ defmodule NewYouWeb.SentryEventTest do
 
     # This child evaluates configuration with synthetic values and never starts Repo.
     env = [
+      {"NEWYOU_EXECUTION_LANE", nil},
+      {"NEWYOU_DUAL_LANE_LEASE", nil},
+      {"NEWYOU_DUAL_GENERATION", nil},
+      {"NEWYOU_DOT_DB_RECORD", nil},
+      {"NEWYOU_DOT_DB_RECORD_SHA256", nil},
       {"NEWYOU_DISPOSABLE_TEST_ID", nil},
       {"NEWYOU_SENTRY_DSN", "https://synthetic@example.invalid/1"},
       {"SENTRY_DSN", "https://conventional@example.invalid/2"},
