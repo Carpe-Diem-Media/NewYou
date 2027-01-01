@@ -1177,6 +1177,177 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end
   end
 
+  for locale <- ~w(en af) do
+    @checkout_locale locale
+    test "WELL-599 same verified purchaser continues from checkout into assessment (#{locale})" do
+      locale = @checkout_locale
+      {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+      subject = variable_question_bank(1, 25)
+      path = "/participant/#{locale}"
+      previous_entry = Application.fetch_env(:new_you, :fp001_development_entry)
+      previous_listener = Application.fetch_env(:new_you, :s2_checkout_fixture_listener)
+
+      with_publication(subject, fn _, binding ->
+        Application.put_env(:new_you, :fp001_development_entry, true)
+
+        PaidFixtureBundle.with_checkout_bundle(locale, fn paid ->
+          owner = paid.recipient
+          owner_id = owner.account_id
+          purchase_id = paid.accepted.purchase_id
+          assert paid.payer == owner
+          assert paid.locale == locale
+
+          purchase = Ash.get!(NewYou.Commerce.Purchase, purchase_id, authorize?: false)
+          assert purchase.payer_id == owner_id and purchase.recipient_id == owner_id
+          assert purchase.attempt_id == paid.accepted.attempt_id
+
+          baseline = checkout_assessment_effects(purchase_id)
+          assert [purchase_id] == checkout_assessment_purchase_ids(owner_id)
+          assert [payment] = baseline.payments
+          assert payment.id == paid.payment.id
+          assert [] = baseline.refunds
+          assert [consequence] = baseline.consequences
+          assert consequence.id == paid.consequence
+          assert consequence.payment_id == payment.id
+          assert %DateTime{} = consequence.fulfilled_at
+          assert [:assessment, :plan] == Enum.sort(Enum.map(baseline.rights, & &1.component))
+
+          assert Enum.all?(baseline.rights, fn right ->
+                   right.recipient_id == owner_id and right.payment_id == payment.id and
+                     right.state == :held_unconsumed and is_nil(right.claim_id)
+                 end)
+
+          credit = assessment_credit(paid)
+
+          admission =
+            Ash.get!(NewYou.Commerce.AssessmentAdmission, purchase_id, authorize?: false)
+
+          assert admission.state == :reconciled
+          assert admission.recipient_id == owner_id and admission.resolution_id == credit.id
+
+          assert_start_denied(paid, locale)
+          assert_unavailable(owner, locale, [purchase_id])
+          foreign = verified_party()
+          refute foreign.account_id == owner_id
+          assert_unavailable(foreign, locale, [purchase_id, owner_id])
+
+          assert {:error, :unavailable} =
+                   Temperament.start_participant_assessment(
+                     foreign.credentials,
+                     locale,
+                     Ecto.UUID.generate()
+                   )
+
+          assert [] = DeclarationFixtures.rows(Temperament.Attempt, foreign)
+          assert checkout_assessment_effects(purchase_id) == baseline
+
+          allow_attempts(paid)
+          page = start_variable_journey(owner, locale)
+          assert_variable_question(page, locale, 1, 25, subject)
+
+          assert {:ok, %{binding: ^binding, revision: 0, answers: %{}} = started} =
+                   Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+          assert [initial] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+          assert initial.id == started.id and initial.revision == 0
+          assert initial.purchase_id == purchase_id and initial.right_id == credit.id
+          assert initial.answers == %{} and is_nil(initial.claim_id)
+          assert assessment_credit(paid) == credit
+
+          page |> form("#assessment-question", choice: choice(page, 1)) |> render_submit()
+          assert has_element?(page, "#assessment-save-status", copy.saved)
+
+          assert {:ok, %{binding: ^binding, revision: 1, answers: %{"q1" => "o2"}} = saved} =
+                   Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+          assert saved.id == started.id and saved.deadline == started.deadline
+          assert saved.answers == %{"q1" => "o2"}
+          assert [row] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+          assert row.id == saved.id and row.recipient_id == owner_id
+          assert row.purchase_id == purchase_id and row.right_id == credit.id
+          assert row.candidate_id == binding.id and row.locale == locale
+          assert row.state == :active and not row.recovery_required
+          assert is_binary(row.claim_id)
+          assert row.answers == saved.answers and row.revision == 1
+          assert row.deadline == saved.deadline
+          claimed = %{credit | claim_id: row.claim_id}
+          assert assessment_credit(paid) == claimed
+
+          assert {:error, {:redirect, %{to: ^path}}} =
+                   page |> element(~s(button[phx-click="home"])) |> render_click()
+
+          markers = private_markers(paid, row)
+          assert_unavailable(foreign, locale, markers)
+          assert [] = DeclarationFixtures.rows(Temperament.Attempt, foreign)
+
+          fresh = new_session(owner)
+          {:ok, home, _} = live(signed_in(fresh, locale), path)
+          assert has_element?(home, "#assessment-continue")
+          refute has_element?(home, "#assessment-start")
+          {:ok, resumed, _} = live(signed_in(fresh, locale), path <> "/assessment")
+          assert_variable_question(resumed, locale, 2, 25, subject)
+
+          assert has_element?(
+                   resumed,
+                   "#assessment-deadline[datetime='#{DateTime.to_iso8601(saved.deadline)}']"
+                 )
+
+          resumed |> element(~s(button[phx-click="back"])) |> render_click()
+          assert_variable_question(resumed, locale, 1, 25, subject)
+          assert has_element?(resumed, "#assessment-question label:nth-of-type(2) input:checked")
+          refute has_element?(resumed, ~s([phx-click="submit"], [phx-submit="submit"]))
+          assert get(signed_in(fresh, locale), path <> "/assessment/submit").status == 404
+
+          assert {:ok, ^saved} =
+                   Temperament.participant_assessment(fresh.credentials, locale, :screen)
+
+          assert [^row] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+          assert Ash.get!(NewYou.Commerce.Purchase, purchase_id, authorize?: false) == purchase
+
+          assert Ash.get!(NewYou.Commerce.AssessmentAdmission, purchase_id, authorize?: false) ==
+                   admission
+
+          expected_rights =
+            Enum.map(baseline.rights, fn right ->
+              if right.id == credit.id, do: claimed, else: right
+            end)
+
+          assert checkout_assessment_effects(purchase_id) == %{baseline | rights: expected_rights}
+          assert [purchase_id] == checkout_assessment_purchase_ids(owner_id)
+          assert [] == checkout_assessment_purchase_ids(foreign.account_id)
+        end)
+      end)
+
+      assert Application.fetch_env(:new_you, :fp001_development_entry) == previous_entry
+      assert Application.fetch_env(:new_you, :s2_checkout_fixture_listener) == previous_listener
+    end
+  end
+
+  defp checkout_assessment_purchase_ids(owner_id) do
+    NewYou.Commerce.Purchase
+    |> Ash.Query.filter(payer_id == ^owner_id or recipient_id == ^owner_id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
+  end
+
+  defp checkout_assessment_effects(purchase_id) do
+    for {key, resource} <- [
+          payments: NewYou.Commerce.VerifiedPayment,
+          refunds: NewYou.Commerce.FixtureRefund,
+          rights: NewYou.Entitlements.PlanRight,
+          consequences: NewYou.Commerce.PaymentConsequence
+        ],
+        into: %{} do
+      rows =
+        resource
+        |> Ash.Query.filter(purchase_id == ^purchase_id)
+        |> Ash.read!(authorize?: false)
+        |> Enum.sort_by(& &1.id)
+
+      {key, rows}
+    end
+  end
+
   defp variable_question_bank(version, count) do
     seed = package(version)
     ids = Enum.map(1..count, &"q#{&1}")
