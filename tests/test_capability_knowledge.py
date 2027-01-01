@@ -90,7 +90,9 @@ class CapabilityKnowledgeTests(unittest.TestCase):
                 return subprocess.check_output(['git', *args], cwd=root).decode().strip()
             git('init', '-q')
             git('add', '.')
-            git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'source')
+            # The temporary repository must work without the host's signing agent.
+            git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                'commit', '--no-gpg-sign', '-qm', 'source')
             refreshed = refresher(sample, root)
             self.knowledge.validate_map(refreshed, root)
             self.assertEqual(git('rev-parse', 'HEAD'), refreshed['implementation_revision']['git_sha'])
