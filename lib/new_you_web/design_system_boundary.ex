@@ -10,7 +10,7 @@ defmodule NewYouWeb.DesignSystemBoundary do
   def render(conn), do: render(conn, %{})
 
   def render(conn, session) do
-    %{phoenix_live_view: {view, _action, options, live_session}} =
+    %{phoenix_live_view: {view, action, options, live_session}} =
       Phoenix.Router.route_info(Router, "GET", conn.request_path, conn.host)
 
     {title, params} =
@@ -21,6 +21,9 @@ defmodule NewYouWeb.DesignSystemBoundary do
 
         NewYouWeb.OperationsLive ->
           {"Operations preview", %{}}
+
+        NewYouWeb.ParticipantLive ->
+          {NewYouWeb.ParticipantLive.page_title(action, "en"), %{}}
 
         NewYouWeb.LearningLive ->
           {"Learning | NewYou", %{}}
