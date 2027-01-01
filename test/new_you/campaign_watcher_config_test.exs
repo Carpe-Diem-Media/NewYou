@@ -16,7 +16,10 @@ defmodule NewYou.CampaignWatcherConfigTest do
     def probe!(_), do: :ok
     def repo_options(_), do: [hostname: "127.0.0.1"]
   end
+  local_source = File.read!("lib/new_you/local_config.ex")
+  Code.compile_string(String.replace(local_source, "defmodule NewYou.LocalConfig", "defmodule ProbeLocalConfig"))
   defmodule NewYou.LocalConfig do
+    defdelegate verify_runtime_context!(env), to: ProbeLocalConfig
     def repo(:dev), do: [hostname: "localhost"]
     def port(_, _), do: 4000
   end
@@ -39,6 +42,13 @@ defmodule NewYou.CampaignWatcherConfigTest do
           {"WATCHER_CONFIG_CAMPAIGN", if(campaign?, do: "yes", else: "no")},
           {"ERL_FLAGS", "+S 2:2"},
           {"PHX_SERVER", nil},
+          # This is a synthetic config-reader VM with a stub repo, never an
+          # actual DEV child of canonical TEST. Retain the real runtime guard
+          # while isolating this intentionally separate simulation.
+          {"NEWYOU_EXECUTION_LANE", nil},
+          {"NEWYOU_DUAL_LANE_LEASE", nil},
+          {"NEWYOU_DUAL_GENERATION", nil},
+          {"NEWYOU_DISPOSABLE_TEST_ID", nil},
           {"NEWYOU_CAMPAIGN_SIGNED_RECEIVER", receiver}
         ],
         stderr_to_stdout: true

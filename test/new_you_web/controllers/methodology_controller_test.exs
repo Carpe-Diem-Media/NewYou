@@ -2,6 +2,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
   use ExUnit.Case, async: false
   import NewYou.CandidateFixtures
   alias NewYou.Proof.P805
+  alias NewYou.Proof.MethodologyWithdrawalMarker
   alias NewYou.Temperament
   alias NewYou.Identity.IdentityGrant
 
@@ -461,7 +462,9 @@ defmodule NewYouWeb.MethodologyControllerTest do
                    NewYou.Proof.DeclarationFixtures.contend(withdrawal, preview, unseen)
 
           assert text(page) =~ "Withdrawn"
+          assert text(page, "#preview") == ""
           assert_withdrawal_hidden(page, admissions(c))
+          assert_inert_withdrawal_copy(page, admissions(c))
         end
 
         before = admissions(c)
@@ -495,30 +498,23 @@ defmodule NewYouWeb.MethodologyControllerTest do
     refute Exception.message(rejected) =~ "synthetic-canary"
   end
 
-  defp assert_withdrawal_hidden(page, events) do
-    if page.resp_body =~ "One" do
-      admission = if events == [], do: :absent, else: :present
-      flunk("withdrawal marker in #{withdrawal_marker(page)}, admission #{admission}")
+  defp assert_withdrawal_hidden(page, events),
+    do: MethodologyWithdrawalMarker.assert_hidden!(page.resp_body, events)
+
+  defp assert_inert_withdrawal_copy(page, events) do
+    # Only the verified actual rendered intent value bytes are changed in this
+    # in-memory copy. Never submit, persist or emit the response or credentials.
+    copy = MethodologyWithdrawalMarker.inert_copy!(page.resp_body)
+    assert MethodologyWithdrawalMarker.raw_location(copy) == :intent_value
+    assert MethodologyWithdrawalMarker.location(copy) == :absent
+    assert :ok = MethodologyWithdrawalMarker.assert_hidden!(copy, events)
+
+    mixed = String.replace(copy, "</main>", "<p>One</p></main>", global: false)
+    assert MethodologyWithdrawalMarker.location(mixed) == :body_text
+
+    assert_raise ExUnit.AssertionError, fn ->
+      MethodologyWithdrawalMarker.assert_hidden!(copy, [:synthetic_admission])
     end
-
-    assert events == []
-  end
-
-  defp withdrawal_marker(page) do
-    cond do
-      text(page, "#preview") =~ "One" -> :preview_text
-      text(page, "body") =~ "One" -> :body_text
-      marker_in_input?(page, "_csrf_token") -> :csrf_value
-      marker_in_input?(page, "intent") -> :intent_value
-      true -> :other_markup
-    end
-  end
-
-  defp marker_in_input?(page, name) do
-    page
-    |> controls("input[name=#{name}]")
-    |> LazyHTML.attribute("value")
-    |> Enum.any?(&String.contains?(&1, "One"))
   end
 
   defp at_admission(barrier, preview) do
