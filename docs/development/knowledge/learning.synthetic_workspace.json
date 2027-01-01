@@ -7,7 +7,7 @@
     "WELL-466"
   ],
   "implementation_revision": {
-    "git_sha": "7a927002016be70baa4ef5f16305aeddc282489a",
+    "git_sha": "d488cd643489ac7539c2f5be7ac16b5a53c20246",
     "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
@@ -1119,6 +1119,20 @@
         "progress",
         "live"
       ]
+    },
+    {
+      "path": "test/new_you/learning/content_picker_test.exs",
+      "cases": [
+        "copies a draft quiz independently into the selected topic",
+        "offers curated and matching draft media and quiz choices in both languages"
+      ],
+      "proves": "Synthetic draft-local content reuse, fresh IDs, bounded matching media choices and bilingual rendering under the current editor component assigns.",
+      "limits": "Direct component fixture, not actual browser or native authority proof.",
+      "source_ids": [
+        "content_picker_test",
+        "editor",
+        "studio"
+      ]
     }
   ],
   "safe_extensions": [
@@ -1530,6 +1544,12 @@
       "path": "test/assets/learning_responses_browser.mjs",
       "symbol": "Rapid multi-field answers survived autosave, reload and completion.",
       "sha256": "31d7e891473d12e3164450e1defbfd3ab267f4e37ea833d0eb66ff9adc4a3e12"
+    },
+    {
+      "id": "content_picker_test",
+      "path": "test/new_you/learning/content_picker_test.exs",
+      "symbol": "defmodule NewYou.Learning.ContentPickerTest do",
+      "sha256": "68c96e0a3746714f1adc294f8302cc752cba45b5d0bf5ae4cb78141b6a0bb9bc"
     }
   ]
 }
