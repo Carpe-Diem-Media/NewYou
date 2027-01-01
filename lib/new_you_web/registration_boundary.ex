@@ -98,8 +98,15 @@ defmodule NewYouWeb.RegistrationBoundary do
     def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
       do: protected_form(conn, opts, "/operations/methodology", 8192)
 
+    def call(%{method: "POST", request_path: "/operations/studio"} = conn, opts),
+      do: protected_form(conn, opts, "/operations/studio", 4096)
+
+    def call(%{request_path: path} = conn, opts)
+        when path in ["/operations", "/operations/studio"],
+        do: protected_live_request(conn, opts, "/operations")
+
     def call(%{path_info: ["participant" | _]} = conn, opts),
-      do: protective_participant_request(conn, opts)
+      do: protected_live_request(conn, opts, "/participant")
 
     def call(%{path_info: ["temperament" | _]} = conn, opts),
       do: protected_form(conn, opts, "/temperament", 1_000_000)
@@ -108,7 +115,7 @@ defmodule NewYouWeb.RegistrationBoundary do
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
   if Mix.env() == :test do
-    defp protective_participant_request(conn, opts) do
+    defp protected_live_request(conn, opts, path) do
       conn =
         conn
         |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
@@ -136,10 +143,11 @@ defmodule NewYouWeb.RegistrationBoundary do
       scrubbed = scrub_support_response(response)
 
       case response do
-        %{status: 200, assigns: %{live_module: NewYouWeb.AssessmentJourneyLive}} ->
+        %{status: 200, assigns: %{live_module: view}}
+        when view in [NewYouWeb.AssessmentJourneyLive, NewYouWeb.StudioLive] ->
           %{
             scrubbed
-            | assigns: %{live_module: NewYouWeb.AssessmentJourneyLive},
+            | assigns: %{live_module: view},
               private: %{
                 phoenix_endpoint: NewYouWeb.Endpoint,
                 plug_session: NewYouWeb.PricingTransport.project(Plug.Conn.get_session(response)),
@@ -148,7 +156,7 @@ defmodule NewYouWeb.RegistrationBoundary do
           }
 
         _ ->
-          %{scrubbed | request_path: "/participant", path_info: ["participant"]}
+          %{scrubbed | request_path: path, path_info: [String.trim_leading(path, "/")]}
       end
     end
 
@@ -198,7 +206,11 @@ defmodule NewYouWeb.RegistrationBoundary do
     |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
-    |> dispatch(opts)
+    |> NewYouWeb.RestrictedAccount.resolve()
+    |> case do
+      %{halted: true} = denied -> denied
+      admitted -> dispatch(admitted, opts)
+    end
   rescue
     error ->
       log_browser_failure(error.__struct__)
@@ -208,6 +220,18 @@ defmodule NewYouWeb.RegistrationBoundary do
       log_browser_failure(kind)
       fail_closed_response(conn, 500)
   end
+
+  defp dispatch(
+         %{method: "GET", request_path: "/start/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :start, PasswordSessionController)
+
+  defp dispatch(
+         %{method: "GET", request_path: "/entry/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :entry, PasswordSessionController)
 
   defp dispatch(%Plug.Conn{method: "GET", request_path: "/"} = conn, _opts) do
     dispatch_browser_request(conn, :new)
@@ -494,6 +518,16 @@ defmodule NewYouWeb.RegistrationBoundary do
          when locale in ["en", "af"] and rest in ["", "/assessment"] do
       view = if rest == "", do: "home", else: "assessment"
       dispatch_browser_request(conn, {locale, view}, NewYouWeb.AssessmentJourneyTransport)
+    end
+
+    defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _)
+         when (method == "GET" and path in ["/operations", "/operations/studio"]) or
+                (method == "POST" and path == "/operations/studio") do
+      if NewYou.Identity.Studio.enabled?() do
+        dispatch_browser_request(conn, path, NewYouWeb.StudioTransport)
+      else
+        fail_closed_response(conn, 404)
+      end
     end
 
     defp dispatch(

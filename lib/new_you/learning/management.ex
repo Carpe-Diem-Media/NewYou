@@ -87,7 +87,7 @@ defmodule NewYou.Learning.Management do
       {:ok, start_relative(updated, edition, edition["members"], today),
        Map.drop(ui, ["publish", "reuse"])}
     else
-      {:error, _} = error ->
+      {:error, message} = error when is_binary(message) ->
         error
 
       _ ->

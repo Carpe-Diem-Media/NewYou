@@ -89,8 +89,11 @@ defmodule NewYou.Learning.Course do
 
   defp ready_lesson?(lesson, course, access_days) do
     present?(lesson["title"]) and reachable?(course, lesson, access_days) and
-      Enum.all?(lesson["topics"], fn topic -> Enum.all?(topic["blocks"], &ready_block?/1) end)
+      Enum.all?(lesson["topics"], &ready_topic?/1)
   end
+
+  defp ready_topic?(topic),
+    do: present?(topic["title"]) and Enum.all?(topic["blocks"], &ready_block?/1)
 
   def reachable?(%{"mode" => mode, "duration" => duration}, lesson, access_days)
       when mode in ~w(scheduled relative hybrid) do
@@ -109,9 +112,10 @@ defmodule NewYou.Learning.Course do
           ready_options?(block["options"], 2)
 
         "quiz" ->
-          options = block["options"]
+          ready_quiz?(block)
 
-          ready_options?(options, 2) and block["answer"] < length(options)
+        "submission" ->
+          present?(block["title"])
 
         media when media in ~w(image audio video download) ->
           block["url"] != ""
@@ -123,6 +127,13 @@ defmodule NewYou.Learning.Course do
 
   defp ready_options?(options, minimum),
     do: length(options) >= minimum and Enum.all?(options, &present?/1)
+
+  defp ready_quiz?(block) do
+    options = block["options"]
+
+    length(options) >= 2 and block["answer"] < length(options) and
+      Enum.all?(options, &present?/1) and present?(block["feedback"])
+  end
 
   defp present?(text), do: String.trim(text) != ""
 

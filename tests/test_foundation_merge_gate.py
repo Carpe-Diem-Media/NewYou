@@ -33,10 +33,21 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
             self.assertIn(step, setup)
         self.assertLess(setup.index("Prepare locked dependencies"),
                         setup.index("Provision and verify isolated TEST"))
+        studio = re.split(r"\n  [\w-]+:\n", workflow.split("  studio:\n", 1)[1])[0]
+        self.assertIn("runs-on: ubuntu-latest", studio)
+        self.assertIn('TEST_DATABASE_PORT: "56569"', studio)
+        self.assertNotIn("services:", studio)
+        self.assertNotIn("application-test-setup", studio)
+        self.assertNotIn("55433", studio.split("    steps:", 1)[1])
+        self.assertLess(studio.index("Prepare locked dependencies"),
+                        studio.index("Run Studio in owned disposable TEST"))
+        self.assertLess(studio.index("Reject unused dependency locks"),
+                        studio.index("Run Studio in owned disposable TEST"))
+        self.assertIn("python3 -m tools.ci.studio_hosted_test studio-evidence", studio)
         self.assertIn("run: mix check.deep", workflow)
         self.assertIn("if: inputs.deep_application_changes", workflow)
         coverage = workflow.split("  coverage:\n", 1)[1]
-        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]", coverage)
+        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload, studio]", coverage)
         self.assertIn("if: always()", coverage)
         self.assertIn("Verify independent inventory", coverage)
 
@@ -73,12 +84,15 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         self.assertNotIn("workflow_run", warmer)
         self.assertIn("actions/cache/save@v4", warmer)
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
-        self.assertEqual(2, (application + setup).count("actions/cache/restore@v4"))
+        self.assertEqual(3, (application + setup).count("actions/cache/restore@v4"))
         self.assertNotIn("actions/cache/save@v4", application)
         self.assertNotIn("pull_request_target", warmer + application)
         key = "app-deps-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_platform.outputs.image }}-test-${{ hashFiles('.tool-versions', 'mix.lock', 'mix.exs', 'config/**/*.exs', 'tools/ci/cache_manifest.py', 'tools/ci/prepare_cached_dependencies.sh') }}"
         self.assertEqual(3, (application + warmer).count(key))
         self.assertIn(key.replace("steps.cache_platform", "steps.platform"), setup)
+        studio = re.split(r"\n  [\w-]+:\n", application.split("  studio:\n", 1)[1])[0]
+        self.assertIn(key.replace("steps.cache_platform", "steps.platform"), studio)
+        self.assertNotIn("actions/cache/save@v4", studio)
         self.assertNotIn("cache_manifest.py check", setup)
 
     def test_mix_aliases_enforce_warnings_and_strict_security_parsing(self):

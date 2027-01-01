@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.synthetic_git_fixture import fixture_git_environment
+
 import tools.foundation_integrity_audit as foundation_integrity_audit
 from tools.foundation_integrity_audit import (
     _fp001_pinned_historical_proof_contract_archives,
@@ -186,9 +188,10 @@ class FoundationIntegrityAuditTests(unittest.TestCase):
     def test_phase8_archive_provenance_cache_tracks_current_head(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            subprocess.run(["git", "init", "-q", str(root)], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "Foundation test"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "foundation@example.invalid"], check=True)
+            env = fixture_git_environment()
+            subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
+            subprocess.run(["git", "-C", str(root), "config", "user.name", "Foundation test"], check=True, env=env)
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "foundation@example.invalid"], check=True, env=env)
 
             manifest_path = root / "docs/00_platform/CURRENT_AUTHORITY_MANIFEST_v1.0.0.json"
             manifest_path.parent.mkdir(parents=True)
@@ -200,11 +203,12 @@ class FoundationIntegrityAuditTests(unittest.TestCase):
                 }),
                 encoding="utf-8",
             )
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "pinned base"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True, env=env)
+            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "pinned base"], check=True, env=env)
             pinned_base = subprocess.run(
                 ["git", "-C", str(root), "rev-parse", "HEAD"],
                 check=True,
+                env=env,
                 capture_output=True,
                 text=True,
             ).stdout.strip()
@@ -212,8 +216,8 @@ class FoundationIntegrityAuditTests(unittest.TestCase):
             archive_relative = "docs/00_platform/archive/PHASE8_SOURCE.md"
             source_path = root / "docs/00_platform/PHASE8_SOURCE.md"
             source_path.write_text("source snapshot A\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", str(source_path)], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "source A"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", str(source_path)], check=True, env=env)
+            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "source A"], check=True, env=env)
             digest_a = hashlib.sha256(source_path.read_bytes()).hexdigest()
 
             cache_before = foundation_integrity_audit._PHASE8_PINNED_ARCHIVE_SHA256_CACHE.copy()
@@ -234,10 +238,11 @@ class FoundationIntegrityAuditTests(unittest.TestCase):
                     subprocess.run(
                         ["git", "-C", str(root), "checkout", "-q", "-b", "source-b", pinned_base],
                         check=True,
+                        env=env,
                     )
                     source_path.write_text("source snapshot B\n", encoding="utf-8")
-                    subprocess.run(["git", "-C", str(root), "add", str(source_path)], check=True)
-                    subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "source B"], check=True)
+                    subprocess.run(["git", "-C", str(root), "add", str(source_path)], check=True, env=env)
+                    subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "source B"], check=True, env=env)
                     digest_b = hashlib.sha256(source_path.read_bytes()).hexdigest()
 
                     second_digest, second_issue = foundation_integrity_audit._phase8_pinned_archive_sha256(

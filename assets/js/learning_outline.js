@@ -43,13 +43,27 @@ export const LearningWorkspace = {
   mounted() {
     this.screen = this.el.dataset.screen
     this.step = this.el.dataset.step
+    this.syncRequiredErrors()
   },
   updated() {
+    this.syncRequiredErrors()
     const {screen, step} = this.el.dataset
     if (screen === this.screen && step === this.step) return
     this.screen = screen
     this.step = step
     this.el.querySelector("#workspace")?.focus({preventScroll: true})
     window.scrollTo({top: 0, behavior: "instant"})
+  },
+  // Preserve browser-owned text values yet update server-owned error associations.
+  syncRequiredErrors() {
+    this.el.querySelectorAll("input[data-required-error]").forEach((input) => {
+      if (input.dataset.requiredError === "true") {
+        input.setAttribute("aria-describedby", "learning-error")
+        input.setAttribute("aria-invalid", "true")
+      } else {
+        input.removeAttribute("aria-describedby")
+        input.removeAttribute("aria-invalid")
+      }
+    })
   },
 }

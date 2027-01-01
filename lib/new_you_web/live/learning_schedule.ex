@@ -147,6 +147,15 @@ defmodule NewYouWeb.LearningSchedule do
 
   defp issue_label(lang, :lesson_title), do: t(lang, "Add a lesson title", "Voeg 'n lestitel by")
 
+  defp issue_label(lang, :topic_title),
+    do: t(lang, "Add a topic title", "Voeg 'n onderwerptitel by")
+
+  defp issue_label(lang, :quiz_feedback),
+    do: t(lang, "Add quiz feedback", "Voeg vasvraterugvoer by")
+
+  defp issue_label(lang, :submission_title),
+    do: t(lang, "Add an image submission title", "Voeg 'n titel vir die beeldindiening by")
+
   defp issue_label(lang, :release_day),
     do: t(lang, "Release day exceeds course duration", "Vrystellingsdag oorskry kursusduur")
 

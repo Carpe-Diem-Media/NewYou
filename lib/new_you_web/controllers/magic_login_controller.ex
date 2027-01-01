@@ -46,15 +46,13 @@ defmodule NewYouWeb.MagicLoginController do
     case safely_authenticate_magic_link(proof) do
       {:ok, %{session_id: id, token: token}} ->
         conn
-        |> configure_session(renew: true)
-        |> clear_session()
+        |> NewYouWeb.RestrictedAccount.renew()
         |> put_session(:identity_session_id, id)
         |> put_session(:identity_token, token)
         |> put_session(:identity_locale, locale)
-        |> put_session(:language_handoff, true)
         |> security_headers()
         |> put_status(:see_other)
-        |> redirect(to: "/session/protected")
+        |> NewYouWeb.RestrictedAccount.signed_in()
 
       _ ->
         render_page(conn, :confirmation_result, locale, %{})

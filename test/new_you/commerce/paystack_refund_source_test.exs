@@ -36,6 +36,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     VerifiedPayment
   }
 
+  alias NewYou.Proof.CommercialCurrencyMarker
   alias NewYou.Proof.{FreshMix, P813HoldFixture, P815Port, PrivilegedAccessSeam}
 
   import NewYou.Commerce.OfferFixtures
@@ -4540,7 +4541,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             refute support_body =~ private_value
           end
 
-          refute support_body =~ "ZAR"
+          CommercialCurrencyMarker.assert_hidden!(support_body)
           refute support_body =~ "case-propose"
           refute support_body =~ "case-approve-"
           refute support_body =~ "case-apply-"
@@ -5179,6 +5180,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "commercial decision snapshots preserve complete rows and counts independent of order" do
+    first = %FixtureCommercialDecision{id: "fixture-decision-one", amount_minor: 100}
+    second = %FixtureCommercialDecision{id: "fixture-decision-two", amount_minor: 200}
+    separate = %FixtureCommercialDecision{id: "fixture-decision-three", amount_minor: 300}
+    changed = %{first | amount_minor: 101}
+
+    original = commercial_decision_multiset([first, second, first])
+    same_rows? = commercial_decision_multiset([second, first, first]) == original
+    changed_value? = commercial_decision_multiset([changed, second, first]) != original
+    duplicate_added? = commercial_decision_multiset([first, second, first, first]) != original
+    duplicate_removed? = commercial_decision_multiset([first, second]) != original
+    separate_added? = commercial_decision_multiset([first, second, first, separate]) != original
+    separate_removed? = commercial_decision_multiset([first, first]) != original
+
+    assert same_rows?
+    assert changed_value?
+    assert duplicate_added?
+    assert duplicate_removed?
+    assert separate_added?
+    assert separate_removed?
+  end
+
   test "provider-backed Finance and Support routes stay read-only in English and Afrikaans" do
     with_operator_entry(fn ->
       with_dispute_fixture_key(fn fixture ->
@@ -5203,7 +5226,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         finance_en =
           open_commercial_case(fixture.actor, "finance", source.purchase_id, finance_grant, 0)
 
-        assert commercial_business_snapshot(source.purchase_id, payment.id) == finance_before
+        assert_snapshot_same(source.purchase_id, payment.id, finance_before)
         assert commercial_disclosure_count(source.purchase_id) == finance_disclosures_before + 1
 
         finance_en_body = html_response(finance_en, 200)
@@ -5270,7 +5293,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             120
           )
 
-        assert commercial_business_snapshot(source.purchase_id, payment.id) == support_before
+        assert_snapshot_same(source.purchase_id, payment.id, support_before)
         assert commercial_disclosure_count(source.purchase_id) == support_disclosures_before + 1
 
         support_body = html_response(support, 200)
@@ -5474,7 +5497,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           })
 
         assert html_response(response, 409) =~ "Action not completed."
-        assert commercial_business_snapshot(accepted.purchase_id, payment.id) == before
+        assert_snapshot_same(accepted.purchase_id, payment.id, before)
         assert commercial_decision_ids(accepted.purchase_id) == []
 
         assert [%{case_id: case_id, commercial_context: context, outcome: :denied}] =
@@ -5771,8 +5794,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert %{state: :proposed} =
                    Ash.get!(FixtureCommercialDecision, local_cross_case, authorize?: false)
 
-          assert commercial_business_snapshot(local_source.purchase_id, local_paid.payment.id) ==
-                   local_snapshot
+          assert_snapshot_same(local_source.purchase_id, local_paid.payment.id, local_snapshot)
 
           assert [%{commercial_context: context, outcome: :denied}] =
                    NewYou.Audit.EvidenceObligation
@@ -5787,8 +5809,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert context["attempted_grant_id"] == local_check
         end)
 
-        assert commercial_business_snapshot(source.purchase_id, payment.id) ==
-                 before_browser_actions
+        assert_snapshot_same(source.purchase_id, payment.id, before_browser_actions)
 
         refute_received {^refund_tag, "POST", "/refund", _, _}
         refute_received {^refund_tag, "GET", "/refund", _, _}
@@ -6188,6 +6209,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Enum.map(& &1.id)
   end
 
+  defp assert_snapshot_same(case_id, payment_id, before) do
+    unchanged? = commercial_business_snapshot(case_id, payment_id) == before
+    assert unchanged?, "commercial business snapshot changed"
+  end
+
+  # Keep whole rows and their multiplicities; read order is not part of the snapshot.
+  defp commercial_decision_multiset(rows), do: Enum.frequencies(rows)
+
   defp commercial_business_snapshot(case_id, payment_id) do
     purchase = Ash.get!(Purchase, case_id, authorize?: false)
 
@@ -6195,6 +6224,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       FixtureCommercialDecision
       |> Ash.Query.filter(purchase_id == ^case_id)
       |> Ash.read!(authorize?: false)
+      |> commercial_decision_multiset()
 
     refunds =
       FixtureRefund

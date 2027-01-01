@@ -54,11 +54,14 @@ defmodule NewYou.Learning.ManagementTest do
 
     for invalid <- [
           %{"start" => "bad"},
+          %{"start" => "2026-02-30"},
           %{"access_days" => "-1"},
           %{"members" => ["other"]},
           %{"members" => "one"}
         ] do
-      assert {:error, _} = change(data, ui, "manage-create", Map.merge(params, invalid))
+      assert {:error,
+              "Check the draft, edition name, start date and access days. Select at least one learner."} =
+               change(data, ui, "manage-create", Map.merge(params, invalid))
     end
 
     assert {:ok, first, _} = change(data, ui, "manage-create", params)
@@ -150,6 +153,85 @@ defmodule NewYou.Learning.ManagementTest do
     refute html =~ "private note"
   end
 
+  test "repeated edition and feedback forms associate errors only with the originating target" do
+    course = course()
+    [lesson] = Course.lessons(course)
+    [photo, _private] = hd(lesson["topics"])["blocks"]
+
+    edition = %{
+      "id" => "ed-a",
+      "course" => course,
+      "members" => ["one"],
+      "version" => 1,
+      "name" => "First",
+      "start" => "2026-12-28",
+      "access_days" => 0
+    }
+
+    attempt = %{
+      "id" => "a",
+      "edition_id" => "ed-a",
+      "person_id" => "one",
+      "responses" => %{photo["id"] => "data:image/png;base64,iVBORw0KGgo="},
+      "feedback" => %{},
+      "done" => [],
+      "completed" => nil,
+      "started" => edition["start"],
+      "current" => lesson["id"],
+      "bookmarks" => []
+    }
+
+    data = %{
+      @data
+      | "people" => [@person, %{"id" => "two", "name" => "Second", "email" => "two@example.test"}],
+        "editions" => [edition, %{edition | "id" => "ed-b", "name" => "Second"}],
+        "attempts" => [attempt, %{attempt | "id" => "b", "edition_id" => "ed-b"}]
+    }
+
+    for lang <- ~w(en af) do
+      for {event, params, reason, selector, field} <- [
+            {"manage-enrol", %{"edition" => "ed-a"}, "Check the selected item and try again.",
+             "#manage-edition-ed-a form[phx-submit=manage-enrol]", ~s(input[name="members[]"])},
+            {"manage-feedback", %{"attempt" => "a", "block" => photo["id"]},
+             "Choose a submitted image and enter feedback.", "#review-a-#{photo["id"]}",
+             "textarea[name=feedback]"}
+          ] do
+        context =
+          event
+          |> NewYouWeb.LearningValidation.context(params)
+          |> NewYouWeb.LearningValidation.management(reason)
+
+        doc =
+          render_component(&LearningManagement.manage/1,
+            data: data,
+            ui: %{},
+            person: @person,
+            today: @today,
+            lang: lang,
+            error: LearningManagement.error_message(lang, reason),
+            error_context: context
+          )
+          |> LazyHTML.from_fragment()
+
+        assert LazyHTML.query(doc, "#learning-error[role=alert]")
+               |> LazyHTML.attribute("id") == ["learning-error"]
+
+        assert LazyHTML.query(doc, selector) |> LazyHTML.attribute("aria-describedby") == [
+                 "learning-error"
+               ]
+
+        assert LazyHTML.query(doc, "#{selector} #{field}")
+               |> LazyHTML.attribute("aria-describedby") == ["learning-error"]
+
+        assert LazyHTML.query(doc, "#manage-edition-ed-b [aria-describedby=learning-error]")
+               |> Enum.to_list() == []
+
+        assert LazyHTML.query(doc, "form[phx-submit=manage-add][aria-describedby=learning-error]")
+               |> Enum.to_list() == []
+      end
+    end
+  end
+
   test "publishing rejects impossible quizzes, missing media and unreachable release days" do
     params = %{
       "name" => "Demo",
@@ -161,7 +243,13 @@ defmodule NewYou.Learning.ManagementTest do
     for block <- [
           Course.block("quiz"),
           Course.block("image"),
-          %{Course.block("quiz") | "body" => "Choose", "options" => ["A", "B"], "answer" => 2}
+          %{
+            Course.block("quiz")
+            | "body" => "Choose",
+              "options" => ["A", "B"],
+              "answer" => 2,
+              "feedback" => "Good choice"
+          }
         ] do
       draft =
         put_in(
@@ -193,6 +281,41 @@ defmodule NewYou.Learning.ManagementTest do
                "manage-create",
                params
              )
+  end
+
+  test "publication cannot snapshot an imported quiz until its feedback is corrected" do
+    path = ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"]
+
+    quiz = %{
+      Course.block("quiz")
+      | "title" => "Quiz",
+        "body" => "Choose one",
+        "options" => ["A", "B"],
+        "answer" => 0,
+        "feedback" => " \t "
+    }
+
+    draft = put_in(course(), path, [quiz])
+    assert {:ok, imported} = draft |> Course.export_json() |> Course.import_json()
+    data = %{@data | "courses" => [imported]}
+    ui = %{"publish" => imported["id"]}
+
+    params = %{
+      "name" => "Feedback proof",
+      "start" => "2026-12-28",
+      "access_days" => "0",
+      "members" => ["one"]
+    }
+
+    assert {:error, message} = change(data, ui, "manage-create", params)
+    assert message =~ "complete each block"
+
+    corrected = update_in(imported, path ++ [Access.at(0), "feedback"], fn _ -> "Good choice" end)
+
+    assert {:ok, published, %{}} =
+             change(%{data | "courses" => [corrected]}, ui, "manage-create", params)
+
+    assert [%{"course" => ^corrected, "version" => 1}] = published["editions"]
   end
 
   test "relative drip starts on enrolment even if the first lesson opens later" do

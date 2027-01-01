@@ -178,6 +178,8 @@ defmodule NewYou.Identity.Session do
                     :commercial_case,
                     :pricing,
                     :assessment_review,
+                    :studio_authoring,
+                    :studio_management,
                     :revoke_all_sessions
                   ]
 

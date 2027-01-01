@@ -56,15 +56,26 @@ defmodule NewYou.Learning.Schedule do
   end
 
   defp lesson_issues(lesson, mod, course) do
-    blocks =
-      for topic <- lesson["topics"],
-          block <- topic["blocks"],
-          not Course.ready_block?(block),
-          do: %{id: block["id"], kind: :activity, context: lesson["title"]}
-
     issue(blank?(lesson["title"]), lesson["id"], :lesson_title, mod["title"]) ++
       issue(not Course.reachable?(course, lesson, 0), lesson["id"], :release_day, lesson["title"]) ++
-      blocks
+      Enum.flat_map(lesson["topics"], &topic_issues(&1, lesson["title"]))
+  end
+
+  defp topic_issues(topic, context) do
+    blocks =
+      for block <- topic["blocks"],
+          not Course.ready_block?(block),
+          do: %{id: block["id"], kind: block_issue_kind(block), context: context}
+
+    issue(blank?(topic["title"]), topic["id"], :topic_title, context) ++ blocks
+  end
+
+  defp block_issue_kind(block) do
+    cond do
+      block["type"] == "quiz" and blank?(block["feedback"]) -> :quiz_feedback
+      block["type"] == "submission" and blank?(block["title"]) -> :submission_title
+      true -> :activity
+    end
   end
 
   defp issue(test, id, kind, context \\ nil)

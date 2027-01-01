@@ -136,6 +136,95 @@ defmodule NewYouWeb.LearningPlayerTest do
     refute html =~ "Day|Action"
   end
 
+  test "quiz and required activity errors link to their own controls in both languages" do
+    attrs = assigns()
+    [topic] = attrs.lesson["topics"]
+    [quiz, reflection] = topic["blocks"]
+    quiz = %{quiz | "feedback" => ""}
+
+    form = %{
+      "id" => "f",
+      "type" => "form",
+      "title" => "Form",
+      "body" => "Write",
+      "options" => ["Field"]
+    }
+
+    action = %{"id" => "a1", "type" => "action", "title" => "Action", "body" => "Complete"}
+
+    lesson = %{
+      attrs.lesson
+      | "topics" => [%{topic | "blocks" => [quiz, form, action, reflection]}]
+    }
+
+    for {lang, message, feedback} <- [
+          {"en", "Check the answers and required activities below.", "Try again."},
+          {"af", "Gaan die antwoorde en vereiste aktiwiteite hieronder na.", "Probeer weer."}
+        ] do
+      props = %{
+        attrs
+        | lesson: lesson,
+          lang: lang,
+          ui: %{"incorrect" => ["q", "f", "a1"]},
+          error: message
+      }
+
+      props =
+        Map.put(props, :error_context, %{
+          event: "complete",
+          target: nil,
+          fields: ["required"],
+          invalid: []
+        })
+
+      html = render_component(&LearningPlayer.player/1, props)
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.query(doc, "#learning-error[role=alert]")
+             |> LazyHTML.text()
+             |> String.trim() == message
+
+      assert LazyHTML.query(doc, "#learn-answer-error-q[role=alert]")
+             |> LazyHTML.text()
+             |> String.trim() == feedback
+
+      assert LazyHTML.query(
+               doc,
+               ~s(fieldset.learn-quiz[aria-describedby=learn-answer-error-q][aria-invalid=true])
+             )
+             |> LazyHTML.attribute("aria-describedby") == ["learn-answer-error-q"]
+
+      assert LazyHTML.query(
+               doc,
+               ~s(label input[name="response[q]"][aria-describedby=learn-answer-error-q])
+             )
+             |> LazyHTML.attribute("aria-describedby") == [
+               "learn-answer-error-q",
+               "learn-answer-error-q"
+             ]
+
+      assert LazyHTML.query(
+               doc,
+               ~s(fieldset[aria-describedby=learning-error][aria-invalid=true] label input[name="response[f][0]"])
+             )
+             |> LazyHTML.attribute("aria-describedby") == ["learning-error"]
+
+      assert LazyHTML.query(
+               doc,
+               ~s(label input[type=checkbox][name="response[a1]"][aria-describedby=learning-error][aria-invalid=true])
+             )
+             |> LazyHTML.attribute("aria-describedby") == ["learning-error"]
+
+      assert LazyHTML.query(doc, ~s(textarea[name="response[r]"]))
+             |> LazyHTML.attribute("aria-describedby") == []
+
+      corrected = render_component(&LearningPlayer.player/1, %{props | ui: %{}, error: nil})
+      refute corrected =~ "aria-describedby=\"learning-error\""
+      refute corrected =~ "aria-describedby=\"learn-answer-error-q\""
+      refute corrected =~ "aria-invalid=\"true\""
+    end
+  end
+
   test "preview is read only and allows draft navigation" do
     html = render_component(&LearningPlayer.player/1, %{assigns() | preview: true})
     assert html =~ ~s(phx-click="preview-lesson")

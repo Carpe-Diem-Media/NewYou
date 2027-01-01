@@ -25,7 +25,8 @@ defmodule NewYouWeb.LearningLive do
     LearningOverview,
     LearningPlayer,
     LearningSchedule,
-    LearningStudio
+    LearningStudio,
+    LearningValidation
   }
 
   import NewYou.Learning.Text, only: [t: 3, edition_label: 2]
@@ -52,6 +53,7 @@ defmodule NewYouWeb.LearningLive do
             lang: data["language"] || "en",
             today: today,
             error: nil,
+            error_context: nil,
             notice: nil,
             person: find(data["people"], data["active"]) || hd(data["people"]),
             course: nil,
@@ -102,6 +104,7 @@ defmodule NewYouWeb.LearningLive do
         {:autosave, ref},
         %{assigns: %{screen: "editor", ui: %{"pending" => params, "autosave" => ref}}} = socket
       ) do
+    socket = assign(socket, ui: Map.delete(socket.assigns.ui, "autosave"))
     {:noreply, change("editor-save", params, socket.assigns, socket)}
   end
 
@@ -135,9 +138,16 @@ defmodule NewYouWeb.LearningLive do
 
   def handle_event(event, params, socket) do
     socket =
-      if event == "study-playback",
-        do: assign(socket, today: today()),
-        else: assign(socket, today: today(), error: nil, notice: nil)
+      if event == "study-playback" do
+        assign(socket, today: today())
+      else
+        assign(socket,
+          today: today(),
+          error: nil,
+          error_context: LearningValidation.context(event, params),
+          notice: nil
+        )
+      end
 
     result = change(event, params, socket.assigns, socket)
 
@@ -150,9 +160,16 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change("editor-input", params, %{screen: "editor"} = a, socket) do
-    ref = make_ref()
-    Process.send_after(self(), {:autosave, ref}, 900)
-    assign(socket, ui: Map.merge(a.ui, %{"pending" => params, "autosave" => ref}))
+    {item, _kind, _topic} = Editor.selection(a.course, a.ui)
+
+    if params["item_id"] == item["id"] and
+         params["editor_generation"] == Integer.to_string(a.ui["reset"] || 0) do
+      ref = make_ref()
+      Process.send_after(self(), {:autosave, ref}, 900)
+      assign(socket, ui: Map.merge(a.ui, %{"pending" => Map.delete(params, "editor_generation"), "autosave" => ref}))
+    else
+      socket
+    end
   end
 
   defp change("editor-discard", _, %{screen: "editor"} = a, socket) do
@@ -244,8 +261,11 @@ defmodule NewYouWeb.LearningLive do
         add_course(socket, course)
 
       _ ->
-        error(
-          socket,
+        socket
+        |> assign(
+          error_context: LearningValidation.link(error_context(socket), ["json"], ["json"])
+        )
+        |> error(
           "Check the course JSON and component fields.",
           "Gaan die kursus se JSON en velde na."
         )
@@ -281,8 +301,37 @@ defmodule NewYouWeb.LearningLive do
     save_edit(socket, Editor.copy_question(a.course, a.ui, a.data["courses"], params))
   end
 
+  # Preview and Publish submit the selected form itself. Do not depend on a
+  # preceding phx-change having reached the server, or navigate on failed saves.
+  defp change("editor-save", %{"intent" => intent} = params, %{screen: "editor"} = a, socket) do
+    {item, _kind, _topic} = Editor.selection(a.course, a.ui)
+
+    if intent in ~w(preview publish) and params["item_id"] == item["id"] and
+         params["editor_generation"] == Integer.to_string(a.ui["reset"] || 0) do
+      pending = Map.drop(params, ["intent", "editor_generation"])
+      socket = assign(socket, ui: Map.put(a.ui, "pending", pending))
+      saved = change("editor-save", pending, socket.assigns, socket)
+      if saved.assigns.error, do: saved, else: change(intent, %{}, saved.assigns, saved)
+    else
+      unavailable(socket)
+    end
+  end
+
   defp change("editor-" <> _ = event, params, %{screen: "editor"} = a, socket) do
-    save_edit(socket, Editor.change(a.course, a.ui, event, params))
+    context = LearningValidation.context(event, params)
+    socket = assign(socket, error_context: context)
+
+    case Editor.change(a.course, a.ui, event, params) do
+      {:ok, course, ui} ->
+        save_edit(socket, {:ok, course, ui})
+
+      {:error, msg} ->
+        assign(socket,
+          error: LearningStudio.error_message(a.lang, msg),
+          error_context:
+            if(event == "editor-save", do: LearningValidation.studio(context, msg), else: context)
+        )
+    end
   end
 
   defp change("publish", _, %{screen: screen} = a, socket) when screen in ~w(editor schedule) do
@@ -305,7 +354,10 @@ defmodule NewYouWeb.LearningLive do
         persist(socket, data, ui: ui, notice: notice)
 
       {:error, msg} ->
-        assign(socket, error: msg)
+        assign(socket,
+          error: LearningManagement.error_message(a.lang, msg),
+          error_context: LearningValidation.management(a.error_context, msg)
+        )
     end
   end
 
@@ -416,7 +468,7 @@ defmodule NewYouWeb.LearningLive do
     if Enum.any?(a.uploads.submission.entries, &(not &1.valid?)) do
       socket
       |> clear_uploads()
-      |> error("Choose one JPEG or PNG up to 1.5 MB.", "Kies een JPEG of PNG tot 1.5 MB.")
+      |> upload_error("Choose one JPEG or PNG up to 1.5 MB.", "Kies een JPEG of PNG tot 1.5 MB.")
     else
       socket
     end
@@ -432,7 +484,7 @@ defmodule NewYouWeb.LearningLive do
           store_attempt(socket, replace_submission(a.attempt, id, url), [])
 
         _ ->
-          error(
+          upload_error(
             socket,
             "Choose a readable JPEG or PNG up to 1.5 MB and 16 megapixels.",
             "Kies ’n leesbare JPEG of PNG van hoogstens 1.5 MB en 16 megapiksels."
@@ -509,6 +561,7 @@ defmodule NewYouWeb.LearningLive do
       {:error, missing} when is_list(missing) ->
         store_attempt(socket, attempt,
           ui: Map.put(a.ui, "incorrect", missing),
+          error_context: LearningValidation.link(a.error_context, ["required"]),
           error:
             t(
               a.lang,
@@ -543,6 +596,14 @@ defmodule NewYouWeb.LearningLive do
 
   defp page(socket, screen), do: assign(socket, screen: screen, preview: false, ui: %{})
   defp error(socket, en, af), do: assign(socket, error: t(socket.assigns.lang, en, af))
+
+  defp error_context(socket), do: socket.assigns.error_context
+
+  defp upload_error(socket, en, af) do
+    socket
+    |> assign(error_context: LearningValidation.link(error_context(socket), ["image"], ["image"]))
+    |> error(en, af)
+  end
 
   defp unavailable(socket),
     do: error(socket, "That item is unavailable.", "Daardie item is nie beskikbaar nie.")

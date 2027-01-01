@@ -4,9 +4,17 @@ defmodule NewYouWeb.LearningPlayer do
 
   alias NewYou.Learning.{Course, Progress, Study, Text}
   alias NewYouWeb.LearningStudy
+  alias NewYouWeb.LearningValidation
 
   def player(assigns) do
+    assigns = assign_new(assigns, :error_context, fn -> nil end)
     course = assigns.edition["course"]
+    submissions = submission_blocks(assigns.lesson)
+    incorrect = assigns.ui["incorrect"] || []
+
+    required_error =
+      not is_nil(assigns.error) and
+        match?(%{event: "complete", fields: ["required"]}, assigns.error_context)
 
     numbers =
       course
@@ -24,8 +32,13 @@ defmodule NewYouWeb.LearningPlayer do
       |> assign(:numbers, numbers)
       |> assign(:scheduled, course["mode"] in ["scheduled", "relative", "hybrid"])
       |> assign(:responses, assigns.attempt["responses"] || %{})
-      |> assign(:submissions, submission_blocks(assigns.lesson))
-      |> assign(:incorrect, assigns.ui["incorrect"] || [])
+      |> assign(:submissions, submissions)
+      |> assign(:incorrect, incorrect)
+      |> assign(:required_error, required_error)
+      |> assign(
+        :missing_submission,
+        required_error and Enum.any?(submissions, &(&1["id"] in incorrect))
+      )
 
     ~H"""
     <div class="learn-player">
@@ -123,12 +136,13 @@ defmodule NewYouWeb.LearningPlayer do
             "Gaan jou antwoorde na en probeer weer."
           )}</span>
         </div>
-        <p :if={@error} class="learn-error" role="alert">{@error}</p>
+        <p :if={@error} id="learning-error" class="learn-error" role="alert">{@error}</p>
         <form
           id={"learn-responses-#{@lesson["id"]}"}
           phx-change={if !@preview, do: "respond"}
           phx-submit={if !@preview, do: "complete"}
           class="learn-stack"
+          {LearningValidation.form_attrs(@error, @error_context, ~w(complete respond))}
         >
           <input type="hidden" name="lesson_id" value={@lesson["id"]} />
           <nav
@@ -154,6 +168,7 @@ defmodule NewYouWeb.LearningPlayer do
               lang={@lang}
               value={@responses[block["id"]] || ""}
               incorrect={block["id"] in @incorrect}
+              required_error={@required_error}
               preview={@preview || @lesson["id"] in (@attempt["done"] || [])}
               study_enabled={!@preview}
               attempt={@attempt}
@@ -181,10 +196,13 @@ defmodule NewYouWeb.LearningPlayer do
             id={"learn-upload-#{@lesson["id"]}"}
             phx-change="validate-upload"
             phx-submit="attach"
+            {if @missing_submission,
+              do: %{"aria-describedby" => "learning-error", "aria-invalid" => "true"},
+              else: LearningValidation.form_attrs(@error, @error_context, ~w(attach validate-upload))}
           >
             <label class="learn-field">
               {t(@lang, "Activity", "Aktiwiteit")}
-              <select name="block_id">
+              <select name="block_id" aria-describedby={@missing_submission && "learning-error"}>
                 <option
                   :for={b <- @submissions}
                   value={b["id"]}
@@ -195,7 +213,12 @@ defmodule NewYouWeb.LearningPlayer do
               </select>
             </label>
             <label for={@uploads.submission.ref}>{t(@lang, "Choose an image", "Kies 'n beeld")}</label>
-            <.live_file_input upload={@uploads.submission} />
+            <.live_file_input
+              upload={@uploads.submission}
+              {if @missing_submission,
+                do: %{"aria-describedby" => "learning-error"},
+                else: LearningValidation.field_attrs(@error, @error_context, ~w(attach validate-upload), "image")}
+            />
             <button class="learn-secondary" type="submit">{t(@lang, "Attach image", "Heg beeld aan")}</button>
           </form>
           <div :for={block <- @submissions} :if={image_response?(@responses[block["id"]])}>
@@ -305,7 +328,12 @@ defmodule NewYouWeb.LearningPlayer do
           </tbody>
         </table>
       </div>
-      <fieldset :if={@block["type"] == "form"} disabled={@preview}>
+      <fieldset
+        :if={@block["type"] == "form"}
+        disabled={@preview}
+        aria-describedby={@incorrect && @required_error && "learning-error"}
+        aria-invalid={@incorrect && @required_error && "true"}
+      >
         <legend>
           {t(
             @lang,
@@ -326,10 +354,19 @@ defmodule NewYouWeb.LearningPlayer do
             required
             value={if is_map(@value), do: @value[to_string(i)]}
             phx-debounce="350"
+            aria-describedby={@incorrect && @required_error && "learning-error"}
+            aria-invalid={@incorrect && @required_error && "true"}
+            data-required-error={if @incorrect && @required_error, do: "true", else: "false"}
           />
         </label>
       </fieldset>
-      <fieldset :if={@block["type"] in ~w(quiz choice)} disabled={@preview} class="learn-quiz">
+      <fieldset
+        :if={@block["type"] in ~w(quiz choice)}
+        disabled={@preview}
+        class="learn-quiz"
+        aria-describedby={if @incorrect, do: if(@block["type"] == "quiz", do: "learn-answer-error-#{@block["id"]}", else: @required_error && "learning-error")}
+        aria-invalid={@incorrect && (@block["type"] == "quiz" || @required_error) && "true"}
+      >
         <legend>
           {if @block["type"] == "choice",
             do: t(@lang, "Choose one option", "Kies een opsie"),
@@ -341,8 +378,9 @@ defmodule NewYouWeb.LearningPlayer do
           name={"response[#{@block["id"]}]"}
           value={index}
           checked={@value == Integer.to_string(index)}
+          aria-describedby={if @incorrect, do: if(@block["type"] == "quiz", do: "learn-answer-error-#{@block["id"]}", else: @required_error && "learning-error")}
         /> {option}</label>
-        <p :if={@incorrect && @block["type"] == "quiz"} class="learn-error" role="alert">
+        <p :if={@incorrect && @block["type"] == "quiz"} id={"learn-answer-error-#{@block["id"]}"} class="learn-error" role="alert">
           {if @block["feedback"] == "",
             do: t(@lang, "Try again.", "Probeer weer."),
             else: @block["feedback"]}
@@ -371,6 +409,8 @@ defmodule NewYouWeb.LearningPlayer do
         value="yes"
         checked={@value == "yes"}
         disabled={@preview}
+        aria-describedby={@incorrect && @required_error && "learning-error"}
+        aria-invalid={@incorrect && @required_error && "true"}
       /> {t(@lang, "I have completed this action", "Ek het hierdie aksie voltooi")}</label>
     </article>
     """

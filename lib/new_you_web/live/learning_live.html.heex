@@ -7,15 +7,18 @@
   data-live-url={if assigns[:live_action] == :studio, do: "/dev/learn/studio", else: "/dev/learn"}
   class="learn"
 >
-  <div :if={@screen == "unavailable"} role="alert" class="learn-card">
-    Unable to open your practice workspace. <a href="/dev/learn">Reload</a>
-  </div>
+  <main :if={@screen == "unavailable"} id="learning-main">
+    <div role="alert" class="learn-card">
+      Unable to open your practice workspace. <a href="/dev/learn">Reload</a>
+    </div>
+  </main>
   <%= if @screen != "unavailable" do %>
     <% courses = journeys(@data, @person, @today) %>
     <LearningNavigation.workspace screen={@screen} lang={@lang} data={@data} person={@person}>
       <p :if={@notice} class="learn-notice learn-no-print" role="status">{@notice}</p>
       <p
         :if={@error && @screen not in ~w(player manage editions enrolments reports submissions)}
+        id="learning-error"
         class="learn-error"
         role="alert"
       >
@@ -193,8 +196,8 @@
           </div>
           <details class="learn-card">
             <summary>{t(@lang, "Import a course draft", "Voer ’n kursuskonsep in")}</summary>
-            <form phx-submit="import" class="learn-stack">
-              <label class="learn-field">JSON<textarea required name="json" rows="6"></textarea></label>
+            <form phx-submit="import" class="learn-stack" {LearningValidation.form_attrs(@error, @error_context, "import")}>
+              <label class="learn-field">JSON<textarea required name="json" rows="6" {LearningValidation.field_attrs(@error, @error_context, "import", "json")}></textarea></label>
               <button class="learn-btn">{t(@lang, "Import draft", "Voer konsep in")}</button>
             </form>
           </details>
@@ -207,6 +210,7 @@
             ui={@ui}
             lang={@lang}
             error={@error}
+            error_context={@error_context}
             uploads={@uploads}
           />
         <% section when section in ~w(manage editions enrolments reports submissions) -> %>
@@ -218,6 +222,7 @@
             lang={@lang}
             person={@person}
             error={@error}
+            error_context={@error_context}
           />
         <% "player" -> %>
           <div id="learn-player">
@@ -231,6 +236,7 @@
               uploads={@uploads}
               ui={@ui}
               error={@error}
+            error_context={@error_context}
               preview={@preview}
             />
           </div>

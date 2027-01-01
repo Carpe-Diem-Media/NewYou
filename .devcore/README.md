@@ -23,7 +23,7 @@ Never print or commit credentials or rendered environment files. Do not start, s
 
 ## Disposable TEST on demand
 
-Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports and run from the checkout:
+Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports 5432, 55432, 55433 and 55438. Port 55438 belongs to the owner-pinned campaign DEV allocation even when unbound. Run from the checkout:
 
 ```sh
 bash tools/disposable_test.sh 55434 -- mix test test/new_you/local_config_test.exs
@@ -50,6 +50,84 @@ The wrapper records the execution ID, intended container name and port in a priv
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
 
+## Common full-verification lease
+
+Canonical `handoff.py local` serial (shared or disposable TEST) and all
+explicit parallel profiles take the same owner-private, user-wide
+`parallel.lock` before focused commands, assets, admission or broad execution.
+Serial remains the default and does not run parallel pressure admission.
+The documented direct disposable wrapper coordinates the `mix check` and `mix check.deep` aliases.
+It also coordinates compound and unscoped or
+ambiguous test invocations before port probing, database creation or
+commands, including every invocation of the Mix do task. A nested canonical
+disposable wrapper keeps the actual inherited lock descriptor and matching
+operation/candidate binding; it never reacquires or unlocks its parent's lease.
+Ordinary standalone focused development with explicitly targeted relative test
+files and known options, through the documented wrapper or normal Mise-pinned
+TEST profile, remains independent.
+The raw underlying shared `mise exec -- devcore-project run test -- mix check`
+and `check.deep` commands are backends of canonical handoff, not independent
+full-proof entrypoints. Canonical shared verification and ordinary Mix focus
+inside a handoff require the reviewed tracked legacy TEST configuration.
+Managed/nested slot mode or an alternate project configuration has a different
+authoritative cleanup contract and is not accepted as a full backend. The
+backend guard also checks the actual environment inside Mise immediately before
+DevCore execution and uses the existing pinned user-local DevCore release,
+digest and capability checks. It executes that approved absolute executable,
+not a second PATH lookup; choose disposable TEST or the ordinary configuration.
+Standalone focused managed development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
+are outside this cooperative local lease; no guarantee is made for old
+checkout executors or raw commands that do not participate.
+
+An owner-private, atomically persisted full-lease journal records an intent
+before each launch, recording the actual ordinary child boot/PID/birth when
+observable. Disposable operations record execution/name/port before Docker
+creation and the returned full ID when known. A child inherits the
+same open-file-description lock so closing the parent descriptor cannot
+release a running child. Dedicated Linux child supervision also checks
+for descendants that drop inherited markers or descriptors. Unreadable
+known operation processes are unresolved; a tag scan alone is never proof
+of no descendants. If the child or owner disappears and the journal
+cannot prove clean, the next full verification defers even after the lock is
+free. A failure after verified physical cleanup remains failed evidence,
+not a successful handoff receipt. Nonzero or interrupted ordinary/asset
+commands retain unresolved intent unless reconciled; a normal return alone
+never creates a success receipt before final terminal-clean disposition. An unresolved Docker create is never
+cleared from an empty inventory snapshot alone.
+
+Recover only after independent operator reconciliation. Let the exact owned
+process finish or establish that it has exited; resolve any uncertain Docker
+create, verify the exact recorded ID/name/label and loopback port, and
+separately reconcile canonical DevCore records with its supported recovery
+when applicable. Shared TEST remains untouched. The absence-only recovery
+command checks the recorded lease and its resources; it never removes a
+container, signals a process, or reconstructs a receipt:
+
+```sh
+python3 -m tools.full_verification_lease recover LEASE_ID --reviewed-drained LEASE_ID --evidence 'reviewed evidence reference'
+```
+
+The repeated exact ID and reference attest to independently reviewed drain
+and absence, not a way to waive them. For every interrupted launch (ordinary,
+asset, disposable or parallel), same-boot recovery additionally requires a
+durable descendant-drain record from the original live supervisor. If the
+supervisor died before it could prove drain, require a distinct boot; an empty
+marker scan, a clean recovered engine row, Docker inventory or free-form
+reference cannot disprove unknown markerless descendants. Disposable recovery
+also retains exact resource-absence and unknown-create reconciliation; parallel
+recovery additionally requires a unique exact canonical stock DevCore
+generation matching both the candidate and the durable recorded launch
+identity, plus verified terminal cleanup and physical absence in the stock
+55434–55437 pool. A launch with unknown identity or a missing/ambiguous
+generation remains quarantined even after reboot; an old clean run of the
+same candidate supplies no provenance for the current operation. This is conservative
+by design, and independently reviewed backend drain is still required. Keep
+the journal quarantined if owner,
+allocation, Docker request outcome or resource absence is uncertain. Do not
+remove the lock or journal manually. The receipt remains separate from
+recovery, and no parallel default or profile activation follows from this
+lease change.
+
 ## Parallel verification
 
 Serial is the canonical default. After independent Master Gate certification, obtain explicit owner approval for each opt-in invocation and select parallel at the canonical handoff:
@@ -62,13 +140,17 @@ python3 .agents/skills/code-change-verification/scripts/handoff.py local \
 
 Choose focused tests for the ticket. The approval flag confirms that the owner approved this invocation. The handoff holds a user-wide lock across NewYou worktrees and requests up to two workers. Use `--workers 1` to request one. Use the handoff as the NewYou opt-in entry point.
 
-Before focused checks or DevCore preparation, the handoff samples host resources for 120 seconds. It requires at least 7 GiB effective available memory, a stable workload and pressure, and at most 16 MiB of host swap-out. Effective memory uses the smallest headroom reported by the host and the calling cgroup's memory limits and high thresholds, including its ancestors. Three consecutive intervals with swap-out also defer execution. The handoff rechecks conditions before launching DevCore and limits admission waiting to one second. After admission, the adapter verifies the launch binding, a sample at most five seconds old, and current pressure before cache preparation or database startup. A busy lock, expired preflight, or unsuitable conditions defer the invocation. Private preflight evidence is saved in the worktree's handoff directory. Diagnose any deferral or failure before explicitly selecting another invocation.
+For a separately owner-approved qualification run on `jc-kubuntu`, add `--four-or-two` to the parallel command above and omit `--workers`. The handoff requests four once. DevCore may reserve two under load. The adapter checks the reservation before build preparation or database creation. A one-worker reservation or admission timeout defers the run without a success receipt. Invalid allocations, test failures, cancellation and incomplete cleanup stop verification. No automatic retry or serial fallback occurs.
+
+For rollout evidence record the actual worker count from the receipt. Compare three passing serial and parallel pairs with matching head, base, tree, seed, toolchain, cache and workstation conditions. Demonstrate both allocations, deferral and safe contention with another agent before independent cutover review.
+
+Before focused checks or DevCore preparation, the handoff samples host resources for 120 seconds. It requires at least 7 GiB effective available memory, a stable workload and pressure, and at most 16 MiB of host swap-out. Effective memory uses the smallest headroom reported by the host and the calling cgroup's memory limits and high thresholds, including its ancestors. Three consecutive intervals with swap-out also defer execution. On `jc-kubuntu` only, the workload spread limit is 1 GiB each for aggregate agent and browser PSS; every other host retains 512 MiB for those groups. BEAM PSS remains limited to 512 MiB everywhere. The same host-specific limits apply during the preflight window and both point-to-point launch rechecks. Before the first DevCore request, if the last pre-focus window sample is more than 60 seconds old (half of the 120-second window), the handoff takes one fresh full window under the same lease. Focused commands are not re-executed. Both windows and the measured age remain in private evidence, and the cumulative hard swap-out budget still starts at the original first sample. Any swap-out or counter rollback across the unsampled focused gap defers the invocation. A long focused stage is the reason for this planned freshness refresh, not a failed pressure check: a failed first or refreshed window or final recheck defers without an engine request or another observation. The handoff records the actual aggregate sample when a final recheck rejects it. The handoff rechecks conditions before launching DevCore and limits admission waiting to one second. After admission, the adapter verifies the launch binding, a sample at most five seconds old, and current pressure before cache preparation or database startup. A busy lock, expired preflight, or unsuitable conditions defer the invocation. Private preflight evidence is saved in the worktree's handoff directory. Diagnose any deferral or failure before explicitly selecting another invocation.
 
 DevCore owns disposable PostgreSQL, cache compatibility, scheduling and cleanup. Its 1 GiB runtime swap-out guard, 2 GiB runtime memory floor and aggregate four-worker limit continue to apply. The NewYou adapter owns independent ExUnit coverage, migrations, static checks and applicable deep checks. The handoff verifies the candidate, evidence and cleanup before writing the canonical receipt.
 
 The reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`. The approved executable SHA-256 is `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
 
-For explicit serial rollback, select `--verification serial` and omit `--approve-parallel` and `--workers`. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.
+For explicit serial rollback, select `--verification serial` and omit `--approve-parallel`, `--four-or-two` and `--workers`. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.
 
 Automatic or default parallel adoption requires three comparable passing pairs with at least 20% end-to-end improvement, real two-agent operational acceptance and independent cutover approval.
 

@@ -65,13 +65,24 @@ defmodule NewYou.Identity.Changes.InvalidateGrantAssurance do
       outcome: :succeeded
     }
 
-    with {:ok, envelope} <- bind_revocation_authority(envelope, changeset, grant),
+    with :ok <- before_obligation(grant),
+         {:ok, envelope} <- bind_revocation_authority(envelope, changeset, grant),
          {:ok, _obligation} <- NewYou.Audit.establish_identity_security_obligation(envelope) do
       {:ok, grant}
     else
       _ -> {:error, "grant revocation evidence unavailable"}
     end
   end
+
+  if Mix.env() == :test do
+    defp before_obligation(%{programme_id: id}) when not is_nil(id) do
+      NewYou.Proof.AuditSeam.checkpoint(:studio_e2)
+    rescue
+      _ -> :error
+    end
+  end
+
+  defp before_obligation(_), do: :ok
 
   defp bind_revocation_authority(envelope, _changeset, %{commercial_case_id: nil}),
     do: {:ok, envelope}

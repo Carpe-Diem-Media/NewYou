@@ -46,6 +46,57 @@ defmodule NewYou.Learning.CourseTest do
     assert {:error, _} = Course.import_json("{")
   end
 
+  test "a structurally valid quiz draft may import, but publication requires nonblank feedback" do
+    path = ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"]
+
+    quiz = %{
+      Course.block("quiz")
+      | "title" => "Quiz for proof",
+        "body" => "Choose one",
+        "options" => ["A", "B"],
+        "answer" => 0
+    }
+
+    for feedback <- ["", "  \n\t "] do
+      draft = put_in(Course.new(), path, [%{quiz | "feedback" => feedback}])
+      assert Course.valid?(draft)
+      assert {:ok, imported} = draft |> Course.export_json() |> Course.import_json()
+      refute Course.ready?(imported, 0)
+
+      corrected =
+        update_in(imported, path ++ [Access.at(0), "feedback"], fn _ -> "Good choice" end)
+
+      assert Course.ready?(corrected, 0)
+    end
+  end
+
+  test "imported topics and submissions must have names for their published controls" do
+    topics = ["modules", Access.at(0), "lessons", Access.at(0), "topics"]
+    image = %{Course.block("submission") | "title" => "Sample photo", "body" => "Choose a sample"}
+
+    first = %{
+      Course.topic()
+      | "title" => "Read first",
+        "blocks" => [%{Course.block("text") | "body" => "Read"}]
+    }
+
+    second = %{Course.topic() | "title" => "Share a sample", "blocks" => [image]}
+    complete = put_in(Course.new(), topics, [first, second])
+    assert Course.ready?(complete, 0)
+
+    for {path, corrected_name} <- [
+          {topics ++ [Access.at(1), "title"], "Share a sample"},
+          {topics ++ [Access.at(1), "blocks", Access.at(0), "title"], "Sample photo"}
+        ],
+        blank <- ["", "  \n\t "] do
+      draft = put_in(complete, path, blank)
+      assert Course.valid?(draft)
+      assert {:ok, imported} = draft |> Course.export_json() |> Course.import_json()
+      refute Course.ready?(imported, 0)
+      assert Course.ready?(put_in(imported, path, corrected_name), 0)
+    end
+  end
+
   test "URL allowlist rejects script schemes and local traversal" do
     assert Course.safe_url?("")
     assert Course.safe_url?("/images/guide/hills.jpg")

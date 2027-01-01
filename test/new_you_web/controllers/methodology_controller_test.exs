@@ -2,6 +2,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
   use ExUnit.Case, async: false
   import NewYou.CandidateFixtures
   alias NewYou.Proof.P805
+  alias NewYou.Proof.MethodologyWithdrawalMarker
   alias NewYou.Temperament
   alias NewYou.Identity.IdentityGrant
 
@@ -358,6 +359,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
                NewYou.Proof.DeclarationFixtures.contend(recover, recover)
 
       assert settled == replay
+      assert Enum.sort(Map.keys(settled)) == [:disclosure_id, :observation, :recorded_at]
       assert settled.disclosure_id == event.id
       assert settled.observation == :unknown
       assert {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
@@ -460,8 +462,9 @@ defmodule NewYouWeb.MethodologyControllerTest do
                    NewYou.Proof.DeclarationFixtures.contend(withdrawal, preview, unseen)
 
           assert text(page) =~ "Withdrawn"
-          refute page.resp_body =~ "One"
-          assert admissions(c) == []
+          assert text(page, "#preview") == ""
+          assert_withdrawal_hidden(page, admissions(c))
+          assert_inert_withdrawal_copy(page, admissions(c))
         end
 
         before = admissions(c)
@@ -470,6 +473,47 @@ defmodule NewYouWeb.MethodologyControllerTest do
         assert text(stale, "#preview") == ""
         assert admissions(c) == before
       end)
+    end
+  end
+
+  test "withdrawal classification survives credential redaction without exposing input" do
+    page = %{resp_body: ~s(<input name="_csrf_token" value="synthetic-canary-One">)}
+
+    failure =
+      assert_raise NewYou.Proof.FixtureFailure, fn ->
+        P805.with_credential_fixture(fn -> assert_withdrawal_hidden(page, []) end)
+      end
+
+    assert failure.detail == "withdrawal marker in csrf_value, admission absent"
+    refute Exception.message(failure) =~ "synthetic-canary"
+
+    rejected =
+      assert_raise NewYou.Proof.FixtureFailure, fn ->
+        P805.with_credential_fixture(fn ->
+          flunk("withdrawal marker in csrf_value, admission absent synthetic-canary")
+        end)
+      end
+
+    assert rejected.detail == nil
+    refute Exception.message(rejected) =~ "synthetic-canary"
+  end
+
+  defp assert_withdrawal_hidden(page, events),
+    do: MethodologyWithdrawalMarker.assert_hidden!(page.resp_body, events)
+
+  defp assert_inert_withdrawal_copy(page, events) do
+    # Only the verified actual rendered intent value bytes are changed in this
+    # in-memory copy. Never submit, persist or emit the response or credentials.
+    copy = MethodologyWithdrawalMarker.inert_copy!(page.resp_body)
+    assert MethodologyWithdrawalMarker.raw_location(copy) == :intent_value
+    assert MethodologyWithdrawalMarker.location(copy) == :absent
+    assert :ok = MethodologyWithdrawalMarker.assert_hidden!(copy, events)
+
+    mixed = String.replace(copy, "</main>", "<p>One</p></main>", global: false)
+    assert MethodologyWithdrawalMarker.location(mixed) == :body_text
+
+    assert_raise ExUnit.AssertionError, fn ->
+      MethodologyWithdrawalMarker.assert_hidden!(copy, [:synthetic_admission])
     end
   end
 

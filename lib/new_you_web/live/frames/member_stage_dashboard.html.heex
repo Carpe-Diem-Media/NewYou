@@ -1,0 +1,62 @@
+<section
+  id="participant-member-stage-dashboard"
+  class="participant"
+  aria-labelledby="member-stage-dashboard-title"
+>
+  <header class="participant__heading">
+    <div>
+      <h2 id="member-stage-dashboard-title">{@title}</h2>
+    </div>
+  </header>
+
+  <div class="grid gap-design-lg">
+    <section
+      :for={
+        {locale, language, sample, action_label, stages} <- [
+          {"en", "English", "Fictional design example", "Example action (not interactive)",
+           [
+             {"resume", "Finish setting up", "Pick up where you left off.", "Resume setup", nil},
+             {"pending", "Your plan isn’t ready yet",
+              "Your plan is still being prepared. There’s nothing to do right now.", nil, nil},
+             {"ready", "Your plan for today", "Your plan is ready to view.", "View today’s plan",
+              {"Progress", "One of three example activities completed."}}
+           ]},
+          {"af", "Afrikaans", "Fiktiewe ontwerpvoorbeeld", "Voorbeeldaksie (nie klikbaar nie)",
+           [
+             {"resume", "Voltooi jou opstelling", "Gaan voort waar jy opgehou het.",
+              "Gaan voort met opstelling", nil},
+             {"pending", "Jou plan is nog nie gereed nie",
+              "Jou plan word nog voorberei. Jy hoef nou niks te doen nie.", nil, nil},
+             {"ready", "Jou plan vir vandag", "Jou plan is gereed.", "Bekyk vandag se plan",
+              {"Vordering", "Een van drie voorbeeldaktiwiteite is voltooi."}}
+           ]}
+        ]
+      }
+      class="grid min-w-0 gap-design-base"
+      lang={locale}
+      aria-labelledby={"member-stage-language-#{locale}"}
+    >
+      <header>
+        <h3 id={"member-stage-language-#{locale}"}>{language}</h3>
+        <p>{sample}</p>
+      </header>
+
+      <.design_card
+        :for={{stage, title, status, action, progress} <- stages}
+        title={title}
+        heading_level={4}
+        data-stage={stage}
+      >
+        <p>{status}</p>
+        <p :if={action} data-example-action="true">
+          <small>{action_label}</small><br />
+          <strong>{action}</strong>
+        </p>
+        <div :if={progress} data-example-progress="true">
+          <h5>{elem(progress, 0)}</h5>
+          <p>{elem(progress, 1)}</p>
+        </div>
+      </.design_card>
+    </section>
+  </div>
+</section>

@@ -35,6 +35,7 @@ import {AccountPreview, FrameSlider, RomeoCards} from "./interactive_frames"
 import {PhotoGallery} from "./photo_gallery"
 import {ArticleGuide, ContactPreview} from "./journal_frames"
 import {MediaViewer} from "./media_viewer"
+import {BmiPreview} from "./bmi_preview"
 import {DashboardDetail, DashboardPreviewSearch} from "./dashboard"
 import {StudyPlayback} from "./learning_study"
 import {LearningOutline, LearningWorkspace} from "./learning_outline"
@@ -53,7 +54,7 @@ const liveSocket = new LiveSocket(preview ? preview.dataset.liveSocket : "/live"
   hooks: {
     ...colocatedHooks, LearningOutline, LearningWorkspace, StudyPlayback, FramePreview,
     ...navigationFrames, ...discoveryFrames, ...eventsFrames, ...participantFrames, ...commerceFrames, ...supportFrames,
-    DesignSystem, DashboardDetail, DashboardPreviewSearch, PhotoGallery, MediaViewer, EmailPreview,
+    DesignSystem, DashboardDetail, DashboardPreviewSearch, BmiPreview, PhotoGallery, MediaViewer, EmailPreview,
     ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
   },
 })
