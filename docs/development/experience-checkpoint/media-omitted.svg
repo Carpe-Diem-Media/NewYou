@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-labelledby="label">
+  <title id="label">Media omitted from the checkpoint</title>
+  <rect width="640" height="400" fill="#ede9e4"/>
+  <rect x="24" y="24" width="592" height="352" rx="12" fill="none" stroke="#c4bbb1" stroke-width="2"/>
+  <text x="320" y="200" text-anchor="middle" dominant-baseline="middle" fill="#5c5148" font-family="sans-serif" font-size="24">Media omitted</text>
+</svg>
