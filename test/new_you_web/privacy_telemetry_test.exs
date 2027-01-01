@@ -436,7 +436,13 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     assert boundary.call(Phoenix.ConnTest.build_conn(:post, "/language"), []).status == 404
 
-    for path <- ["/en", "/af", "/operations/pricing", "/dev/learn" | @preview_paths] do
+    for path <- [
+          "/en",
+          "/af",
+          "/operations/pricing",
+          "/dev/learn",
+          "/dev/learn/studio" | @preview_paths
+        ] do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

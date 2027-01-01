@@ -138,6 +138,8 @@ defmodule NewYouWeb.LearningLiveTest do
                  ~s(form[phx-submit=manage-create] fieldset[aria-describedby=learning-error])
                )
 
+        refute has_element?(view, ~s(form[phx-submit=manage-add]))
+
         refute has_element?(
                  view,
                  ~s(form[phx-submit=manage-add][aria-describedby=learning-error])
@@ -211,7 +213,7 @@ defmodule NewYouWeb.LearningLiveTest do
       {:ok, winner, _} = live(first)
       if lang == "af", do: render_click(winner, "language")
       render_click(winner, "navigate", %{"screen" => "manage"})
-      assert has_element?(winner, ~s(.learn-shell[lang="#{lang}"]))
+      assert has_element?(winner, ~s(#desk[lang="#{lang}"]))
 
       add_learner(winner, "Invalid address", "sample@example.invalid")
       assert has_element?(winner, "#learning-management #learning-error[role=alert]", invalid)
@@ -256,7 +258,7 @@ defmodule NewYouWeb.LearningLiveTest do
 
       {:ok, stale, _} = live(recycle(first), "/dev/learn")
       render_click(stale, "navigate", %{"screen" => "manage"})
-      assert has_element?(stale, ~s(.learn-shell[lang="#{lang}"]))
+      assert has_element?(stale, ~s(#desk[lang="#{lang}"]))
       add_learner(winner, "Winning change", "winner@example.test")
       assert has_element?(winner, "#learning-management li", "winner@example.test")
 
@@ -385,12 +387,12 @@ defmodule NewYouWeb.LearningLiveTest do
       |> render_submit(metadata)
 
       assert_editor_error(view, "That item is unavailable.")
-      assert has_element?(view, "#learn-editor h1", "Untitled course")
+      assert has_element?(view, "#learn-editor .studio-title", "Untitled course")
     end
 
     # Ordinary Save and its subsequent action still work.
     view |> form("form[phx-submit=editor-save]", title: "Ordinary save") |> render_submit()
-    assert has_element?(view, "#learn-editor h1", "Ordinary save")
+    assert has_element?(view, "#learn-editor .studio-title", "Ordinary save")
     studio_action(view, "preview")
     assert has_element?(view, ".learn-player-path h2", "Ordinary save")
   end
@@ -462,7 +464,7 @@ defmodule NewYouWeb.LearningLiveTest do
       {:ok, current, _} = live(recycle(first), "/dev/learn")
       render_click(current, "navigate", %{"screen" => "studio"})
       current |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
-      assert has_element?(current, "#learn-editor h1", "Winning Studio #{lang}")
+      assert has_element?(current, "#learn-editor .studio-title", "Winning Studio #{lang}")
       studio_action(current, "publish", title: "Retried Studio #{lang}")
       assert has_element?(current, "form[phx-submit=manage-create] h2", "Retried Studio #{lang}")
     end
@@ -621,7 +623,8 @@ defmodule NewYouWeb.LearningLiveTest do
   defp assert_main_landmark(view) do
     doc = render(view) |> LazyHTML.from_fragment()
     assert [main] = doc |> LazyHTML.query("main, [role=main]") |> Enum.to_list()
-    assert LazyHTML.attribute(main, "id") == ["learning-main"]
+    assert LazyHTML.attribute(main, "id") == ["workspace"]
+    if has_element?(view, "#desk"), do: assert(has_element?(view, ~s(a[href="#workspace"])))
     refute has_element?(view, "main main")
   end
 

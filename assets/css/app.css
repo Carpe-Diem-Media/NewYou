@@ -34,6 +34,12 @@
 @import "./design-forms.css";
 @import "./design-pilot.css";
 @import "./dashboard.css";
+@import "./learning-overview.css";
+@import "./learning-assessment.css";
+@import "./learning-journey.css";
+@import "./learning-schedule.css";
+@import "./learning-study.css";
+@import "./learning-workspace.css";
 @import "./public-home.css";
 @import "./public-shell.css";
 @import "phoenix-colocated/new_you/colocated.css";

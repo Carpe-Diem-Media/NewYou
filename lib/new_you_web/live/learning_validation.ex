@@ -19,9 +19,17 @@ defmodule NewYouWeb.LearningValidation do
   def context(event, params) do
     target =
       case event do
-        "manage-enrol" -> params["edition"]
-        "manage-feedback" -> {params["attempt"], params["block"]}
-        _ -> nil
+        event when event in ~w(manage-enrol manage-pause manage-resume manage-reuse) ->
+          params["edition"]
+
+        event when event in ~w(manage-suspend manage-restore) ->
+          {params["edition"], params["person"]}
+
+        "manage-feedback" ->
+          {params["attempt"], params["block"]}
+
+        _ ->
+          nil
       end
 
     %{event: event, target: target, fields: [], invalid: []}
@@ -41,7 +49,7 @@ defmodule NewYouWeb.LearningValidation do
       :day -> link(context, ["day"], ["day"])
       :content -> link(context, ["body"], ["body"])
       :course -> link(context, ~w(duration cover))
-      :form -> link(context, ~w(body options))
+      reason when reason in [:form, :choice] -> link(context, ~w(body options))
       :quiz -> link(context, ~w(body options answer feedback))
       :media -> link(context, ~w(body url))
       _ -> context

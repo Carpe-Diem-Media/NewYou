@@ -1,6 +1,6 @@
 defmodule NewYou.Learning.Progress do
   @moduledoc "Release, availability and completion for a synthetic learning attempt."
-  alias NewYou.Learning.{Course, SubmissionImage}
+  alias NewYou.Learning.{Course, Management, SubmissionImage}
 
   def attempt(edition, person_id, today) do
     %{
@@ -28,7 +28,8 @@ defmodule NewYou.Learning.Progress do
     day = Date.diff(today, start) + 1
 
     cond do
-      attempt["edition_id"] != edition["id"] or attempt["person_id"] not in edition["members"] ->
+      attempt["edition_id"] != edition["id"] or
+          not Management.active?(edition, attempt["person_id"]) ->
         :expired
 
       edition["access_days"] > 0 and day > edition["access_days"] ->
@@ -45,11 +46,11 @@ defmodule NewYou.Learning.Progress do
     end
   end
 
-  defp access_start(%{"course" => %{"mode" => "relative"}} = edition, attempt) do
+  def access_start(%{"course" => %{"mode" => "relative"}} = edition, attempt) do
     Enum.max([Date.from_iso8601!(edition["start"]), Date.from_iso8601!(attempt["started"])], Date)
   end
 
-  defp access_start(edition, _attempt), do: Date.from_iso8601!(edition["start"])
+  def access_start(edition, _attempt), do: Date.from_iso8601!(edition["start"])
 
   defp release_status(course, attempt, lesson, day) do
     mode = course["mode"]
@@ -106,7 +107,7 @@ defmodule NewYou.Learning.Progress do
     if accepted?(block, value), do: Map.put(answers, block["id"], value), else: answers
   end
 
-  defp accepted?(%{"type" => "quiz", "options" => options}, value),
+  defp accepted?(%{"type" => type, "options" => options}, value) when type in ~w(quiz choice),
     do: value in Enum.map(Enum.with_index(options), fn {_, i} -> Integer.to_string(i) end)
 
   defp accepted?(%{"type" => "form", "options" => labels}, values) when is_map(values) do
@@ -124,6 +125,26 @@ defmodule NewYou.Learning.Progress do
 
   defp accepted?(_, _), do: false
 
+  def score(course, lesson, responses) do
+    questions = Enum.filter(blocks(lesson), &(&1["type"] == "quiz"))
+    total = length(questions)
+    threshold = Course.defaults(course)["pass_percent"]
+    wrong = for q <- questions, responses[q["id"]] != to_string(q["answer"]), do: q["id"]
+    unanswered = for q <- questions, not accepted?(q, responses[q["id"]]), do: q["id"]
+    correct = total - length(wrong)
+    percent = if total == 0, do: 100, else: div(100 * correct, total)
+    missing = if percent >= threshold, do: unanswered, else: wrong
+
+    %{
+      total: total,
+      correct: correct,
+      percent: percent,
+      threshold: threshold,
+      passed?: missing == [],
+      missing: missing
+    }
+  end
+
   def complete(edition, attempt, id, today) do
     case accessible(edition, attempt, id, today) do
       {:ok, _, :done} ->
@@ -131,7 +152,12 @@ defmodule NewYou.Learning.Progress do
 
       {:ok, lesson, :available} ->
         missing =
-          for b <- blocks(lesson), not satisfied?(b, attempt["responses"][b["id"]]), do: b["id"]
+          for b <- blocks(lesson),
+              b["type"] != "quiz",
+              not satisfied?(b, attempt["responses"][b["id"]]),
+              do: b["id"]
+
+        missing = score(edition["course"], lesson, attempt["responses"]).missing ++ missing
 
         finish(edition, attempt, id, today, missing)
 
@@ -159,7 +185,7 @@ defmodule NewYou.Learning.Progress do
     end
   end
 
-  defp satisfied?(%{"type" => "quiz", "answer" => n}, val), do: val == Integer.to_string(n)
+  defp satisfied?(%{"type" => "choice"} = block, value), do: accepted?(block, value)
 
   defp satisfied?(%{"type" => "form"} = block, values) do
     accepted?(block, values) and Enum.all?(Map.values(values), &(String.trim(&1) != ""))

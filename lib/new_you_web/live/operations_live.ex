@@ -102,6 +102,11 @@ defmodule NewYouWeb.OperationsLive do
     >
       <.shell patch_links workspace="Operations" title={@page_title} links={@links}>
         <:badge>Demo data</:badge>
+        <:destinations>
+          <a :if={@team == "All teams"} href="/dev/learn/studio">
+            <.icon name="hero-academic-cap" class="size-5" /><span>Learning Studio</span>
+          </a>
+        </:destinations>
         <:tools>
           <div class="desk__tabs" role="group" aria-label="Preview team navigation">
             <button
