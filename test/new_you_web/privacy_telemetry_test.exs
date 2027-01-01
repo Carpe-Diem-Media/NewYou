@@ -10,6 +10,12 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     "/dev/design-system",
     "/dev/design-system/preview",
     "/dev/dashboard",
+    "/dev/participant",
+    "/dev/participant/week",
+    "/dev/participant/track",
+    "/dev/participant/progress",
+    "/dev/participant/health",
+    "/dev/participant/care",
     "/dev/frames",
     "/dev/frames/preview",
     "/dev/operations",
@@ -403,6 +409,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
              NewYouWeb.LearningLive,
              NewYouWeb.DashboardLive,
              NewYouWeb.OperationsLive,
+             NewYouWeb.ParticipantLive,
              NewYouWeb.DesignSystemLive
            ]
 
