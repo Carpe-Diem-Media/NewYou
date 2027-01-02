@@ -20,7 +20,7 @@
     "WELL-607"
   ],
   "implementation_revision": {
-    "git_sha": "419afba2cfed885d906374625e7960152c406ce2",
+    "git_sha": "cb9dee36bc6881d352c57bb353b11f4174e9fde9",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed. WELL-403 also adds synthetic TEST regression proof for version-bound 25- and 37-question denominators, all four exact unreduced shares and unresolved ties; the historical version is not reinterpreted by a later larger version. No native method, participant or runtime behavior is added. WELL-362 introduces a distinct internal pure semantic-input score_pinned/3, present in ordinary source but with no participant caller, method content, activation or persistence. It validates exact closed bounded equal-unit mapping and both expected/supplied owner bindings before calculation; shares the neutral count, rank and fraction mechanics without changing the neutral validator. Exact 25/37 mathematical fixtures remain fictional. Partial VS-04-T01 source preparation, not AC076 full approved-method proof or WELL-363 authority. WELL-607 adds isolated TEST owner-only external assessment source registration, exact immutable receipt and direct role-bound candidate review/publication/restriction through existing Temperament/Content/Audit. The neutral validator and vocabulary remain closed. Generic browser operator streams containing external candidates and ordinary participant eligibility/pins are denied. No production source, actual participant processing or qualified-method publication is established. Pure method projection preserves candidate/source/method identity without authority."
   },
   "authoritative_domain": "Temperament",
@@ -461,7 +461,7 @@
       "id": "external_source_discovery_filter",
       "path": "mix.exs",
       "symbol": "well607_external_assessment_migration",
-      "sha256": "e69fca28ebdf067fdd0437270684504ff80021e325ede4d45405521e3c1284c9"
+      "sha256": "3263d953cfc57d6639b908bf950a4a79073aaf5f89338597302d06cc3d5c5066"
     },
     {
       "id": "external_source_discovery_test",

@@ -1,0 +1,642 @@
+{
+  "schema_version": 1,
+  "capability_id": "health.assertions",
+  "purpose": "First native Health owner with bounded fictional self-report history, exact source binding and separate synthetic storage purpose; no participant route, clinical rules or Safety authority.",
+  "implementing_tickets": [
+    "WELL-605"
+  ],
+  "implementation_revision": {
+    "git_sha": "cb9dee36bc6881d352c57bb353b11f4174e9fde9",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted."
+  },
+  "authoritative_domain": "Health",
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session/1; review_identity_reconciliation/2",
+      "ownership": "Identity owns the verified canonical Account/session and sorted pair locks; Health contributes only an empty scope observation and refuses either retained estate.",
+      "source_ids": [
+        "session",
+        "identity",
+        "review"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_health_storage_source/1",
+      "ownership": "Owns exact original TEST Plan right provenance and its current exercisability; it supplies no Health purpose or Safety admission.",
+      "source_ids": [
+        "rights",
+        "actions"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "SyntheticSuppression.health_storage_status_locked/1; allow_health_storage/1; withdraw_health_storage/1",
+      "ownership": "Owns separate signed synthetic purpose, terminal withdrawal and suppression; calls Health erasure in the same owner transaction.",
+      "source_ids": [
+        "scope",
+        "privacy",
+        "domain"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Health",
+      "resource": "NewYou.Health.Assertion",
+      "actions": [
+        "read",
+        "record",
+        "erase"
+      ],
+      "caller_boundary": "Private read; TEST-only private record/erase; policy always forbids ordinary direct actions. No update.",
+      "source_ids": [
+        "resource",
+        "domain"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "resource": "NewYou.Privacy.SyntheticDeletionScope",
+      "actions": [
+        "read",
+        "allow_health_storage",
+        "withdraw_health_storage",
+        "suppress"
+      ],
+      "caller_boundary": "Separate signed TEST scope starts unset; active only in TEST and withdrawal/suppression is terminal.",
+      "source_ids": [
+        "scope",
+        "privacy"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Health",
+      "function": "record_assertion",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID",
+        "Operation UUID, fixture kind/value, UTC-convertible effective time and optional parent UUID"
+      ],
+      "returns": [
+        "{:ok, assertion_id}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Append exactly once under current owner locks, or return exact prior ID. No paid or Safety effect."
+      ],
+      "caller_constraints": [
+        "TEST only; current exact recipient/right/health storage scope. Closed input rejects forged provenance.",
+        "Closed non-struct map of three to five fields; only valid ISO date/time and bounded offsets. Fixed fictional 64-row per original source test limit rejects new records without invalidating prior exact replay."
+      ],
+      "source_ids": [
+        "domain",
+        "actions",
+        "replay",
+        "lineage"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "assertion_history",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, accepted history}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "No Health mutation. Returns only ordered scoped historical projection."
+      ],
+      "caller_constraints": [
+        "Recheck current original right, same actor and purpose; denied is not empty.",
+        "Read at most fictional limit + one; deny rather than silently truncate invalid over-limit state."
+      ],
+      "source_ids": [
+        "domain",
+        "actions"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "erase_assertions_locked",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic subject UUID"
+      ],
+      "returns": [
+        ":ok",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Erase all fixture assertions for the subject, including dependent lineage."
+      ],
+      "caller_constraints": [
+        "Inside actual Privacy terminal transaction; subject scope must be erased or suppressed."
+      ],
+      "source_ids": [
+        "domain",
+        "privacy",
+        "constraints"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "review_identity_reconciliation",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Candidate Account UUID",
+        "Canonical Account UUID"
+      ],
+      "returns": [
+        "{:ok, empty owner policy}",
+        "{:error, :health_scope_unavailable}"
+      ],
+      "side_effects": [
+        "No write or transfer; refuse any retained assertion on either account."
+      ],
+      "caller_constraints": [
+        "Identity holds sorted current Account pair locks for apply or review; direct observation is not authority."
+      ],
+      "source_ids": [
+        "review",
+        "identity",
+        "registry"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20270102053501_well605_native_health_assertions.exs",
+      "tables": [
+        "health_assertions",
+        "privacy_synthetic_deletion_scopes"
+      ],
+      "constraints": [
+        "health_assertions_operation_index",
+        "health_assertions_subject_version_index",
+        "health_assertions_exact_owner_index",
+        "health_assertions_lineage_child_index",
+        "health_assertions_parent_id_fkey",
+        "health_assertion_shape",
+        "health_assertion_provenance",
+        "privacy_synthetic_health_storage_purpose_shape"
+      ],
+      "source_ids": [
+        "constraints"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Validate closed fictional input, then lock exact current Plan source, canonical Account/session, distinct Health Privacy scope, and revalidate current canonical session after the scope wait. Identity Account lock orders subject versions; no caller-supplied actor, source, origin, version or known time.",
+      "source_ids": [
+        "actions",
+        "rights",
+        "session",
+        "privacy"
+      ]
+    },
+    {
+      "summary": "Find exact operation before lineage validation. Equivalent payload/source returns historical ID; different intent denies. New correction/retraction must target same original source and an uncorrected non-retracted parent. Independent observation preserves earlier history rather than collapsing same values.",
+      "source_ids": [
+        "replay",
+        "lineage",
+        "constraints"
+      ]
+    },
+    {
+      "summary": "Return only current authorized original-source history sorted by accepted version; denial never implies empty history. Terminal synthetic scope calls Health erase in one transaction.",
+      "source_ids": [
+        "actions",
+        "privacy",
+        "domain"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "absent",
+      "retained",
+      "superseded",
+      "retracted",
+      "erased"
+    ],
+    "transitions": [
+      {
+        "from_state": "absent",
+        "to_state": "retained",
+        "guards": [
+          "Current exact source and scope, valid observation"
+        ],
+        "side_effects": [
+          "Append immutable receipt and known time."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "resource",
+          "constraints"
+        ]
+      },
+      {
+        "from_state": "retained",
+        "to_state": "superseded",
+        "guards": [
+          "New current authorized correction targeting exact live lineage leaf"
+        ],
+        "side_effects": [
+          "Append a successor, preserving original row and history."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "lineage",
+          "constraints"
+        ]
+      },
+      {
+        "from_state": "retained",
+        "to_state": "retracted",
+        "guards": [
+          "New current authorized retraction targeting exact live lineage leaf"
+        ],
+        "side_effects": [
+          "Append retraction, preserving original row and history. No inferred clinical decision."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "lineage",
+          "resource"
+        ]
+      },
+      {
+        "from_state": "retained",
+        "to_state": "erased",
+        "guards": [
+          "Terminal signed TEST Health withdrawal or completed deletion"
+        ],
+        "side_effects": [
+          "Atomic owner erasure and no replay resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "domain",
+          "constraints"
+        ]
+      },
+      {
+        "from_state": "superseded",
+        "to_state": "erased",
+        "guards": [
+          "Terminal signed TEST Health withdrawal or completed deletion"
+        ],
+        "side_effects": [
+          "Atomic owner erasure and no replay resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "domain",
+          "constraints"
+        ]
+      },
+      {
+        "from_state": "retracted",
+        "to_state": "erased",
+        "guards": [
+          "Terminal signed TEST Health withdrawal or completed deletion"
+        ],
+        "side_effects": [
+          "Atomic owner erasure and no replay resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "domain",
+          "constraints"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Only TEST compiles the record, history and erase interfaces and mutation actions. No route, actual participant intake, clinical classification, external provider, Plan mutation or paid authority. Ordinary direct Resource policies deny.",
+      "source_ids": [
+        "nonactivation",
+        "resource",
+        "domain",
+        "actions"
+      ]
+    },
+    {
+      "summary": "Separate synthetic scope is not declaration, Assessment or proof-purpose grant. Current exact commercial source, current canonical actor and private purpose must all hold. Foreign payer, withdrawn purpose, withheld right and retired/expired session deny.",
+      "source_ids": [
+        "rights",
+        "session",
+        "scope",
+        "privacy",
+        "actions",
+        "test"
+      ]
+    },
+    {
+      "summary": "Use query telemetry suppression on private owner operations and bounded fixed error code. No raw fact, session or rights copied into ordinary diagnostics.",
+      "source_ids": [
+        "actions",
+        "test"
+      ]
+    },
+    {
+      "summary": "Health registration joins exact Identity owner inventory and empty-estate reread; prior owner-set approval cannot apply unchanged.",
+      "source_ids": [
+        "review",
+        "identity",
+        "registry",
+        "identity_test"
+      ]
+    },
+    {
+      "summary": "Current TEST source and purpose are reinforced by exact payment-bound parent FK and separate stored health-purpose enum; bounded ISO fixture input and no silent truncation of over-limit history.",
+      "source_ids": [
+        "actions",
+        "constraints",
+        "scope",
+        "test"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Sorted Account lock in actual Identity and canonical session lock in Health serialize first write and review. The same-lock Health owner review tests isolate this composition because a qualifying purchase/right already makes the full Identity estate nonempty.",
+      "source_ids": [
+        "identity",
+        "session",
+        "test"
+      ]
+    },
+    {
+      "summary": "Exact Plan source locks precede Account and distinct Privacy lock; terminal Privacy update and Health erasure share commit. Unique subject operation/version and same-owner, exact purchase/right/payment parent FK enforce durable bounds.",
+      "source_ids": [
+        "rights",
+        "actions",
+        "privacy",
+        "constraints",
+        "test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Equivalent source and normalized instant/payload replay returns same original ID only after current authority recheck. Changed intent or source, conflicting child or terminal suppression deny; independent observations remain distinct.",
+      "source_ids": [
+        "replay",
+        "lineage",
+        "test"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Retained operation is read from committed storage after actual worker loss; interrupted precommit leaves no receipt; postcommit lost reply replays same row. Migration accepts empty rollback only; protected nonempty or terminal purpose refuses destructive down.",
+      "source_ids": [
+        "restart",
+        "race",
+        "migration_test",
+        "constraints"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/health/assertions_test.exs",
+      "cases": [
+        "Exact original source, distinct purpose, hostile caller and private policies",
+        "Independent observations; lineage, parent scope and replay",
+        "Two-connection assertion and restriction orderings, terminal erasure and unrelated rights",
+        "Actual owner review composition and previous snapshot guard; rollback, rejected insert, lost acknowledgement, real BEAM restart; diagnostic canary",
+        "Malformed calendar/oversized map, owner 64-row fixture boundary with unchanged exact replay; actual parent-payment FK and independent purpose enum violation controls."
+      ],
+      "proves": "Actual owner action effects with real paid synthetic source and isolated PostgreSQL; ordinary self-report storage and recovery only.",
+      "limits": "Full eligible Identity apply race is not manufactured because actual positive purchase/right already refuses empty-owner approval. No production, real clinical facts, human or browser test.",
+      "source_ids": [
+        "test",
+        "race",
+        "restart",
+        "fixture_cleanup"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/reconciliation_test.exs",
+      "cases": [
+        "missing Health inventory refuses approval; legacy snapshot without Health must refresh; normal empty owner workflow retained"
+      ],
+      "proves": "Actual Identity owner review and apply contract, exact new inventory and legacy review rejection.",
+      "limits": "A complete eligible Health write requires nonempty Commerce/Entitlements; scoped Health review contention is tested separately.",
+      "source_ids": [
+        "identity_test"
+      ]
+    },
+    {
+      "path": "test/proof/well605_health_migration.exs",
+      "cases": [
+        "Predecessor synthetic purpose preserved during up/down/up; actual accepted row and terminal-only scope forbid down"
+      ],
+      "proves": "Exact migration and safe rollback on an independently owned fresh disposable database.",
+      "limits": "Explicit standalone local proof; no whole-system backup/recovery or production data.",
+      "source_ids": [
+        "migration_test",
+        "constraints"
+      ]
+    },
+    {
+      "path": "test/proof/well605_health_nonactivation.exs",
+      "cases": [
+        "DEV and PROD absence of TEST owner mutation/disclosure and separate synthetic purpose activation actions"
+      ],
+      "proves": "Compiled boundary check without application/Repo startup.",
+      "limits": "Explicit local compiled check; not production deployment or permission approval.",
+      "source_ids": [
+        "nonactivation",
+        "domain",
+        "resource"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Add structured intake, actual governed field catalogue and consumer currentness only after scope-specific approval and the actual owner delivery path. Preserve exact source binding and original observations.",
+      "source_ids": [
+        "domain",
+        "actions",
+        "lineage"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Uses actual Identity canonical Session, Entitlements original TEST source, Privacy synthetic suppression and owning Ash/PostgreSQL. Port WELL-296 lineage/replay invariants; no synthetic authority table supplied by the caller.",
+      "source_ids": [
+        "rights",
+        "session",
+        "privacy",
+        "resource"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not enable real Health, repurpose declaration or Assessment permission, select a clinical outcome, infer positive Plan/Safety right, use newest-wins instead of lineage, or silently narrow authority from stale receipt.",
+      "source_ids": [
+        "domain",
+        "actions",
+        "privacy",
+        "lineage"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "WELL-605 is a native source-only TEST preparation outcome. Not full FP-004 VS-01-T01, actual participant/Privacy/retention approval, P01 certification, actual selected profile, qualified clinical oracle or release.",
+    "No Health browser route, external processing, Safety/Eligibility decision or paid component mutation. The fictional field catalogue is intentionally not a clinical intake.",
+    "Effective and known time are separate; accepted version is committed ordering per subject. Insertion/known timestamp is not proof of clinical reliance or an approval instant.",
+    "No E1/E2 selected privileged disclosure newly introduced. Existing Identity reconciliation E1/E2 unchanged; future actual protected disclosures retain scoped evidence requirements.",
+    "64 assertions per exact original TEST source is a bounded fixture limit, not a future participant or clinical retention policy. No implicit product cap."
+  ],
+  "follow_up_tickets": [
+    "WELL-296",
+    "WELL-24"
+  ],
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate record_assertion",
+      "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
+    },
+    {
+      "id": "review",
+      "path": "lib/new_you/health.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
+    },
+    {
+      "id": "actions",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp apply_locked",
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+    },
+    {
+      "id": "lineage",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp verify_lineage",
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+    },
+    {
+      "id": "replay",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp record_locked",
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+    },
+    {
+      "id": "resource",
+      "path": "lib/new_you/health/assertion.ex",
+      "symbol": "identity :lineage_child",
+      "sha256": "fba1f2e814e815f3777e01f65728f9c798888ba12c0933c88bdce77917df2e85"
+    },
+    {
+      "id": "constraints",
+      "path": "priv/repo/migrations/20270102053501_well605_native_health_assertions.exs",
+      "symbol": "health_assertions_parent_id_fkey",
+      "sha256": "605f53c1226e225963039d56a6db7c16054039aed634aebdd8451573d9a5d2e6"
+    },
+    {
+      "id": "scope",
+      "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "symbol": "update :allow_health_storage",
+      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def health_storage_status_locked",
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_health_storage_source",
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def authorize_canonical",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity/reconciliation.ex",
+      "symbol": "NewYou.Health.review_identity_reconciliation",
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
+    },
+    {
+      "id": "registry",
+      "path": "config/config.exs",
+      "symbol": "NewYou.Health",
+      "sha256": "2601f2c57cd99d060c31405365b1c55fc2c5d601f42fe3a4530aebab909fbce8"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/health/assertions_test.exs",
+      "symbol": "current original TEST source",
+      "sha256": "932824d247102f9ffd34e174c41802886075034d382279edce540eda77c7c0d3"
+    },
+    {
+      "id": "race",
+      "path": "test/new_you/health/assertions_test.exs",
+      "symbol": "real BEAM loss before versus after commit",
+      "sha256": "932824d247102f9ffd34e174c41802886075034d382279edce540eda77c7c0d3"
+    },
+    {
+      "id": "identity_test",
+      "path": "test/new_you/identity/reconciliation_test.exs",
+      "symbol": "a snapshot without Health requires fresh review",
+      "sha256": "a049d5a7d2f3c4d28a3342aeeb85be9ea2790488f03f20b29548e47443e55edb"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well605_health_restart.exs",
+      "symbol": "P815_INTERRUPT_READY",
+      "sha256": "39aede6672776e52cb25b6eed8e68a249a6aceb6074277c130a47201acacbfb9"
+    },
+    {
+      "id": "migration_test",
+      "path": "test/proof/well605_health_migration.exs",
+      "symbol": "populated and terminal-only rollback refused",
+      "sha256": "0fce5c578a40cc6536c01a552d44b8fc059e6d84120f851fef9af5fe6caaa778"
+    },
+    {
+      "id": "nonactivation",
+      "path": "test/proof/well605_health_nonactivation.exs",
+      "symbol": "mutation and disclosure absent outside TEST",
+      "sha256": "d3a24ef74819fc90b20240f55ae5ea801745b0ff25da45c0de63063732c7c064"
+    },
+    {
+      "id": "fixture_cleanup",
+      "path": "test/support/proof/p8_05.ex",
+      "symbol": "health_assertions",
+      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
+    }
+  ]
+}

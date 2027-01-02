@@ -7,8 +7,8 @@
     "WELL-466"
   ],
   "implementation_revision": {
-    "git_sha": "9a64c0ccd073741108a26896cda5ea14c8083fd0",
-    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted."
+    "git_sha": "4b761b78ad369b960cc1d93daa91b23e04b16629",
+    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped §9 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -411,7 +411,7 @@
       ]
     },
     {
-      "summary": "Learner navigation selects an edition in that person\u2019s enrollment list and checks exact available/done lesson. Progress.update/5 validates allowed block responses; Progress.complete/4 checks required quiz/form/action/readable-image effects. Review completed lesson leaves unfinished resume position intact, completion marker is set when all lesson IDs done; certificates only for completed eligible edition. Workspace save is the sole persistence owner.",
+      "summary": "Learner navigation selects an edition in that person’s enrollment list and checks exact available/done lesson. Progress.update/5 validates allowed block responses; Progress.complete/4 checks required quiz/form/action/readable-image effects. Review completed lesson leaves unfinished resume position intact, completion marker is set when all lesson IDs done; certificates only for completed eligible edition. Workspace save is the sole persistence owner.",
       "source_ids": [
         "live",
         "progress",
@@ -420,7 +420,7 @@
       ]
     },
     {
-      "summary": "Attachment checks selected submission block, active lesson and single uploaded sample, decodes with Vix and only stores valid bounded data URL; replacement of a different valid image clears that activity\u2019s old feedback, invalid replacement leaves both untouched. Temporary upload bytes are local to LiveView IO, not sent to a provider by application code.",
+      "summary": "Attachment checks selected submission block, active lesson and single uploaded sample, decodes with Vix and only stores valid bounded data URL; replacement of a different valid image clears that activity’s old feedback, invalid replacement leaves both untouched. Temporary upload bytes are local to LiveView IO, not sent to a provider by application code.",
       "source_ids": [
         "live",
         "image",
@@ -1210,7 +1210,7 @@
     "Descriptive source and test locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending. Previous 310a09f4 targeted real browser and other predecessor receipts cannot transfer after accessibility source changes. Historical exact application or CDP causes remain unproven. No runtime result claimed by authoring this map.",
     "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465 and WELL-466; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-465 has protected resulting-main proof; WELL-466 needs its own exact successor evidence.",
     "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
-    "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
+    "Current Frontend Experience System §9 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
     "PROD routes/actions and dedicated transport are excluded, while the unconditionally applied migration adds a dormant workspace table. Production retention/deletion, production-grade permissions, scale/resource use and real-user media safety are not certified."
   ],
   "follow_up_tickets": [],
@@ -1243,7 +1243,7 @@
       "id": "identity_boundary",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "Learning workspaces contain synthetic participants",
-      "sha256": "c112708652a975939cf63c763e487547432c7c613adc55508348b3fd03b726cb"
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
     },
     {
       "id": "route",

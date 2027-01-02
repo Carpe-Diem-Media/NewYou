@@ -10,6 +10,11 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
   postgres do
     table "privacy_synthetic_deletion_scopes"
     repo NewYou.Repo
+
+    check_constraints do
+      check_constraint :health_storage_purpose, "privacy_synthetic_health_storage_purpose_shape",
+        check: "health_storage_purpose IN ('unset', 'allowed', 'withdrawn')"
+    end
   end
 
   actions do
@@ -24,6 +29,19 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
     end
 
     if Mix.env() == :test do
+      update :allow_health_storage do
+        public? false
+        accept []
+        change filter(expr(not suppressed? and health_storage_purpose == :unset))
+        change atomic_update(:health_storage_purpose, :allowed)
+      end
+
+      update :withdraw_health_storage do
+        public? false
+        accept []
+        change atomic_update(:health_storage_purpose, :withdrawn)
+      end
+
       update :allow_attempts do
         public? false
         accept []
@@ -66,6 +84,11 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
 
   attributes do
     attribute :subject_id, :uuid, primary_key?: true, allow_nil?: false
+
+    attribute :health_storage_purpose, :atom,
+      allow_nil?: false,
+      default: :unset,
+      constraints: [one_of: [:unset, :allowed, :withdrawn]]
 
     attribute :attempt_purpose, :atom,
       allow_nil?: false,

@@ -44,6 +44,17 @@ defmodule NewYou.Privacy.SyntheticSuppression do
   @spec withdraw_attempts(PlanPaymentObservation.t()) :: :ok | {:error, :suppression_unavailable}
   def withdraw_attempts(observation), do: change_purpose(observation, :withdraw_attempts)
 
+  @doc "Allow the separate signed synthetic Health storage purpose."
+  @spec allow_health_storage(PlanPaymentObservation.t()) ::
+          :ok | {:error, :suppression_unavailable}
+  def allow_health_storage(observation), do: change_purpose(observation, :allow_health_storage)
+
+  @doc "Withdraw only the TEST Health storage purpose and atomically erase its assertions."
+  @spec withdraw_health_storage(PlanPaymentObservation.t()) ::
+          :ok | {:error, :suppression_unavailable}
+  def withdraw_health_storage(observation),
+    do: change_purpose(observation, :withdraw_health_storage)
+
   defp change_purpose(observation, action) do
     with {:ok, %{scope: ^action, subject_id: id}} <- PlanPaymentObservation.verify(observation),
          {:ok, :ok} <- transact(fn -> change_purpose_locked(id, action) end) do
@@ -71,6 +82,21 @@ defmodule NewYou.Privacy.SyntheticSuppression do
 
   defp apply_purpose(%{attempt_purpose: :allowed}, :allow_attempts), do: :ok
 
+  defp apply_purpose(%{health_storage_purpose: :allowed}, :allow_health_storage), do: :ok
+
+  defp apply_purpose(%{health_storage_purpose: :withdrawn}, :allow_health_storage),
+    do: {:error, :suppression_unavailable}
+
+  defp apply_purpose(scope, :allow_health_storage) do
+    with {:ok, _} <- Ash.update(scope, %{}, action: :allow_health_storage, authorize?: false),
+         do: :ok
+  end
+
+  defp apply_purpose(scope, :withdraw_health_storage) do
+    with {:ok, _} <- Ash.update(scope, %{}, action: :withdraw_health_storage, authorize?: false),
+         do: NewYou.Health.erase_assertions_locked(scope.subject_id)
+  end
+
   defp apply_purpose(scope, :withdraw_attempts) do
     with {:ok, _} <- Ash.update(scope, %{}, action: :withdraw_attempts, authorize?: false),
          do: NewYou.Temperament.erase_attempts_locked(scope.subject_id)
@@ -93,6 +119,22 @@ defmodule NewYou.Privacy.SyntheticSuppression do
         %{suppressed?: true} -> :erase
         %{attempt_purpose: :withdrawn} -> :erase
         %{attempt_purpose: :allowed} -> :allowed
+        _ -> :unavailable
+      end
+    else
+      _ -> :unavailable
+    end
+  end
+
+  @doc "Read current fictional Health storage authority under the caller's terminal deletion lock."
+  @spec health_storage_status_locked(Ecto.UUID.t()) :: :allowed | :erase | :unavailable
+  def health_storage_status_locked(id) do
+    with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+         {:ok, scope} <- locked_scope(id) do
+      case scope do
+        %{suppressed?: true} -> :erase
+        %{health_storage_purpose: :withdrawn} -> :erase
+        %{health_storage_purpose: :allowed} -> :allowed
         _ -> :unavailable
       end
     else
@@ -156,7 +198,8 @@ defmodule NewYou.Privacy.SyntheticSuppression do
     with {:ok, %SyntheticDeletionScope{} = record} <- locked_scope(id),
          {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false),
          :ok <- NewYou.Temperament.erase_attempts_locked(id),
-         :ok <- NewYou.Temperament.erase_declarations_locked(id) do
+         :ok <- NewYou.Temperament.erase_declarations_locked(id),
+         :ok <- NewYou.Health.erase_assertions_locked(id) do
       suppressed
     else
       _ -> {:error, :suppression_unavailable}
