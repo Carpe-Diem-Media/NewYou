@@ -3760,7 +3760,13 @@ defmodule NewYou.Temperament.AttemptsTest do
     assert :ok = Commerce.HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
   end
 
-  defp qualify_delivery_dispute(dispute_id, payment, provider_id, outcome) do
+  defp qualify_delivery_dispute(
+         dispute_id,
+         payment,
+         provider_id,
+         outcome,
+         while_suspended \\ fn -> :ok end
+       ) do
     require Ash.Query
     previous = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
@@ -3784,6 +3790,8 @@ defmodule NewYou.Temperament.AttemptsTest do
                  ).id,
                  authorize?: false
                )
+
+      while_suspended.()
 
       dispute_webhook(payment, provider_id, "resolved", "declined", key)
       current = Ash.get!(Commerce.PaystackDisputeCase, dispute_id, authorize?: false)
@@ -3889,6 +3897,266 @@ defmodule NewYou.Temperament.AttemptsTest do
 
             assert_delivery_correction_result(outcome, p, id, report)
         end
+      end)
+    end
+  end
+
+  # W623 uses the actual qualifying owner transition; the scoped clock only
+  # advances the synthetic journey. No test injects a successful history row.
+  defp at_checkout_clock(at, run) do
+    keys = [{Commerce.AssessmentAdmissions, :clock}, {Temperament.Deliveries, :clock}]
+    before = Enum.map(keys, &{&1, Process.get(&1)})
+    Enum.each(keys, &Process.put(&1, at))
+
+    try do
+      run.()
+    after
+      Enum.each(before, fn
+        {key, nil} -> Process.delete(key)
+        {key, value} -> Process.put(key, value)
+      end)
+    end
+  end
+
+  defp leap_delivery(p, r, f) do
+    {a, _result, _report, operation, authority} = prepare_native_delivery(p, r, f)
+    delivered_at = ~U[2028-02-28 22:30:00.000000Z]
+    anniversary = ~U[2029-02-27 22:30:00.000000Z]
+
+    receipt =
+      at_checkout_clock(delivered_at, fn ->
+        assert {:ok, receipt} =
+                 Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+        assert receipt.successful_at == delivered_at
+
+        assert %{delivered_at: ^delivered_at, anniversary: ^anniversary} =
+                 latest_history(p.account_id)
+
+        receipt
+      end)
+
+    assert [%{id: id, successful_at: ^delivered_at}] = actual_history(p.account_id)
+    assert id == receipt.delivery_ref
+    {receipt, anniversary}
+  end
+
+  defp actual_offer(p, product) do
+    authority = Offers.parties(Offers.verified_party(), p)
+    {authority, Offers.acceptance(Offers.quote!(authority, product))}
+  end
+
+  defp purchase_for(request, p) do
+    Enum.find(rows(Commerce.Purchase, p), &(&1.operation_id == request.operation_id))
+  end
+
+  defp assert_checkout_denied(p, product, expected_state, expected_reason, plan) do
+    {authority, request} = actual_offer(p, product)
+    expected = checkout_denial(product, plan)
+    assert {:error, ^expected} = OfferAdmission.accept(authority, request)
+    assert is_nil(purchase_for(request, p))
+
+    assert %{state: ^expected_state, decision: ^expected_reason} =
+             Ash.get!(Commerce.PurchaseQuote, request.quote_id, authorize?: false)
+  end
+
+  defp checkout_denial(:assessment, _), do: :assessment_unavailable
+
+  defp checkout_denial(:bundle, plan),
+    do: {:assessment_unavailable, %{product: :plan, price_version: plan.price_version}}
+
+  defp assert_plan_purchase_without_assessment(p, prepared \\ nil) do
+    before_rights = rows(PlanRight, p)
+    {authority, request} = prepared || actual_offer(p, :plan)
+
+    assert {:ok, %{terms: %{components: components}} = accepted} =
+             OfferAdmission.accept(authority, request)
+
+    assert Map.keys(components) == [:plan]
+
+    assert is_nil(
+             Ash.get!(Commerce.AssessmentAdmission, accepted.purchase_id,
+               authorize?: false,
+               error?: false
+             )
+           )
+
+    assert before_rights == rows(PlanRight, p)
+  end
+
+  for {product, offset} <- [{:assessment, 0}, {:bundle, 1}] do
+    @annual_purchase_product product
+    @annual_purchase_offset offset
+    test "WELL-623 actual native leap-day delivery gates #{@annual_purchase_product} checkout before and at/after civil anniversary" do
+      with_dispute_delivery(fn p, r, f ->
+        {receipt, anniversary} = leap_delivery(p, r, f)
+        assessment = Offers.publish!(:assessment)
+        bundle = Offers.publish!(:bundle)
+        plan = Offers.publish!(:plan)
+        original_rights = rows(PlanRight, p)
+        assert assessment.product == :assessment and bundle.product == :bundle
+
+        at_checkout_clock(DateTime.add(anniversary, -1, :microsecond), fn ->
+          assert_checkout_denied(p, :assessment, :rejected, :annual_interval, plan)
+          assert_checkout_denied(p, :bundle, :rejected, :annual_interval, plan)
+          assert_plan_purchase_without_assessment(p)
+          assert %{delivered_at: at, anniversary: ^anniversary} = latest_history(p.account_id)
+          assert at == receipt.successful_at
+        end)
+
+        at_checkout_clock(DateTime.add(anniversary, @annual_purchase_offset, :microsecond), fn ->
+          {authority, request} = actual_offer(p, @annual_purchase_product)
+          assert {:ok, accepted} = OfferAdmission.accept(authority, request)
+          assert {:ok, ^accepted} = OfferAdmission.accept(authority, request)
+
+          assert %{state: :pending} =
+                   Ash.get!(Commerce.AssessmentAdmission, accepted.purchase_id, authorize?: false)
+
+          assert Enum.sort(Map.keys(accepted.terms.components)) ==
+                   expected_components_for_annual(@annual_purchase_product)
+
+          assert %{id: id} = purchase_for(request, p)
+          assert id == accepted.purchase_id
+          assert original_rights == rows(PlanRight, p)
+          assert_checkout_denied(p, :assessment, :rejected, :competing_purchase, plan)
+          assert %{delivered_at: at, anniversary: ^anniversary} = latest_history(p.account_id)
+          assert at == receipt.successful_at
+        end)
+      end)
+    end
+  end
+
+  defp expected_components_for_annual(:assessment), do: [:assessment]
+  defp expected_components_for_annual(:bundle), do: [:assessment, :plan]
+
+  test "WELL-623 actual held and restorable suspended ordinary credit blocks assessment and bundle while Plan stays independent" do
+    with_dispute_delivery(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      held = credit(p)
+      assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+      assert [] == actual_history(p.account_id)
+      plan = Offers.publish!(:plan)
+      Offers.publish!(:bundle)
+      assert_checkout_denied(p, :assessment, :rejected, :unused_credit, plan)
+      assert_checkout_denied(p, :bundle, :rejected, :unused_credit, plan)
+      assert_plan_purchase_without_assessment(p)
+
+      payment = Ash.get!(Commerce.VerifiedPayment, held.payment_id, authorize?: false)
+      provider_id = Offers.large_provider_id()
+
+      assert {:ok, dispute} =
+               Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+
+      qualify_delivery_dispute(dispute, payment, provider_id, :restored, fn ->
+        suspended = credit(p)
+        assert suspended.state == :suspended and suspended.claim_id == held.claim_id
+        assert is_nil(suspended.consumed_delivery_id)
+        assert_checkout_denied(p, :assessment, :rejected, :unused_credit, plan)
+        assert_checkout_denied(p, :bundle, :rejected, :unused_credit, plan)
+        assert_plan_purchase_without_assessment(p)
+      end)
+
+      restored = credit(p)
+      assert restored.state == :held_unconsumed and restored.claim_id == held.claim_id
+      assert is_nil(restored.consumed_delivery_id) and [] == actual_history(p.account_id)
+      assert_checkout_denied(p, :assessment, :rejected, :unused_credit, plan)
+      assert_checkout_denied(p, :bundle, :rejected, :unused_credit, plan)
+    end)
+  end
+
+  for {first_product, other_product} <- [{:assessment, :bundle}, {:bundle, :assessment}] do
+    @first_admission_product first_product
+    @other_admission_product other_product
+    test "WELL-623 actual native history rejects unknown evidence and serializes #{@first_admission_product}-first opposing payable purchase after anniversary" do
+      with_dispute_delivery(fn p, r, f ->
+        {receipt, anniversary} = leap_delivery(p, r, f)
+        plan = Offers.publish!(:plan)
+        Offers.publish!(:assessment)
+        Offers.publish!(:bundle)
+        original_rights = rows(PlanRight, p)
+        id = receipt.delivery_ref
+        {first_authority, first} = actual_offer(p, @first_admission_product)
+        {other_authority, other} = actual_offer(p, @other_admission_product)
+        plan_checkout = actual_offer(p, :plan)
+        first_denial = checkout_denial(@first_admission_product, plan)
+
+        at_checkout_clock(anniversary, fn ->
+          # Isolated rollback witness of unavailable durable T evidence; no
+          # constraint is disabled and no corrupt state survives the test cut.
+          assert {:error, _} =
+                   Ash.transact(Attempt, fn ->
+                     NewYou.Repo.query!(
+                       "DELETE FROM temperament_assessment_delivery_history WHERE id=$1",
+                       [Ecto.UUID.dump!(id)]
+                     )
+
+                     assert {:error, ^first_denial} =
+                              OfferAdmission.accept(first_authority, first)
+
+                     assert %{state: :reconciling, decision: :delivery_evidence_unavailable} =
+                              Ash.get!(Commerce.PurchaseQuote, first.quote_id, authorize?: false)
+
+                     assert is_nil(purchase_for(first, p))
+                     assert_plan_purchase_without_assessment(p, plan_checkout)
+                     Ash.DataLayer.rollback(Attempt, :restore_history)
+                   end)
+
+          assert %{delivered_at: at, anniversary: ^anniversary} = latest_history(p.account_id)
+          assert at == receipt.successful_at
+        end)
+
+        first_accept = fn ->
+          at_checkout_clock(anniversary, fn -> OfferAdmission.accept(first_authority, first) end)
+        end
+
+        other_accept = fn ->
+          at_checkout_clock(anniversary, fn -> OfferAdmission.accept(other_authority, other) end)
+        end
+
+        expected = checkout_denial(@other_admission_product, plan)
+
+        assert {{:ok, accepted}, {:error, ^expected}} =
+                 contend(first_accept, other_accept, fn ->
+                   assert is_nil(purchase_for(first, p)) and is_nil(purchase_for(other, p))
+                 end)
+
+        assert {:ok, ^accepted} = first_accept.()
+        assert %{id: purchase_id} = purchase_for(first, p)
+        assert purchase_id == accepted.purchase_id
+        assert is_nil(purchase_for(other, p))
+
+        assert %{state: :rejected, decision: :competing_purchase} =
+                 Ash.get!(Commerce.PurchaseQuote, other.quote_id, authorize?: false)
+
+        require Ash.Query
+
+        assert [pending] =
+                 Commerce.AssessmentAdmission
+                 |> Ash.Query.filter(recipient_id == ^p.account_id and state in [:pending, :paid])
+                 |> Ash.read!(authorize?: false)
+
+        assert pending.purchase_id == purchase_id and pending.state == :pending
+        assert original_rights == rows(PlanRight, p)
+
+        assert at_checkout_clock(anniversary, fn -> latest_history(p.account_id) end).delivered_at ==
+                 receipt.successful_at
+
+        {fresh_authority, fresh} = actual_offer(p, :assessment)
+        restrict(p, :deletion)
+        assert [%{id: ^id, successful_at: at}] = actual_history(p.account_id)
+        assert at == receipt.successful_at and original_rights == rows(PlanRight, p)
+        assert {:error, _} = other_accept.()
+
+        assert {:error, _} =
+                 at_checkout_clock(anniversary, fn ->
+                   OfferAdmission.accept(fresh_authority, fresh)
+                 end)
+
+        assert is_nil(purchase_for(fresh, p))
       end)
     end
   end
