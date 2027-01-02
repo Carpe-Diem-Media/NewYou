@@ -95,15 +95,39 @@ if Mix.env() == :test do
       end
     end
 
-    @doc "Observe only the actual committed external acceptance and original cutoff, never prepare a result."
+    @doc """
+    Observe only the committed original external acceptance/cutoff and exact
+    Content positive withdrawal status. Never score, prepare or deliver.
+    Generic failure/denial is not an unavailable report fact.
+    """
     def pending_external(row, binding, right, reauthorize) do
       with true <- Ash.DataLayer.in_transaction?(Attempt) and owns_claim?(row, right),
            true <- method_pinned?(row),
            %{state: :accepted_pending} <-
-             replay(row, binding, row.submission_operation_id, reauthorize, {:external, right}) do
-        %{state: :accepted_pending, id: row.id}
+             replay(row, binding, row.submission_operation_id, reauthorize, {:external, right}),
+           {:ok, state} <- external_pending_state(row, binding, right),
+           :ok <- reauthorize.() do
+        %{state: state, id: row.id}
       else
         _ -> @denied
+      end
+    end
+
+    defp external_pending_state(row, binding, right) do
+      case read_result(row.id) do
+        {:ok, nil} ->
+          {:ok, :accepted_pending}
+
+        {:ok, %AssessmentResult{} = result} ->
+          NewYou.Content.AssessmentInterpretations.external_pending_disposition_locked(
+            result,
+            row,
+            binding,
+            right
+          )
+
+        _ ->
+          @denied
       end
     end
 

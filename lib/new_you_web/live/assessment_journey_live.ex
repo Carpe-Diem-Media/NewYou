@@ -81,6 +81,7 @@ if Mix.env() == :test do
           :editing,
           :review,
           :accepted_pending,
+          :report_unavailable,
           :available
         ]
 
@@ -107,6 +108,7 @@ if Mix.env() == :test do
                :start,
                :continue,
                :accepted_pending,
+               :report_unavailable,
                :available,
                :unavailable,
                :reload_required
@@ -208,7 +210,7 @@ if Mix.env() == :test do
          do: {:noreply, check_final(socket)}
 
     defp handle_journey_event("check", _, %{assigns: %{state: state}} = socket)
-         when state in [:review, :accepted_pending],
+         when state in [:review, :accepted_pending, :report_unavailable],
          do: {:noreply, reload(socket)}
 
     defp handle_journey_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
@@ -326,8 +328,12 @@ if Mix.env() == :test do
            %{state: :review, id: ^id, revision: revision, binding: binding} <-
              Transport.read_screen(socket.assigns.sealed, socket.assigns.owner_scope) do
         case owner_pending(socket.assigns.owner_scope, credentials, locale, {:screen, id}) do
-          {:ok, %{state: :accepted_pending} = accepted} -> fresh(socket, accepted, nil, nil)
-          _ -> check_unaccepted(socket, credentials, locale, id, revision, binding)
+          {:ok, %{state: state} = accepted}
+          when state in [:accepted_pending, :report_unavailable] ->
+            fresh(socket, accepted, nil, nil)
+
+          _ ->
+            check_unaccepted(socket, credentials, locale, id, revision, binding)
         end
       else
         _ -> reload(socket)
@@ -360,7 +366,8 @@ if Mix.env() == :test do
 
     defp reconcile_final(socket, credentials, request, id) do
       case owner_pending(socket.assigns.owner_scope, credentials, request.locale, {:screen, id}) do
-        {:ok, %{state: :accepted_pending} = accepted} ->
+        {:ok, %{state: state} = accepted}
+        when state in [:accepted_pending, :report_unavailable] ->
           fresh(socket, accepted, nil, nil)
 
         _ ->
@@ -731,8 +738,9 @@ if Mix.env() == :test do
     defp render_external_current(assigns, _credentials, _state, %{state: :available} = report),
       do: {assign(denied_render(assigns), :state, :available), report}
 
-    defp render_external_current(assigns, _credentials, _state, %{state: :accepted_pending}),
-      do: {assign(denied_render(assigns), :state, :accepted_pending), nil}
+    defp render_external_current(assigns, _credentials, _state, %{state: state})
+         when state in [:accepted_pending, :report_unavailable],
+         do: {assign(denied_render(assigns), :state, state), nil}
 
     defp render_external_current(assigns, _credentials, state, %{state: state})
          when state in [:start, :continue, :reload_required, :unavailable],
@@ -896,6 +904,17 @@ if Mix.env() == :test do
             type="button"
             phx-click="check"
           >{@copy.check}</button>
+        </section>
+
+        <section
+          :if={@state == :report_unavailable && @owner_scope == :external}
+          id="assessment-report-unavailable"
+          aria-live="polite"
+        >
+          <AssessmentReportPreview.preview locale={@locale} state={:unavailable} />
+          <button id="assessment-report-unavailable-check" type="button" phx-click="check">
+            {@copy.check}
+          </button>
         </section>
 
         <section
