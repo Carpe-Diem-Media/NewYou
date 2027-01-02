@@ -7,8 +7,8 @@
     "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "7e1784f716c528c422343f9cb96870d5b5f74c64",
-    "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "WELL-472 application, LiveView and browser proof before the map refresh. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "Programmes & Challenges",
   "collaborating_domains": [
@@ -659,7 +659,7 @@
       "id": "entry",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "protected_live_request",
-      "sha256": "31ffefb047398ce27b26d35ad25c594c6b32a7bd8de3a8462b68b29f41fc932d"
+      "sha256": "ec0027b9cee13798a5dc04852d4228aa6679288f5521aadc2ac62ed9c2c77a88"
     },
     {
       "id": "live",

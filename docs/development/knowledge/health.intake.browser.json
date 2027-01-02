@@ -1,0 +1,733 @@
+{
+  "schema_version": 1,
+  "capability_id": "health.intake.browser",
+  "purpose": "Private TEST-only Health fictional capture and truthful committed save/resume across isolated authenticated browser contexts; no clinical input, legal notice/consent grant or release.",
+  "implementing_tickets": [
+    "WELL-611"
+  ],
+  "implementation_revision": {
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "Scoped FP-004 VS-01-T03/WELL-348 native browser preparation on W608 Health owner. Pre-admitted synthetic exact source only, encrypted intent, neutral EN/AF fixture labels, authenticated current save/resume. No actual approved notice/legal wording, consent, real Health activation or full WELL-348. Add actual HTTP Bandit stop detector with unsanitized control; no claim about pre-Plug request-start metadata. Chrome empty denied document may use internal page URL; proof checks exact HTTP response URL and no protected DOM while asserting successful document path. Browser proof uses actual native self-form navigation and exact resubmission under restrictive CSP; blocked script connect negative control and previously authorized independent-device back after withdrawal."
+  },
+  "authoritative_domain": "Health",
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session/1; review_identity_reconciliation/2",
+      "ownership": "Identity owns the verified canonical Account/session and sorted pair locks; Health contributes only an empty scope observation and refuses either retained estate.",
+      "source_ids": [
+        "session",
+        "identity",
+        "review"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_health_storage_source/1",
+      "ownership": "Owns exact original TEST Plan right provenance and its current exercisability; it supplies no Health purpose or Safety admission.",
+      "source_ids": [
+        "rights",
+        "actions"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "SyntheticSuppression.health_storage_status_locked/1; allow_health_storage/1; withdraw_health_storage/1",
+      "ownership": "Owns separate signed synthetic purpose, terminal withdrawal and suppression; calls Health erasure in the same owner transaction.",
+      "source_ids": [
+        "scope",
+        "privacy",
+        "domain"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Health",
+      "resource": "NewYou.Health.Assertion",
+      "actions": [
+        "read",
+        "record",
+        "erase"
+      ],
+      "caller_boundary": "Private read; TEST-only private record/erase; policy always forbids ordinary direct actions. No update.",
+      "source_ids": [
+        "resource",
+        "domain"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "resource": "NewYou.Privacy.SyntheticDeletionScope",
+      "actions": [
+        "read",
+        "allow_health_storage",
+        "withdraw_health_storage",
+        "suppress"
+      ],
+      "caller_boundary": "Separate signed TEST scope starts unset; active only in TEST and withdrawal/suppression is terminal.",
+      "source_ids": [
+        "scope",
+        "privacy"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Entitlements",
+      "function": "health_fixture_purchase",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session"
+      ],
+      "returns": [
+        "{:ok, unique candidate purchase UUID}",
+        "{:error, :rights_unavailable}"
+      ],
+      "side_effects": [
+        "Read bounded source candidate only."
+      ],
+      "caller_constraints": [
+        "TEST only, does not confer Health purpose or exercise authority. No arbitrary source selector."
+      ],
+      "source_ids": [
+        "selector",
+        "rights"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "intake_fixture_context",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, exact source plus participation}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Locked current owner snapshot, no mutation."
+      ],
+      "caller_constraints": [
+        "Actual Health current session, original payment/right and distinct synthetic purpose. Source confined to server or encrypted token."
+      ],
+      "source_ids": [
+        "context",
+        "actions",
+        "projection"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "record_bound_intake_assertion",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID",
+        "Exact expected source",
+        "Closed fictional intake assertion"
+      ],
+      "returns": [
+        "{:ok, assertion_id}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Append immutable event or acknowledge exact historical replay if current locked source still matches expected."
+      ],
+      "caller_constraints": [
+        "Actual locked source comparison before replay/mutation plus all W608 guard conditions."
+      ],
+      "source_ids": [
+        "bound",
+        "actions",
+        "replay",
+        "lineage",
+        "activation"
+      ]
+    },
+    {
+      "module": "NewYouWeb.HealthFixtureController",
+      "function": "show",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Authorized TEST GET /health-fixture/en or /af",
+        "Empty query/body"
+      ],
+      "returns": [
+        "200 current owner projection",
+        "404 fail closed"
+      ],
+      "side_effects": [
+        "Read current locked context, issue encrypted bounded intents."
+      ],
+      "caller_constraints": [
+        "Only already admitted synthetic recipient; unique visible candidate then actual Health exercise/purpose."
+      ],
+      "source_ids": [
+        "router",
+        "transport",
+        "transport_dispatch",
+        "controller",
+        "intent",
+        "view"
+      ]
+    },
+    {
+      "module": "NewYouWeb.HealthFixtureController",
+      "function": "submit",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Authorized TEST POST exact locale URL",
+        "CSRF and encrypted intent plus allowed opaque fixture value if not retraction"
+      ],
+      "returns": [
+        "200 acknowledged current state",
+        "409 unconfirmed current state",
+        "422 invalid",
+        "404 or 403 denied"
+      ],
+      "side_effects": [
+        "Owner-gated immutable append/replay and fresh current owner read."
+      ],
+      "caller_constraints": [
+        "Exact source/session/locale/action field/parent/activation; encrypted short-lived operation, no URL/private IDs, no client-managed business data."
+      ],
+      "source_ids": [
+        "transport_parse",
+        "transport_dispatch",
+        "controller",
+        "intent",
+        "ack",
+        "bound"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "tables": [
+        "health_assertions"
+      ],
+      "constraints": [
+        "health_assertions_exact_owner_index",
+        "health_assertions_activation_target_index",
+        "health_assertions_parent_id_fkey",
+        "health_assertions_activation_id_fkey",
+        "health_assertion_shape",
+        "health_assertion_catalogue_shape"
+      ],
+      "source_ids": [
+        "intake_constraints",
+        "resource"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Exact original GET/POST locale path only, no query/preload, bounded urlencoded keys and no duplication/method override; current CSRF and no-store/private, no-referrer, restrictive CSP. Redact response projection after send, no raw body/parameter/credential diagnostics.",
+      "source_ids": [
+        "transport",
+        "transport_dispatch",
+        "transport_parse",
+        "router"
+      ]
+    },
+    {
+      "summary": "Resolve unique visible TEST original Plan candidate; actual locked Health Context supplies exact source and current participation. Synthetic labels only, no notice or grant UI.",
+      "source_ids": [
+        "selector",
+        "controller",
+        "context",
+        "actions",
+        "view"
+      ]
+    },
+    {
+      "summary": "Encrypted intent binds session, exact recipient/purchase/right/payment, locale path and fixed field/parent/activation/effective operation identity. Actual Health repeats authority and exact locked source match before append/replay.",
+      "source_ids": [
+        "intent",
+        "bound",
+        "actions",
+        "replay",
+        "activation",
+        "lineage"
+      ]
+    },
+    {
+      "summary": "Only actual owner acknowledgement can produce acknowledged status. Fresh authorization and owner projection on every response and reconnect; historic replay may acknowledge without changing currentness. Denial never presents stale prior state.",
+      "source_ids": [
+        "ack",
+        "context",
+        "projection"
+      ]
+    },
+    {
+      "summary": "Pagehide hides stale DOM before browser restoration; persisted pageshow reloads current authorization. No client business data, local storage or query values. Browser proof observes actual supported Chrome, not universal cache guarantee.",
+      "source_ids": [
+        "history_restore",
+        "view",
+        "browser_script"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "unavailable",
+      "partial",
+      "complete",
+      "unconfirmed"
+    ],
+    "transitions": [
+      {
+        "from_state": "partial",
+        "to_state": "complete",
+        "guards": [
+          "Current owner recomputes no unresolved fictional obligation"
+        ],
+        "side_effects": [
+          "Render current capture-only projection."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "projection",
+          "ack"
+        ]
+      },
+      {
+        "from_state": "complete",
+        "to_state": "partial",
+        "guards": [
+          "New valid correction/retraction/independent conflict or activation"
+        ],
+        "side_effects": [
+          "Fresh current owner projection, no stale saved marker."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "projection",
+          "ack",
+          "activation",
+          "lineage"
+        ]
+      },
+      {
+        "from_state": "partial",
+        "to_state": "unconfirmed",
+        "guards": [
+          "Authorized action not acknowledged"
+        ],
+        "side_effects": [
+          "Show generic unconfirmed and fresh owner truth; never raw draft."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "ack",
+          "controller"
+        ]
+      },
+      {
+        "from_state": "partial",
+        "to_state": "unavailable",
+        "guards": [
+          "Current owner denies source/session/purpose"
+        ],
+        "side_effects": [
+          "404 generic no-store response, no stale projection."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "controller",
+          "ack",
+          "transport"
+        ]
+      },
+      {
+        "from_state": "complete",
+        "to_state": "unavailable",
+        "guards": [
+          "Current owner denies source/session/purpose"
+        ],
+        "side_effects": [
+          "404 generic no-store response, no stale projection."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "controller",
+          "ack",
+          "transport"
+        ]
+      },
+      {
+        "from_state": "unconfirmed",
+        "to_state": "unavailable",
+        "guards": [
+          "Current owner denies source/session/purpose"
+        ],
+        "side_effects": [
+          "404 generic no-store response, no stale projection."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "controller",
+          "ack",
+          "transport"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Compiled browser route and controller and bound owner interfaces absent outside TEST. Existing synthetic actor/source/purpose only; no legal/clinical authority or participant route.",
+      "source_ids": [
+        "browser_nonactivation",
+        "router",
+        "controller",
+        "bound"
+      ]
+    },
+    {
+      "summary": "Current canonical actor, exact source and separate Health-purpose rechecked on every GET/POST/read/replay. No source or grant supplied by browser.",
+      "source_ids": [
+        "selector",
+        "context",
+        "bound",
+        "actions",
+        "privacy",
+        "session"
+      ]
+    },
+    {
+      "summary": "Encrypted fixed source/session/path/action/field/parent/activation and operation binding; strict allowed fictional tokens and CSRF; closed bounded body keys and no duplicate/method override.",
+      "source_ids": [
+        "intent",
+        "controller",
+        "transport_parse",
+        "transport_dispatch",
+        "activation"
+      ]
+    },
+    {
+      "summary": "Every route response no-store/private, no-referrer, restrictive CSP; no raw URL, data persistence, query telemetry or returned full projection in request-stop. Browser history restore hides and reloads current authorization.",
+      "source_ids": [
+        "transport",
+        "history_restore",
+        "view",
+        "controller_test",
+        "browser_script"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Same actual Health owner transaction serializes expected source match, lineage/current epoch, operation acceptance and terminal purpose. Independent multi-tab observations remain independent and conflict, stale parent and old activation deny.",
+      "source_ids": [
+        "bound",
+        "actions",
+        "lineage",
+        "activation",
+        "controller_test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Same exact encrypted operation and same payload may replay under current exact source/authority. Changed intent payload/source/parent epoch or terminal erasure fails; old accepted acknowledgement does not make a superseded field current.",
+      "source_ids": [
+        "intent",
+        "bound",
+        "replay",
+        "ack",
+        "controller_test",
+        "browser_script"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Uncertain acknowledgement never becomes a claimed save; browser discards original response, fresh isolated context resumes actual committed state and exact replay leaves one retained operation. Terminal owner withdrawal blocks stale form and reconnect.",
+      "source_ids": [
+        "ack",
+        "browser_test",
+        "browser_script",
+        "controller_test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you_web/controllers/health_fixture_controller_test.exs",
+      "cases": [
+        "Exact source/context negative mismatch and unique source ambiguity",
+        "Actual EN/AF owner save/resume, separate committed request replay, two independent conflict and stale correction, stale conditional epoch",
+        "No client payload echo, CSRF, invalid locale/form/query/override, telemetry canary, actor/source/withdrawal denial",
+        "Actual HTTP Bandit request-stop redaction with unsanitized negative control"
+      ],
+      "proves": "Actual private endpoint and native owner regression on isolated PostgreSQL.",
+      "limits": "Fixed fictional source scope; no human or actual clinical/legal authority.",
+      "source_ids": [
+        "controller_test"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/health_fixture_browser_test.exs",
+      "cases": [
+        "Actual Chrome same subject separate device and foreign account; committed save/ack discarded, fresh EN/AF replay",
+        "Keyboard, viewport/doubled text and no client business storage; error status and stale form/reconnect/back after actual owner withdrawal",
+        "Strict CSP blocks script connect; actual native form navigation and exact resubmission; previously authorized device back after owner withdrawal."
+      ],
+      "proves": "Opt-in stock real browser proof with actual protected endpoint and real owner effect.",
+      "limits": "Requires explicit WELL611_BROWSER_PROOF=1; not human acceptance, universal browser/cache/CDN or clinical copy approval.",
+      "source_ids": [
+        "browser_test",
+        "browser_script"
+      ]
+    },
+    {
+      "path": "test/proof/well611_health_fixture_nonactivation.exs",
+      "cases": [
+        "Compiled no-start DEV/PROD owner selector/context/bound mutation and browser route/controller absence"
+      ],
+      "proves": "No TEST entry or protected method exposed through DEV/PROD compile.",
+      "limits": "No production release or human authority.",
+      "source_ids": [
+        "browser_nonactivation"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Introduce actual approved notice and governed clinical catalogue only under separate Content/Privacy/Health owner scope; preserve exact encrypted binding, no client data and truthful currentness.",
+      "source_ids": [
+        "controller",
+        "intent",
+        "bound",
+        "ack"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Use W605/608 native Health owner table and actual scope; reuse protected RegistrationBoundary/CSRF/browser infrastructure, fixed synthetic labels and existing qualified Chrome. No parallel storage or simulated authorization.",
+      "source_ids": [
+        "transport",
+        "context",
+        "bound",
+        "resource",
+        "browser_test"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never issue real consent, legal or clinical questionnaire, translate absent approved copy into apparent authority, select real actor/source from input, infer positive readiness, silently overwrite conflicts, trust stale browser data or public enablement.",
+      "source_ids": [
+        "view",
+        "controller",
+        "bound",
+        "projection",
+        "history_restore"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Scoped TEST-only native source preparation, not full W348, actual approved bilingual notice/version/permission, real data, clinical catalogue, urgent guidance, P01, clinical/Safety acceptance, human accessibility or release.",
+    "Exact fixed synthetic label and token semantics; actual approved wording not selected or claimed.",
+    "Actual Chrome opt-in regression observes specified browser/viewport; no claim of universal BFCache/CDN/release or user screenshot erasure.",
+    "No new privileged disclosure or actual Health consent; existing synthetic purpose only. Listed regressions are source intent until exact focused receipt.",
+    "Application Phoenix/query/log and actual Bandit stop redaction are bounded regression observations; pinned Bandit pre-Plug request-start metadata may include raw connection. No claim of universal framework telemetry privacy or actual sensitive-data activation."
+  ],
+  "follow_up_tickets": [
+    "WELL-348",
+    "WELL-297",
+    "WELL-24"
+  ],
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate record_assertion",
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+    },
+    {
+      "id": "review",
+      "path": "lib/new_you/health.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+    },
+    {
+      "id": "actions",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp apply_locked",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+    },
+    {
+      "id": "lineage",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp verify_lineage",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+    },
+    {
+      "id": "replay",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp record_locked",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+    },
+    {
+      "id": "resource",
+      "path": "lib/new_you/health/assertion.ex",
+      "symbol": "identity :lineage_child",
+      "sha256": "958d6ff733b3c366bce6ec647ece6306d128050e1c96695222506e325ab65832"
+    },
+    {
+      "id": "scope",
+      "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "symbol": "update :allow_health_storage",
+      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def health_storage_status_locked",
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_health_storage_source",
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def authorize_canonical",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity/reconciliation.ex",
+      "symbol": "NewYou.Health.review_identity_reconciliation",
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
+    },
+    {
+      "id": "intake_constraints",
+      "path": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "symbol": "health_assertions_activation_id_fkey",
+      "sha256": "6e438fd3fe36787eae6043b3f446ebefc7c0627d4579ecfb5673acb2d5a590fb"
+    },
+    {
+      "id": "activation",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp verify_activation",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+    },
+    {
+      "id": "projection",
+      "path": "lib/new_you/health/intake_catalogue.ex",
+      "symbol": "def project(events)",
+      "sha256": "120d07e2f5085300d56a9b16eff84a94497bcf24356f562647fe9fdeb2bacf59"
+    },
+    {
+      "id": "context",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate intake_fixture_context",
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+    },
+    {
+      "id": "bound",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "def record_bound_intake(",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+    },
+    {
+      "id": "router",
+      "path": "lib/new_you_web/router.ex",
+      "symbol": "scope \"/health-fixture\"",
+      "sha256": "553cc5556676a592b69caf8de3a13aae5a90dc5f4177942adfd2da0ede367d96"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "def call(%{path_info: [\"health-fixture\"",
+      "sha256": "ec0027b9cee13798a5dc04852d4228aa6679288f5521aadc2ac62ed9c2c77a88"
+    },
+    {
+      "id": "transport_dispatch",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "defp dispatch_health_fixture",
+      "sha256": "ec0027b9cee13798a5dc04852d4228aa6679288f5521aadc2ac62ed9c2c77a88"
+    },
+    {
+      "id": "transport_parse",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "defp health_fixture_form_keys?",
+      "sha256": "ec0027b9cee13798a5dc04852d4228aa6679288f5521aadc2ac62ed9c2c77a88"
+    },
+    {
+      "id": "selector",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def health_fixture_purchase",
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
+    },
+    {
+      "id": "controller",
+      "path": "lib/new_you_web/controllers/health_fixture_controller.ex",
+      "symbol": "defp entry",
+      "sha256": "72aa8a55c11e02a7d773b6c294255f6cc58aa2315acbce96b8bb1902f186878b"
+    },
+    {
+      "id": "intent",
+      "path": "lib/new_you_web/controllers/health_fixture_controller.ex",
+      "symbol": "Phoenix.Token.encrypt",
+      "sha256": "72aa8a55c11e02a7d773b6c294255f6cc58aa2315acbce96b8bb1902f186878b"
+    },
+    {
+      "id": "ack",
+      "path": "lib/new_you_web/controllers/health_fixture_controller.ex",
+      "symbol": "defp fresh",
+      "sha256": "72aa8a55c11e02a7d773b6c294255f6cc58aa2315acbce96b8bb1902f186878b"
+    },
+    {
+      "id": "view",
+      "path": "lib/new_you_web/controllers/health_fixture_html.ex",
+      "symbol": "def fixture_copy(\"en\")",
+      "sha256": "1834f5e46644a215eb959df1503b3a43cd51abeced1cd5713e8c0d568241bf38"
+    },
+    {
+      "id": "history_restore",
+      "path": "lib/new_you_web/controllers/health_fixture_html.ex",
+      "symbol": "window.addEventListener(\"pagehide\"",
+      "sha256": "1834f5e46644a215eb959df1503b3a43cd51abeced1cd5713e8c0d568241bf38"
+    },
+    {
+      "id": "controller_test",
+      "path": "test/new_you_web/controllers/health_fixture_controller_test.exs",
+      "symbol": "committed capture, exact lost acknowledgement",
+      "sha256": "cc5aa044e9bca223c70db9039ce652b0091b4708bd0751b955bfa1917524ce7c"
+    },
+    {
+      "id": "browser_test",
+      "path": "test/new_you_web/controllers/health_fixture_browser_test.exs",
+      "symbol": "actual browser contexts",
+      "sha256": "261b919ef28457380149e92c6ebc3daf5ff9538a589c4c77c5f583a717dfe0a3"
+    },
+    {
+      "id": "browser_script",
+      "path": "test/proof/well611_health_fixture_browser.mjs",
+      "symbol": "lost-ack-native-form",
+      "sha256": "3212b4bbba25c21cb6f6e6898ab2c620c9655127766d2ff54fb02cec43457780"
+    },
+    {
+      "id": "browser_nonactivation",
+      "path": "test/proof/well611_health_fixture_nonactivation.exs",
+      "symbol": "private Health fixture route and owner interfaces absent",
+      "sha256": "d8727cd1cd537612b82895c130a7e8475de17347cc652d5f805b640d9400045b"
+    }
+  ]
+}

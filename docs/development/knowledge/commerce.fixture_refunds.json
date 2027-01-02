@@ -8,8 +8,8 @@
     "WELL-631"
   ],
   "implementation_revision": {
-    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
-    "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-631 adds a separate bounded unmounted TEST external preserved technical custody terminal reconciliation, only positively qualified local staff-approved non-dispatchable exact original Assessment allocation refund with applied commercial fixture settlement receipt digest/reference/transaction/amount and acknowledged actual Entitlements terminal effect. Current reconciled original ended unconsumed right, exact retained claim and bounded signed stable attempt/source/receipt identity with current publication/role/Identity/Privacy before and after effect. Active preserved unaccepted original can clear only its existing marker to closed; current same exact closed replay read-only. Owed/reserved/pending/processed-before-end or end-before-ack, bare ended, generic obsolete, alternate or unknown/disputed correction, stale/foreign or withdrawn source deny. No new credit/release/consume/claim/reopen/change to saved work, deadline/cutoff/result/report/history or sibling, no provider/real remedy, no genuine late or restricted first preservation, no full W341/production. Actual current proof pending. Historical first exact scoped proof RED: combined grant fence folds the already processed assessment refund into end. Correction separates actual dispute-only current availability and pending/known dispute clear from the already positively qualified local staff settlement; no reinterpreting generic end, actual receipt/ack and original ended unconsumed claim still mandatory. One positive fresh execution required before subsequent stage/physical proof. W631 corrected positive bilingual and six remaining owner/physical cases passed on prior exact scope; only two concurrency harness cases red. Actual sanitized diagnostic showed nested owner denial rolled back enclosing holder before expected barrier; tentative close existed before nested denial aborted rollback witness. TEST-only bounded actual denial checkpoint before normal owner rollback, no authority or durable change; actual independent waiter/settlement then close. Rollback holder verifies tentative full retained original using read-only checks before barrier and deliberate rollback; existing generic denial checks remain after committed retry. Fresh two-case proof still required."
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-631 adds a separate bounded unmounted TEST external preserved technical custody terminal reconciliation, only positively qualified local staff-approved non-dispatchable exact original Assessment allocation refund with applied commercial fixture settlement receipt digest/reference/transaction/amount and acknowledged actual Entitlements terminal effect. Current reconciled original ended unconsumed right, exact retained claim and bounded signed stable attempt/source/receipt identity with current publication/role/Identity/Privacy before and after effect. Active preserved unaccepted original can clear only its existing marker to closed; current same exact closed replay read-only. Owed/reserved/pending/processed-before-end or end-before-ack, bare ended, generic obsolete, alternate or unknown/disputed correction, stale/foreign or withdrawn source deny. No new credit/release/consume/claim/reopen/change to saved work, deadline/cutoff/result/report/history or sibling, no provider/real remedy, no genuine late or restricted first preservation, no full W341/production. Actual current proof pending. Historical first exact scoped proof RED: combined grant fence folds the already processed assessment refund into end. Correction separates actual dispute-only current availability and pending/known dispute clear from the already positively qualified local staff settlement; no reinterpreting generic end, actual receipt/ack and original ended unconsumed claim still mandatory. One positive fresh execution required before subsequent stage/physical proof. W631 corrected positive bilingual and six remaining owner/physical cases passed on prior exact scope; only two concurrency harness cases red. Actual sanitized diagnostic showed nested owner denial rolled back enclosing holder before expected barrier; tentative close existed before nested denial aborted rollback witness. TEST-only bounded actual denial checkpoint before normal owner rollback, no authority or durable change; actual independent waiter/settlement then close. Rollback holder verifies tentative full retained original using read-only checks before barrier and deliberate rollback; existing generic denial checks remain after committed retry. Fresh two-case proof still required. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -974,7 +974,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def apply_fixture_refund",
-      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
     },
     {
       "id": "convergence",
@@ -1136,7 +1136,7 @@
       "id": "external_terminal_entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_external_terminal_claim",
-      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
     },
     {
       "id": "external_terminal_commerce",
@@ -1160,7 +1160,7 @@
       "id": "external_terminal_discovery",
       "path": "mix.exs",
       "symbol": "well631_external_terminal_restart",
-      "sha256": "43d0542192cdc209fe51e2a93b60e38aea4d09439557407d8df739b597d95191"
+      "sha256": "f24efc7db88b2c2041ccb6492a3a2ba34af6b764765639f9e896fc6b3f17499f"
     }
   ]
 }
