@@ -4,11 +4,12 @@
   "purpose": "Record and explicitly choose declared profiles through protected owner actions and the English and Afrikaans TEST journey.",
   "implementing_tickets": [
     "WELL-323",
-    "WELL-326"
+    "WELL-326",
+    "WELL-635"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
-    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
+    "git_sha": "7c72cd753f26d2b69b1dacac2c53371dc4de9f0c",
+    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure. WELL-635 adds cross-owner TEST proof source only: a prior original paid Plan-only explicitly chosen self-reported or book-derived declaration and second unselected declaration remain exact through later separately paid original bundle neutral/external digital result, report, consumption and read/replay for the same recipient. No digital selection writer, material comparison/U003, source conversion, real processing or full WELL-376/AC072 qualification."
   },
   "authoritative_domain": "Temperament",
   "collaborating_domains": [
@@ -442,6 +443,17 @@
         "browser_test",
         "chromium"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/selected_declaration_delivery_test.exs",
+      "cases": [
+        "WELL-635"
+      ],
+      "proves": "Four TEST origin/source matrix witnesses actual paid Plan-only explicit selection and unselected opposite origin, separate same-recipient bundle through committed native W617/W621 digital delivery; immutable chosen declaration/selection and both Plan rights, exact original assessment consumption, result/report/history/read/replay; separate payer and other purchase denied.",
+      "limits": "Prospective proof source only, fresh scoped/hosted actual evidence required. Original bundle declared origin matrix, ineligible-source correction inherited separately; no material comparison, digital selection, recommendation, real records, production or full WELL-376.",
+      "source_ids": [
+        "selected_delivery_proof"
+      ]
     }
   ],
   "safe_extensions": [
@@ -476,7 +488,8 @@
   ],
   "proof_limitations": [
     "The TEST purpose supplies no legal basis or production permission. Digital scoring, paid reports and downstream Plan use remain outside this boundary.",
-    "The surface resumes the latest other saved profile for the exact purchase. No general history browser or cross-purchase selection is exposed."
+    "The surface resumes the latest other saved profile for the exact purchase. No general history browser or cross-purchase selection is exposed.",
+    "WELL-635 only proves retained prior Plan-only declaration during later neutral/external paid bundle; no declaration-to-digital conversion, automatic selection, digital comparison or downstream Plan output change claim. Current actual execution and integration separately required."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -635,6 +648,12 @@
       "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
       "symbol": "AC067 unbound discovery",
       "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
+    },
+    {
+      "id": "selected_delivery_proof",
+      "path": "test/new_you/temperament/selected_declaration_delivery_test.exs",
+      "symbol": "WELL-635",
+      "sha256": "f18436937011e7e30265fb2dccdfb2d03f4d7f24ce1a87a16b7ae0b009d5f4db"
     }
   ]
 }
