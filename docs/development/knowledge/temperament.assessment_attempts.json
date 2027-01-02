@@ -14,7 +14,7 @@
     "WELL-600"
   ],
   "implementation_revision": {
-    "git_sha": "56b79e957e41169f18834e8499f49095f14a6093",
+    "git_sha": "3d98956f1dff8cf12e8c9ebc116ac96a1b416e28",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-600 adds separately scoped TEST-only physical Chromium proof of the same authenticated verified purchaser through actual checkout and assessment Start/save/Home/resume, with explicitly local focused identity and contained browser cleanup."
   },
   "sources": [
@@ -304,7 +304,7 @@
       "id": "same_customer_browser_owner",
       "path": "test/support/temperament/same_customer_browser_proof.ex",
       "symbol": "defmodule NewYou.Temperament.SameCustomerBrowserProof",
-      "sha256": "2712b177af6e9bcd5e98c2fe9be022e40d9b82617fcd1dd93b58149fe2f5858d"
+      "sha256": "3f8825632cccff2c2992f2e124cbe74313d723d1ea17126f06a9f73c51349ff9"
     },
     {
       "id": "same_customer_browser_driver",
