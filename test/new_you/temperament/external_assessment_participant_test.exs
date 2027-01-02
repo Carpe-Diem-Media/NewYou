@@ -5224,6 +5224,12 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   end
 
   defp terminal_staff_refund(finance, paid) do
+    apply = prepare_terminal_staff_refund(finance, paid)
+    assert {:ok, %{refund_id: refund_id}} = apply.()
+    Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+  end
+
+  defp prepare_terminal_staff_refund(finance, paid) do
     id = paid.accepted.purchase_id
     payer = paid.payer.account_id
     issuer = P813HoldFixture.factor_member()
@@ -5255,10 +5261,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     assert {:ok, %{state: :approved}} =
              Commerce.review_fixture_commercial_correction(checker, check.id, decision, :approve)
 
-    assert {:ok, %{refund_id: refund_id}} =
-             Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
-
-    Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+    fn -> Commerce.apply_fixture_commercial_correction(maker, apply.id, decision) end
   end
 
   defp terminal_receipt(context, refund) do
@@ -6114,6 +6117,508 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     assert is_nil(result(context.attempt)) and is_nil(stored_external_report(context.raw.id))
     assert [] == warning_delivery_availabilities(context)
     assert delivery_history(context.p.account_id) == [committed.history]
+  end
+
+  defp owed_fixture(locale, run) do
+    P813HoldFixture.with_fixture(fn finance ->
+      external_source_fixture(
+        locale,
+        2,
+        fn f, paid, _, binding, entry, right ->
+          context = external_submit_expiry_context(paid, binding, entry, right, locale)
+          [sibling] = Enum.filter(rows(PlanRight, context.p), &(&1.component == :plan))
+          apply = prepare_terminal_staff_refund(finance, paid)
+          run.(f, binding, context, sibling, apply)
+        end,
+        &PaidFixtureBundle.with_paid_bundle/1
+      )
+    end)
+  end
+
+  defp owed_refund(apply) do
+    assert {:ok, %{refund_id: refund_id}} = apply.()
+    Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+  end
+
+  defp owed_fields(context, refund_id) do
+    context
+    |> technical_fields()
+    |> Map.merge(%{scope: :external_assessment_owed_technical_failure, refund_id: refund_id})
+  end
+
+  defp timely_owed_preserve(context, signed),
+    do: at_attempt(context.a, -1, fn -> Temperament.preserve_external_owed_attempt(signed) end)
+
+  defp assert_owed_preserved(context, sibling, refund) do
+    preserved = assert_technical_preserved(context)
+    assert reload(sibling) == sibling
+
+    assert Enum.sort_by(rows(PlanRight, context.p), & &1.id) ==
+             Enum.sort_by([context.held, sibling], & &1.id)
+
+    assert terminal_refund(refund) == refund
+    preserved
+  end
+
+  defp assert_positive_owed(context, refund) do
+    assert {:ok, :verified} =
+             Ash.transact(Commerce.Purchase, fn ->
+               assert {:ok, _} =
+                        Commerce.FixtureCorrectionSource.lock_purchase(context.entry.purchase_id)
+
+               assert {:ok, %{status: :owed}} =
+                        Commerce.FixtureRefunds.assessment_exercise_correction(
+                          context.entry.payment_id
+                        )
+
+               assert {:error, :rights_unavailable} =
+                        NewYou.Entitlements.locked_attempt_source(context.entry.purchase_id)
+
+               expected =
+                 {context.entry.recipient_id, context.entry.right_id, context.held.claim_id,
+                  context.entry.payment_id}
+
+               assert {:ok, current, %{id: refund_id}} =
+                        NewYou.Entitlements.locked_external_owed_claim(
+                          context.entry.purchase_id,
+                          expected,
+                          refund.id
+                        )
+
+               assert current == context.held and refund_id == refund.id
+               :verified
+             end)
+  end
+
+  for locale <- ~w(en af) do
+    test "WELL-634 positive local staff owed technical custody only (#{locale})" do
+      owed_fixture(unquote(locale), fn f, binding, context, sibling, apply ->
+        assert @denied = timely_owed_preserve(context, proof(owed_fields(context, uuid())))
+        refund = owed_refund(apply)
+        fields = owed_fields(context, refund.id)
+        signed = proof(fields)
+        assert_positive_owed(context, refund)
+        # Actual positive restriction independently denies ordinary exercise,
+        # before any technical marker is established.
+        at_attempt(context.a, -1, fn ->
+          assert_technical_access_denied(
+            context,
+            proof(warning_fields(context.active, context.entry))
+          )
+        end)
+
+        at_attempt(context.a, 0, fn ->
+          assert @denied =
+                   Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+        end)
+
+        assert [context.active] == rows(Attempt, context.p)
+        assert @denied = timely_technical_preserve(context, technical_proof(context))
+
+        assert @denied =
+                 Temperament.preserve_external_owed_attempt(%{signed | signature: <<0::256>>})
+
+        assert @denied = Temperament.preserve_external_owed_attempt(fields)
+        assert @denied = Temperament.preserve_external_attempt(signed)
+        assert @denied = Temperament.preserve_attempt(signed)
+        assert_owed_negative_proofs(context, fields, signed)
+
+        for offset <- [0, 1] do
+          assert @denied =
+                   at_attempt(context.a, offset, fn ->
+                     Temperament.preserve_external_owed_attempt(signed)
+                   end)
+        end
+
+        assert [context.active] == rows(Attempt, context.p)
+        assert {:ok, %{state: :recovery_required}} = timely_owed_preserve(context, signed)
+        preserved = assert_owed_preserved(context, sibling, refund)
+        revision = technical_row_revision(context.a.id)
+
+        for offset <- [-1, 0, 1] do
+          at_attempt(context.a, offset, fn ->
+            assert {:ok, %{state: :recovery_required}} =
+                     Temperament.preserve_external_owed_attempt(signed)
+
+            assert_technical_access_denied(
+              context,
+              proof(warning_fields(context.active, context.entry))
+            )
+          end)
+
+          assert [^preserved] = rows(Attempt, context.p)
+          assert technical_row_revision(context.a.id) == revision
+          assert_owed_preserved(context, sibling, refund)
+        end
+
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+        assert @denied = Temperament.preserve_external_owed_attempt(signed)
+        assert_owed_preserved(context, sibling, refund)
+      end)
+    end
+  end
+
+  defp assert_owed_negative_proofs(context, fields, signed) do
+    for wrong <- [
+          %{fields | scope: :external_assessment_technical_failure},
+          %{fields | refund_id: uuid()},
+          %{fields | claim_id: uuid()},
+          %{fields | attempt_id: uuid()},
+          %{fields | attempt_operation_id: uuid()},
+          %{fields | revision: fields.revision + 1},
+          %{fields | deadline_us: fields.deadline_us + 1},
+          Map.put(fields, :extra, true)
+        ],
+        do: assert(@denied = timely_owed_preserve(context, proof(wrong)))
+
+    foreign = verified_party()
+    old = Application.fetch_env!(:new_you, @registry)
+    entry = %{context.entry | recipient_id: foreign.account_id}
+    Application.put_env(:new_you, @registry, Map.put(old, foreign.account_id, entry))
+    assert @denied = timely_owed_preserve(context, proof(%{fields | recipient_receipt: entry}))
+    Application.delete_env(:new_you, @registry)
+    assert @denied = timely_owed_preserve(context, signed)
+    Application.put_env(:new_you, @registry, old)
+    source = Application.fetch_env!(:new_you, @source)
+    Application.delete_env(:new_you, @source)
+    assert @denied = timely_owed_preserve(context, signed)
+    Application.put_env(:new_you, @source, source)
+  end
+
+  test "WELL-634 reserved ordinary and actual accepted freeze cannot qualify owed custody" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "en")
+      reserved = ordinary_refund(paid)
+      assert reserved.state == :reserved
+      assert @denied = timely_owed_preserve(context, proof(owed_fields(context, reserved.id)))
+      assert [context.active] == rows(Attempt, context.p)
+      # An uncommitted ordinary reservation is not the recognized staff
+      # restriction and does not imply accepted or technical custody.
+      assert {:ok, %{state: :accepted_pending}} = timely_external_submit(context)
+      [accepted] = rows(Attempt, context.p)
+      assert %DateTime{} = accepted.accepted_at
+      assert @denied = timely_owed_preserve(context, proof(owed_fields(context, reserved.id)))
+      assert [^accepted] = rows(Attempt, context.p)
+      assert reload(right) == context.held
+      assert cutoff(paid) == accepted.accepted_at
+    end)
+  end
+
+  test "WELL-634 actual local staff owed with another pending or known dispute is not the recognized sole cause" do
+    owed_fixture("af", fn _, _, context, sibling, apply ->
+      refund = owed_refund(apply)
+      signed = proof(owed_fields(context, refund.id))
+      payment = context.paid.payment
+
+      payment_receipt =
+        Ash.get!(Commerce.HostedPaymentReceipt, payment.fixture_receipt_id, authorize?: false)
+
+      data = %{
+        "scope" => "newyou_dispute_fixture",
+        "reference" => payment_receipt.reference,
+        "transaction" => payment.fixture_transaction_id,
+        "id" => NewYou.Commerce.OfferFixtures.large_provider_id(),
+        "amount" => context.paid.accepted.terms.amount_minor,
+        "currency" => "ZAR",
+        "revision" => 1,
+        "outcome" => "contested"
+      }
+
+      assert {:ok, observation} = Commerce.FixtureDisputeEvidence.normalize_discovery(data)
+
+      assert {:ok, receipt} =
+               Commerce.FixtureDisputeEvidence.record_discovery(
+                 :crypto.hash(:sha256, Jason.encode!(data)),
+                 observation
+               )
+
+      assert receipt.state == :pending
+      assert @denied = timely_owed_preserve(context, signed)
+      assert_terminal_unchanged(context, context.active, context.held, sibling)
+      assert :ok = Commerce.apply_fixture_dispute_receipt(receipt.id)
+      assert @denied = timely_owed_preserve(context, signed)
+      assert_terminal_unchanged(context, context.active, context.held, sibling)
+      assert terminal_refund(refund) == refund
+    end)
+  end
+
+  test "WELL-634 actual unclaimed original owed credit cannot manufacture technical custody" do
+    P813HoldFixture.with_fixture(fn finance ->
+      external_source_fixture(
+        "en",
+        2,
+        fn _, paid, _, _, entry, right ->
+          p = paid.recipient
+          grant_external(p, entry)
+          assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+          [unclaimed] = rows(Attempt, p)
+          refund = terminal_staff_refund(finance, paid)
+
+          signed =
+            proof(%{
+              scope: :external_assessment_owed_technical_failure,
+              failure_operation: :external_progress_unavailable,
+              attempt_id: a.id,
+              claim_id: uuid(),
+              attempt_operation_id: unclaimed.operation_id,
+              revision: 1,
+              deadline_us: DateTime.to_unix(unclaimed.deadline, :microsecond),
+              recipient_receipt: entry,
+              refund_id: refund.id
+            })
+
+          assert @denied = Temperament.preserve_external_owed_attempt(signed)
+          assert [^unclaimed] = rows(Attempt, p)
+          assert reload(right) == right
+          assert_no_delivery(p, entry)
+        end,
+        &PaidFixtureBundle.with_paid_bundle/1
+      )
+    end)
+  end
+
+  test "WELL-634 actual staff owed commits before ordinary technical preserve" do
+    owed_fixture("en", fn _, _, context, sibling, apply ->
+      assert {{:ok, %{refund_id: refund_id}}, @denied} =
+               contend_at_commit(owed_staff_holder(apply), fn ->
+                 timely_technical_preserve(context, technical_proof(context))
+               end)
+
+      refund = Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+      assert [context.active] == rows(Attempt, context.p)
+      signed = proof(owed_fields(context, refund.id))
+      assert {:ok, %{state: :recovery_required}} = timely_owed_preserve(context, signed)
+      assert_owed_preserved(context, sibling, refund)
+    end)
+  end
+
+  defp owed_staff_holder(apply) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :commerce, :fixture_commercial_decision, :checkpoint]
+      :ok = :telemetry.attach(key, event, &__MODULE__.owed_staff_checkpoint/4, {self(), barrier})
+
+      try do
+        apply.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def owed_staff_checkpoint(_, _, %{stage: :obligation_written}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def owed_staff_checkpoint(_, _, _, _), do: :ok
+
+  test "WELL-634 ordinary technical preserve commits before actual staff owed" do
+    owed_fixture("af", fn _, _, context, sibling, apply ->
+      assert {{:ok, %{state: :recovery_required}}, {:ok, %{refund_id: refund_id}}} =
+               contend(
+                 fn -> timely_technical_preserve(context, technical_proof(context)) end,
+                 apply,
+                 fn ->
+                   assert [context.active] == rows(Attempt, context.p)
+                   assert reload(context.right) == context.held
+                 end
+               )
+
+      refund = Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+      preserved = assert_owed_preserved(context, sibling, refund)
+      revision = technical_row_revision(context.a.id)
+      assert @denied = timely_technical_preserve(context, technical_proof(context))
+
+      assert {:ok, %{state: :recovery_required}} =
+               timely_owed_preserve(context, proof(owed_fields(context, refund.id)))
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert technical_row_revision(context.a.id) == revision
+      assert_owed_preserved(context, sibling, refund)
+    end)
+  end
+
+  test "WELL-634 pending settlement then processed and ended ack deny owed custody; W631 only closes" do
+    owed_fixture("en", fn _, _, context, sibling, apply ->
+      refund = owed_refund(apply)
+      signed = proof(owed_fields(context, refund.id))
+      assert {:ok, %{state: :recovery_required}} = timely_owed_preserve(context, signed)
+      preserved = assert_owed_preserved(context, sibling, refund)
+      revision = technical_row_revision(context.a.id)
+      receipt = terminal_receipt(context, refund)
+      assert @denied = timely_owed_preserve(context, signed)
+      assert [^preserved] = rows(Attempt, context.p)
+      assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+      assert @denied = timely_owed_preserve(context, signed)
+      assert :ok = NewYou.Entitlements.apply_fixture_refund(refund.id)
+      ended = reload(context.right)
+      assert @denied = timely_owed_preserve(context, signed)
+      assert :ok = Commerce.deliver_fixture_refund(refund.id)
+      assert @denied = timely_owed_preserve(context, signed)
+      assert technical_row_revision(context.a.id) == revision
+      assert_terminal_unchanged(context, preserved, ended, sibling)
+
+      assert {:ok, :closed} =
+               Temperament.reconcile_external_attempt(
+                 proof(terminal_fields(context, refund, receipt))
+               )
+
+      terminal_closed(context, preserved, ended, sibling)
+    end)
+  end
+
+  test "WELL-634 actual owed custody outer rollback keeps original first admission unpreserved" do
+    owed_fixture("af", fn _, _, context, sibling, apply ->
+      refund = owed_refund(apply)
+      signed = proof(owed_fields(context, refund.id))
+
+      first = fn barrier ->
+        Ash.transact(Attempt, fn ->
+          assert {:ok, %{state: :recovery_required}} = timely_owed_preserve(context, signed)
+          assert_owed_preserved(context, sibling, refund)
+          barrier.()
+          Ash.DataLayer.rollback(Attempt, :abort_owed_preservation)
+        end)
+      end
+
+      assert {{:error, _}, {:ok, %{state: :recovery_required}}} =
+               contend_at_commit(first, fn -> timely_owed_preserve(context, signed) end, fn ->
+                 assert [context.active] == rows(Attempt, context.p)
+                 assert reload(context.right) == context.held
+                 assert reload(sibling) == sibling
+                 assert terminal_refund(refund) == refund
+               end)
+
+      assert_owed_preserved(context, sibling, refund)
+    end)
+  end
+
+  for boundary <- [:owner_lock, :marker_write_lock] do
+    test "WELL-634 initial owed custody rolls back at natural #{boundary} deadline" do
+      boundary = unquote(boundary)
+
+      owed_fixture("en", fn _, _, context, sibling, apply ->
+        refund = owed_refund(apply)
+        deadline = DateTime.add(DateTime.utc_now(), 3, :second)
+        shift_warning_deadline(context.a.id, deadline)
+        [active] = rows(Attempt, context.p)
+        context = %{context | active: active, a: %{context.a | deadline: deadline}}
+        signed = proof(owed_fields(context, refund.id))
+        revision = technical_row_revision(context.a.id)
+        lock = fn -> hold_technical_boundary(boundary, context.p.account_id) end
+
+        assert {_, @denied} =
+                 contend(lock, fn -> Temperament.preserve_external_owed_attempt(signed) end, fn ->
+                   now = DateTime.utc_now()
+                   assert DateTime.before?(now, deadline)
+                   Process.sleep(DateTime.diff(deadline, now, :millisecond) + 20)
+                 end)
+
+        assert [^active] = rows(Attempt, context.p)
+        assert technical_row_revision(context.a.id) == revision
+        assert reload(context.right) == context.held
+        assert reload(sibling) == sibling
+        assert terminal_refund(refund) == refund
+        assert_no_delivery(context.p, context.entry)
+      end)
+    end
+  end
+
+  @tag timeout: 480_000
+  test "WELL-634 actual fresh first owed custody preserve after precommit loss" do
+    owed_fixture("en", fn f, binding, context, sibling, apply ->
+      refund = owed_refund(apply)
+      signed = proof(owed_fields(context, refund.id))
+      source = Application.fetch_env!(:new_you, @source)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_owed_restart(context, signed, source, "before")
+
+      assert [context.active] == rows(Attempt, context.p)
+      assert reload(context.right) == context.held
+      assert reload(sibling) == sibling
+      assert terminal_refund(refund) == refund
+      assert_no_delivery(context.p, context.entry)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_owed_restart(context, signed, source, "recover")
+
+      preserved = assert_owed_preserved(context, sibling, refund)
+      revision = technical_row_revision(context.a.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_owed_restart(context, signed, source, "retry")
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert technical_row_revision(context.a.id) == revision
+      assert_owed_preserved(context, sibling, refund)
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_owed_restart(context, signed, source, "deny_current")
+
+      assert_owed_preserved(context, sibling, refund)
+    end)
+  end
+
+  @tag timeout: 480_000
+  test "WELL-634 actual lost ACK after committed owed custody preserves exact original" do
+    owed_fixture("af", fn _, _, context, sibling, apply ->
+      refund = owed_refund(apply)
+      signed = proof(owed_fields(context, refund.id))
+      source = Application.fetch_env!(:new_you, @source)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_owed_restart(context, signed, source, "after")
+
+      preserved = assert_owed_preserved(context, sibling, refund)
+      revision = technical_row_revision(context.a.id)
+
+      for cut <- ["retry", "deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_owed_restart(context, signed, source, cut)
+
+        assert [^preserved] = rows(Attempt, context.p)
+        assert technical_row_revision(context.a.id) == revision
+        assert_owed_preserved(context, sibling, refund)
+      end
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_owed_restart(context, signed, source, "deny_current")
+
+      assert rows(Attempt, context.p) == []
+      assert reload(context.right) == context.held
+      assert reload(sibling) == sibling
+      assert right_revision(context.right) == context.right_version
+      assert terminal_refund(refund) == refund
+      assert_no_delivery(context.p, context.entry)
+    end)
+  end
+
+  defp external_owed_restart(context, signed, source, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well634_external_owed_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        cut: cut,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: source,
+        recipient_receipt: context.entry,
+        authority: %{fields: signed.fields, signature: Base.encode64(signed.signature)}
+      })
+
+    assert byte_size(payload) < 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
   end
 
   defp fixture(locale, run), do: fixture(locale, 1, run)

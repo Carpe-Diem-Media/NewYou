@@ -62,6 +62,14 @@ defmodule NewYou.Temperament do
     defdelegate preserve_external_attempt(evidence), to: NewYou.Temperament.Attempts
 
     @doc """
+    Preserve exact saved external TEST custody only under a positively
+    qualified original still-owed local staff Assessment restriction. Initial
+    predeadline marker, current read-only replay; no exercise or remedy.
+    """
+    @spec preserve_external_owed_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate preserve_external_owed_attempt(evidence), to: NewYou.Temperament.Attempts
+
+    @doc """
     Close only the exact preserved external TEST obligation after qualified,
     acknowledged original local staff component settlement. Read-only exact
     retry; no credit, refund, remedy or participant access is granted.

@@ -6,7 +6,7 @@
     "WELL-611"
   ],
   "implementation_revision": {
-    "git_sha": "cd95e271536d071c749aa5c6609920f3130664fe",
+    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
     "semantics": "Scoped FP-004 VS-01-T03/WELL-348 native browser preparation on W608 Health owner. Pre-admitted synthetic exact source only, encrypted intent, neutral EN/AF fixture labels, authenticated current save/resume. No actual approved notice/legal wording, consent, real Health activation or full WELL-348. Add actual HTTP Bandit stop detector with unsanitized control; no claim about pre-Plug request-start metadata. Chrome empty denied document may use internal page URL; proof checks exact HTTP response URL and no protected DOM while asserting successful document path. Browser proof uses actual native self-form navigation and exact resubmission under restrictive CSP; blocked script connect negative control and previously authorized independent-device back after withdrawal. W611 strict TEST route inventory retains all prior exact endpoint tuples and adds only reviewed Health fixture GET/show and POST/submit; no change to runtime routes or authority."
   },
   "authoritative_domain": "Health",
@@ -612,7 +612,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
+      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
     },
     {
       "id": "session",
@@ -684,7 +684,7 @@
       "id": "selector",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def health_fixture_purchase",
-      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
+      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
     },
     {
       "id": "controller",

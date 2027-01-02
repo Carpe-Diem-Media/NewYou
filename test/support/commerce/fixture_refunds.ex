@@ -69,6 +69,71 @@ defmodule NewYou.Commerce.FixtureRefunds do
   end
 
   @doc """
+  Positive current local staff-applied owed Assessment restriction for the
+  exact original accepted purchase. This is not exercise, settlement or
+  permission to process a refund. Pending settlement or any competing
+  correction is outside this deliberately narrow custody scope.
+  """
+  @spec owed_assessment_restriction_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, map()} | {:error, :refund_unavailable}
+  def owed_assessment_restriction_locked(purchase_id, payment_id, refund_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %Purchase{} = purchase} <- lock_purchase(purchase_id),
+         {:ok,
+          %VerifiedPayment{
+            purchase_id: ^purchase_id,
+            fixture_receipt_id: fixture_id,
+            provider_receipt_id: nil
+          } = payment}
+         when is_binary(fixture_id) <- Ash.get(VerifiedPayment, payment_id, authorize?: false),
+         {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
+         {:ok, [%{component: :assessment, state: :owed}]} <-
+           payer_component_refunds_locked(purchase, payment, terms),
+         {:ok,
+          %FixtureRefund{
+            purchase_id: ^purchase_id,
+            payment_id: ^payment_id,
+            allocation: :assessment,
+            state: :owed,
+            dispatchable?: false,
+            claim_id: nil,
+            processed_receipt_id: nil,
+            paystack_processed_receipt_id: nil,
+            processed_at: nil,
+            acknowledged_at: nil
+          } = refund} <- Ash.get(FixtureRefund, refund_id, authorize?: false),
+         true <- payer_refund_valid?(refund, purchase, payment, terms),
+         :ok <- owed_restriction_clear?(purchase_id, payment_id, refund.reference) do
+      {:ok, Map.take(refund, [:id, :amount_minor, :currency, :fingerprint])}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp owed_restriction_clear?(purchase_id, payment_id, reference) do
+    with {:ok, false} <-
+           NewYou.Commerce.SyntheticCorrection
+           |> Ash.Query.filter(source_id == ^purchase_id)
+           |> Ash.exists(authorize?: false),
+         {:ok, false} <-
+           FixtureRefundReceipt
+           |> Ash.Query.filter(reference == ^reference)
+           |> Ash.exists(authorize?: false),
+         {:ok, false} <-
+           PaystackRefundIntent
+           |> Ash.Query.filter(payment_id == ^payment_id)
+           |> Ash.exists(authorize?: false),
+         {:ok, %{status: :owed}} <- assessment_exercise_correction(payment_id),
+         {:ok, true} <- FixtureDisputes.refund_clear?(payment_id),
+         {:ok, true} <- NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(payment_id),
+         {:ok, :available} <- NewYou.Commerce.PaystackDisputeCase.right_effect_locked(payment_id) do
+      :ok
+    else
+      _ -> @unavailable
+    end
+  end
+
+  @doc """
   Positive terminal evidence for the exact original local staff-approved
   Assessment allocation. A processed receipt alone is not enough: the existing
   Entitlements consequence must have been acknowledged. No provider operation,
