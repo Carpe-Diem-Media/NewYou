@@ -6,8 +6,8 @@
     "WELL-605"
   ],
   "implementation_revision": {
-    "git_sha": "4b761b78ad369b960cc1d93daa91b23e04b16629",
-    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK."
+    "git_sha": "ca6b9ec2b3fd162303a739b56817266b12c35ba2",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -624,7 +624,7 @@
       "id": "migration_test",
       "path": "test/proof/well605_health_migration.exs",
       "symbol": "populated and terminal-only rollback refused",
-      "sha256": "ccf5a60354aa398dc230a2a6eb425778f985ae025beebba79bf7052c0481beac"
+      "sha256": "48389f4da2e8d9659bae96bb135dadcb328e0f2f8e6b5282d8020b6fdd678d37"
     },
     {
       "id": "nonactivation",
