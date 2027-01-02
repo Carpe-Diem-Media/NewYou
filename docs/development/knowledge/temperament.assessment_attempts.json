@@ -14,7 +14,7 @@
     "WELL-603"
   ],
   "implementation_revision": {
-    "git_sha": "8ef1f9efbcd30446015bea80533f31337f9e2fc4",
+    "git_sha": "b11bfe814bdb959615b8cb8f9cbfc210042e90a0",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface."
   },
   "sources": [
@@ -106,7 +106,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "da8904584c6abac9242c05b9e4e5c5d4a788f84d58abab43cf8c7918cdce0a47"
+      "sha256": "97d1628cc6e9c27da9a73613ef3bf3a3c9fecb1588b7304fd89464822077e584"
     },
     {
       "id": "restart",
