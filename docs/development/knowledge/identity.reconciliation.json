@@ -6,11 +6,12 @@
     "WELL-15",
     "WELL-174",
     "WELL-189",
-    "WELL-328"
+    "WELL-328",
+    "WELL-605"
   ],
   "implementation_revision": {
-    "git_sha": "9a64c0ccd073741108a26896cda5ea14c8083fd0",
-    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence."
+    "git_sha": "bec06d2dc4aac0188507b8ec184126bd6e9450c8",
+    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence. WELL-605 registers Health and includes the actual owner empty-scope, durable assertion and prior-owner-set refusal. No Health clinical or release claim."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -56,6 +57,15 @@
         "owner",
         "content_domain",
         "content_review"
+      ]
+    },
+    {
+      "domain": "NewYou.Health",
+      "interface": "review_identity_reconciliation/2",
+      "ownership": "Rejects a pair with retained TEST Health assertions; no remap or applied effect. Identity holds its existing sorted Account locks.",
+      "source_ids": [
+        "health_review",
+        "owner"
       ]
     }
   ],
@@ -540,6 +550,14 @@
         "boundary",
         "web_test"
       ]
+    },
+    {
+      "summary": "A previously reviewed owner snapshot without Health no longer authorizes a new apply. Existing applied decisions keep historical bindings.",
+      "source_ids": [
+        "owner",
+        "health_review",
+        "owner_test"
+      ]
     }
   ],
   "concurrency": [
@@ -625,7 +643,8 @@
       "cases": [
         "Pair-scoped authority, approval and control freshness, E1/E2 ordering, permanent PMR retirement and untouched foreign-Domain ownership.",
         "Conflicting and repeated apply attempts and interrupted effects recover against the persisted case.",
-        "Previous owner set and fresh empty-scope review, recipient-only Commerce history, and newly committed Entitlements credit and Temperament delivery evidence."
+        "Previous owner set and fresh empty-scope review, recipient-only Commerce history, and newly committed Entitlements credit and Temperament delivery evidence.",
+        "Owner-set snapshot without Health is denied until fresh review; removing Health from registered inventory rejects approval."
       ],
       "proves": "Existing PostgreSQL and fresh BEAM assertions exercise the durable lifecycle and failure paths used by the browser.",
       "limits": "The approved owner inventory is fixed. This proof does not establish later-Domain integration.",
@@ -669,7 +688,7 @@
     }
   ],
   "proof_limitations": [
-    "Runtime inventory remains Identity, Communications, Audit, Privacy and Analytics. Communications and Audit supply fixed policy evidence. Privacy and Analytics do not contribute reconciliation commands.",
+    "The exact registered Domain inventory is checked before owner reviews. Communications, Audit, Commerce, Entitlements, Content, Temperament and Health supply owner evidence; Privacy, Analytics, Programmes and Learning have no reconciliation command. A further Domain must participate before effects.",
     "Bandit request-start precedes application dispatch and observes the existing encrypted Session-cookie transport. Operators send all case and control data in POST bodies and request-stop metadata is scrubbed.",
     "Hallmark sloplint rendered seven synthetic HEEx states at desktop and narrow sizes with 0 FAIL, 0 WARN, and 3 occurrences of REFLEX 39b. The 58 px input height is waived for these states because WELL-173 uses the same shared input token and the Chromium narrow layout passed.",
     "The Hallmark finish reviewer accepted the inherited auth shell and input token waiver. Runtime keyboard behavior was checked separately in Chromium. The page reuses existing stylesheet tokens and has no new Hallmark theme stylesheet or hero.",
@@ -688,7 +707,7 @@
       "id": "owner",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "defmodule NewYou.Identity.Reconciliation",
-      "sha256": "c112708652a975939cf63c763e487547432c7c613adc55508348b3fd03b726cb"
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
     },
     {
       "id": "case",
@@ -754,7 +773,7 @@
       "id": "owner_test",
       "path": "test/new_you/identity/reconciliation_test.exs",
       "symbol": "NewYou.Identity.ReconciliationTest",
-      "sha256": "99e83d93ceb90a79c45ac3e059e378488cfcf42338060fa87b5e6d415010de3e"
+      "sha256": "98cb6c4abeb693747ddfce624cfb10af51160310430925d1e48a04426484948b"
     },
     {
       "id": "web_test",
@@ -802,7 +821,7 @@
       "id": "entitlements_review",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "content_domain",
@@ -815,6 +834,12 @@
       "path": "lib/new_you/content/candidate_review.ex",
       "symbol": "create :review",
       "sha256": "5cb6b3698c41a54ff855ce3a41f82d61c2916cf3e530de3dd40cd318816a548f"
+    },
+    {
+      "id": "health_review",
+      "path": "lib/new_you/health.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
     }
   ]
 }

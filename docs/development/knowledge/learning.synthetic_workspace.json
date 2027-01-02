@@ -7,7 +7,7 @@
     "WELL-466"
   ],
   "implementation_revision": {
-    "git_sha": "9a64c0ccd073741108a26896cda5ea14c8083fd0",
+    "git_sha": "bec06d2dc4aac0188507b8ec184126bd6e9450c8",
     "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped \u00a79 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
@@ -1243,7 +1243,7 @@
       "id": "identity_boundary",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "Learning workspaces contain synthetic participants",
-      "sha256": "c112708652a975939cf63c763e487547432c7c613adc55508348b3fd03b726cb"
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
     },
     {
       "id": "route",

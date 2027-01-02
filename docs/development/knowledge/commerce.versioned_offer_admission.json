@@ -9,7 +9,7 @@
     "WELL-211"
   ],
   "implementation_revision": {
-    "git_sha": "f4a9b0c72090740eb05c73bef68f83e346e40786",
+    "git_sha": "bec06d2dc4aac0188507b8ec184126bd6e9450c8",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -870,7 +870,7 @@
       ]
     },
     {
-      "summary": "Identity reconciliation requires each owning Domain to review its scope. Existing unapplied reviews must obtain current owner evidence after the Temperament owner joins; applied decisions retain their history.",
+      "summary": "Identity reconciliation requires each owning Domain to review its scope. Existing unapplied reviews must obtain current owner evidence after a newly registered reviewing owner joins (including Temperament and Health); applied decisions retain their history.",
       "source_ids": [
         "identity_review",
         "credit",
@@ -1344,19 +1344,19 @@
       "id": "identity_review",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "defp owner_reviews",
-      "sha256": "c112708652a975939cf63c763e487547432c7c613adc55508348b3fd03b726cb"
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
     },
     {
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "credit_resource",
@@ -1458,7 +1458,7 @@
       "id": "identity_owner_test",
       "path": "test/new_you/identity/reconciliation_test.exs",
       "symbol": "an approval from the owner set before Temperament",
-      "sha256": "99e83d93ceb90a79c45ac3e059e378488cfcf42338060fa87b5e6d415010de3e"
+      "sha256": "98cb6c4abeb693747ddfce624cfb10af51160310430925d1e48a04426484948b"
     },
     {
       "id": "correction_before_grant",
