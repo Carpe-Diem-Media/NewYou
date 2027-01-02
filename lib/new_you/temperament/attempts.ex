@@ -404,8 +404,9 @@ if Mix.env() == :test do
         else: @denied
     end
 
+    # Current participant operations always carry credentials. The :post
+    # worker is admitted only by its separate warning_access?/1 boundary.
     defp valid_access?({:external, {_, credentials}}), do: credentials?(credentials)
-    defp valid_access?(:post), do: true
     defp valid_access?({_, credentials}), do: credentials?(credentials)
 
     defp current_locked(id, operation) do
