@@ -1,0 +1,137 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "recipient_id": "recipient_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_current_profile_selections_selection_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_profile_selections"
+      },
+      "scale": null,
+      "size": null,
+      "source": "selection_id",
+      "type": "bigint"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [],
+  "create_table_options": null,
+  "custom_indexes": [],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "SELECT 1;",
+      "global?": false,
+      "name": "current_profile_selection_backfill",
+      "up": "INSERT INTO temperament_current_profile_selections(recipient_id, selection_id)\nSELECT recipient_id, max(id) FROM temperament_profile_selections GROUP BY recipient_id;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_guard_profile_pointer();",
+      "global?": false,
+      "name": "profile_pointer_write_function",
+      "up": "CREATE FUNCTION temperament_guard_profile_pointer() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF TG_OP='DELETE' THEN\n    IF pg_trigger_depth() < 2 THEN\n      RAISE EXCEPTION 'profile pointer requires source cascade' USING ERRCODE='23514';\n    END IF;\n    RETURN OLD;\n  END IF;\n  IF pg_trigger_depth() < 2 OR NEW.selection_id IS DISTINCT FROM (\n    SELECT max(id) FROM public.temperament_profile_selections WHERE recipient_id=NEW.recipient_id\n  ) OR (TG_OP='UPDATE' AND (OLD.recipient_id<>NEW.recipient_id OR OLD.selection_id>=NEW.selection_id))\n  THEN RAISE EXCEPTION 'profile pointer requires new owned selection event' USING ERRCODE='23514'; END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_guard_profile_pointer ON temperament_current_profile_selections;",
+      "global?": false,
+      "name": "profile_pointer_write_guard",
+      "up": "CREATE TRIGGER temperament_guard_profile_pointer BEFORE INSERT OR UPDATE OR DELETE ON temperament_current_profile_selections FOR EACH ROW EXECUTE FUNCTION temperament_guard_profile_pointer();"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_require_profile_incumbent();",
+      "global?": false,
+      "name": "profile_choice_incumbent_function",
+      "up": "CREATE FUNCTION temperament_require_profile_incumbent() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF NEW.choice_kind <> 'legacy' AND NOT EXISTS (\n    SELECT 1 FROM public.temperament_current_profile_selections p\n    JOIN public.temperament_profile_selections i ON i.id=p.selection_id AND i.recipient_id=p.recipient_id\n    WHERE p.recipient_id=NEW.recipient_id AND i.choice_kind='legacy'\n      AND i.id=(SELECT max(id) FROM public.temperament_profile_selections WHERE recipient_id=NEW.recipient_id)\n  ) THEN RAISE EXCEPTION 'profile choice requires current legacy incumbent' USING ERRCODE='23514'; END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_require_profile_incumbent ON temperament_profile_selections;",
+      "global?": false,
+      "name": "profile_choice_incumbent_guard",
+      "up": "CREATE TRIGGER temperament_require_profile_incumbent BEFORE INSERT ON temperament_profile_selections FOR EACH ROW EXECUTE FUNCTION temperament_require_profile_incumbent();"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_advance_profile_selection();",
+      "global?": false,
+      "name": "current_profile_selection_function",
+      "up": "CREATE FUNCTION temperament_advance_profile_selection() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  INSERT INTO public.temperament_current_profile_selections(recipient_id, selection_id)\n    VALUES (NEW.recipient_id, NEW.id)\n  ON CONFLICT (recipient_id) DO UPDATE SET selection_id=EXCLUDED.selection_id\n    WHERE public.temperament_current_profile_selections.selection_id < EXCLUDED.selection_id;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_advance_profile_selection ON temperament_profile_selections;",
+      "global?": false,
+      "name": "current_profile_selection_trigger",
+      "up": "CREATE TRIGGER temperament_advance_profile_selection AFTER INSERT ON temperament_profile_selections FOR EACH ROW EXECUTE FUNCTION temperament_advance_profile_selection();"
+    }
+  ],
+  "has_create_action": false,
+  "hash": "B31EBB5FFCD9FB536A944A570B0BDBD3F31A470BADA24CCB8827A013E8853439",
+  "identities": [],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_current_profile_selections",
+  "temporal": null
+}

@@ -7,7 +7,7 @@
     "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "git_sha": "55b5183fd47e7dd3031ab3910b6fed81a8d4ff40",
     "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "Health",
@@ -669,7 +669,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "health_assertions",
-      "sha256": "00070d2f34358e8c275e0e8012305fbab7e15b2d1f908a10a1f6cee4882ba1b0"
+      "sha256": "8fa29a4a199f89ce9b4072aa8ee275793183e1ea568222c8e1c866895d459180"
     },
     {
       "id": "intake_constraints",

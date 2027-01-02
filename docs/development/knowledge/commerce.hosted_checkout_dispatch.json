@@ -9,7 +9,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "git_sha": "55b5183fd47e7dd3031ab3910b6fed81a8d4ff40",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -719,7 +719,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "cccb5fa2f3589da636be311d13df7fa8c8c48b4000ad38a497dd1871ad77ee9e"
+      "sha256": "ace6f0d229af42a34f5b0f6f7d8a3d1c97497bed3ad98b91e55adee64d6a1b51"
     },
     {
       "id": "test_integration",

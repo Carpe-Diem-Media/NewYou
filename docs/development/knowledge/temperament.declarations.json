@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-323",
     "WELL-326",
-    "WELL-635"
+    "WELL-635",
+    "WELL-641"
   ],
   "implementation_revision": {
-    "git_sha": "7c72cd753f26d2b69b1dacac2c53371dc4de9f0c",
-    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure. WELL-635 adds cross-owner TEST proof source only: a prior original paid Plan-only explicitly chosen self-reported or book-derived declaration and second unselected declaration remain exact through later separately paid original bundle neutral/external digital result, report, consumption and read/replay for the same recipient. No digital selection writer, material comparison/U003, source conversion, real processing or full WELL-376/AC072 qualification."
+    "git_sha": "f49a3f6b48911bbea0b4c9ed6bd6e7a875d34494",
+    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure. WELL-635 adds cross-owner TEST proof source only: a prior original paid Plan-only explicitly chosen self-reported or book-derived declaration and second unselected declaration remain exact through later separately paid original bundle neutral/external digital result, report, consumption and read/replay for the same recipient. No digital selection writer, material comparison/U003, source conversion, real processing or full WELL-376/AC072 qualification. WELL-641 adds only a bounded compile-TEST native exact same original neutral fictional Plan-and-Assessment bundle deliberate profile choice under protected Product v1.23 DEC-332 and explicit-choice addendum. Actual existing selected legacy declared origin and current committed delivered original must both be eligible at the same top-level owner transaction: Plan/Purchase, original Assessment right/claim/consumption, candidate/interpretation and current canonical Identity/both Privacy purposes. Recorded provenance recommendation only; one explicit digital confirmation or keep incumbent, no automatic selection, score comparison/tie resolution or real methodology. Existing Declarations is the sole guarded selection ledger writer, tagged XOR declaration/availability and derived recipient-scoped current pointer advanced only on new insert; keep and digital immutable replay binding links exact prior legacy event and actual offered availability, cascades on source erasure without raw deleted identifiers. New exact current-only operation acknowledgement; old genuine legacy historical ACK never advances. Current keep does not repeat recommendation or authorize another fresh offer until a new deliberate legacy event. Pointer cannot rewind, source erasure removes affected pointer with no history fallback; kept declaration survives offered-only erasure while replay binding is removed. Existing declaration-only projection denies digital current, no new downstream authority. Generated schema and guarded historical latest backfill/down protection; actual current populated/migration/physical/scoped verification pending. No UI copy or production, actual rights, U003, materiality, DEC036, clinical or new benefit/credit, full W376. Separate standalone migration proof now requires actual real committed same-bundle TEST keep event and exact binding with every current head still latest, actual downgrade refusal preserving schema and rows, then fixture cleanup and independent missing-head refusal. Separate ordinary compiled no-start DEV/PROD TEST API/action exclusion witness source; both executions pending. Initial exact current focus 42/43 red at fixture setup: actual local fixture collection is not a qualified primary Paystack provider receipt. Test-only correction uses recognized local same-original full bundled receipt discovery/application, actual pending and contested unallocated disposition, exact owner refund-clear false; current offer/confirmation denial and all original facts retained. No owner/DDL change; fresh current proof required."
   },
   "authoritative_domain": "Temperament",
   "collaborating_domains": [
@@ -197,6 +198,62 @@
         "actions",
         "rights"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "profile_choice",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical session credentials",
+        "Exact original neutral TEST bundle purchase UUID",
+        "Exact committed delivery UUID"
+      ],
+      "returns": [
+        "{:ok, qualified current explicit choice or declaration offer}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "Current reauthorization only; no selection, history, score comparison or new benefit."
+      ],
+      "caller_constraints": [
+        "Top-level TEST-only; same original eligible Plan/current exact delivered consumed Assessment, current canonical Identity and both Privacy purposes."
+      ],
+      "source_ids": [
+        "explicit_choice_facade",
+        "explicit_choice_owner",
+        "explicit_choice_delivery_authority"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "confirm_profile_choice",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical session credentials",
+        "Exact original TEST bundle purchase UUID",
+        "Exact committed delivery UUID",
+        "Closed choice/legacy incumbent/operation"
+      ],
+      "returns": [
+        "{:ok, exact current tagged selection}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "One existing ledger insertion plus derived pointer and exact cascading replay binding; exact current replay read-only."
+      ],
+      "caller_constraints": [
+        "Same source/current locks before and after effect; stale or absent binding/legacy incumbent denies, no arbitrary external owner or nested transaction."
+      ],
+      "source_ids": [
+        "explicit_choice_facade",
+        "explicit_choice_owner",
+        "explicit_choice_delivery_authority",
+        "explicit_choice_ledger",
+        "explicit_choice_pointer",
+        "explicit_choice_binding"
+      ]
     }
   ],
   "persistence": [
@@ -216,6 +273,32 @@
       ],
       "source_ids": [
         "ddl"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20270102190149_well641_profile_choice.exs",
+      "tables": [
+        "temperament_profile_selections",
+        "temperament_current_profile_selections",
+        "temperament_profile_choice_bindings",
+        "temperament_assessment_availabilities"
+      ],
+      "constraints": [
+        "profile_selection_source",
+        "temperament_profile_selections_owned_selection_index",
+        "temperament_assessment_availabilities_owned_availability_index",
+        "temperament_current_profile_selections_selection_id_fkey",
+        "temperament_profile_choice_completed",
+        "temperament_profile_choice_binding",
+        "temperament_guard_profile_pointer",
+        "temperament_require_profile_incumbent"
+      ],
+      "source_ids": [
+        "explicit_choice_ddl",
+        "explicit_choice_ledger_snapshot",
+        "explicit_choice_pointer_snapshot",
+        "explicit_choice_binding_snapshot",
+        "explicit_choice_availability_snapshot"
       ]
     }
   ],
@@ -356,6 +439,17 @@
         "actions",
         "transport"
       ]
+    },
+    {
+      "summary": "Single canonical top-level writer, source-specific typed current projection, exact recipient/target/legacy choice/availability and both purposes, no deleted-source replay binding retained, no direct pointer rewind or silent historical fallback.",
+      "source_ids": [
+        "explicit_choice_owner",
+        "explicit_choice_delivery_authority",
+        "explicit_choice_ledger",
+        "explicit_choice_pointer",
+        "explicit_choice_binding",
+        "explicit_choice_ddl"
+      ]
     }
   ],
   "concurrency": [
@@ -454,6 +548,56 @@
       "source_ids": [
         "selected_delivery_proof"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/explicit_profile_choice_test.exs",
+      "cases": [
+        "WELL-641 exact same-bundle choice/keep",
+        "WELL-641 actual competing choice and rollback",
+        "WELL-641 source erasure/correction/current denial",
+        "WELL-641 physical before/after fresh BEAM"
+      ],
+      "proves": "Actual proposed owner test definitions for exact selected current choice and no automatic overwrite, legacy historical acknowledgement, current exact replay and denial, independently committed pointer/cascade and PostgreSQL contention, synthetic original result/report/right retention and physical lost response.",
+      "limits": "TEST-only fictional same original neutral bundle. Current execution pending, no external/Plan-only distinct-purchase selection, materiality, provider, production or downstream benefit.",
+      "source_ids": [
+        "explicit_choice_test",
+        "explicit_choice_restart",
+        "explicit_choice_owner",
+        "explicit_choice_pointer",
+        "explicit_choice_binding"
+      ]
+    },
+    {
+      "path": "test/proof/well641_profile_choice_migration.exs",
+      "cases": [
+        "WELL641_POPULATED_MIGRATION_NO_FALLBACK_PASS",
+        "WELL641_TAGGED_OWNER_DOWN_REFUSAL_PASS"
+      ],
+      "proves": "Populated exact legacy latest-id pointer backfill and safe reversible migration when lossless, raw malformed/cross-recipient/incomplete selection and pointer mutation rejection, target erasure no fallback and guarded unsafe downgrade. Actual owner committed keep while all latest pointers valid must independently deny down on retained typed event/binding, preserving exact rows/current head/schema version before and after; separate no-fallback downgrade refusal after fixture cleanup.",
+      "limits": "Proof source only, actual isolated migration execution pending.",
+      "source_ids": [
+        "explicit_choice_migration_proof",
+        "explicit_choice_ddl",
+        "explicit_choice_ledger_snapshot",
+        "explicit_choice_pointer_snapshot",
+        "explicit_choice_binding_snapshot",
+        "explicit_choice_availability_snapshot"
+      ]
+    },
+    {
+      "path": "test/proof/well641_profile_choice_nonactivation.exs",
+      "cases": [
+        "WELL641_COMPILED_NONACTIVATION_PASS"
+      ],
+      "proves": "Ordinary compiled DEV/PROD no-start TEST confirmation APIs and new mutation actions absent; legacy private declaration action remains, Repo/Endpoint unstarted.",
+      "limits": "Proof source only; actual compiled environment evidence pending.",
+      "source_ids": [
+        "explicit_choice_nonactivation",
+        "explicit_choice_facade",
+        "explicit_choice_ledger",
+        "explicit_choice_binding",
+        "explicit_choice_pointer"
+      ]
     }
   ],
   "safe_extensions": [
@@ -489,7 +633,8 @@
   "proof_limitations": [
     "The TEST purpose supplies no legal basis or production permission. Digital scoring, paid reports and downstream Plan use remain outside this boundary.",
     "The surface resumes the latest other saved profile for the exact purchase. No general history browser or cross-purchase selection is exposed.",
-    "WELL-635 only proves retained prior Plan-only declaration during later neutral/external paid bundle; no declaration-to-digital conversion, automatic selection, digital comparison or downstream Plan output change claim. Current actual execution and integration separately required."
+    "WELL-635 only proves retained prior Plan-only declaration during later neutral/external paid bundle; no declaration-to-digital conversion, automatic selection, digital comparison or downstream Plan output change claim. Current actual execution and integration separately required.",
+    "WELL-641 same original neutral fictional TEST bundle deliberate current explicit selection only, no real digital interpretation, new copy/UI, distinct purchase, external selection, U003 materiality, DEC036/benefit or full parent acceptance. Generated DDL and source review distinct from pending actual scoped and protected proof."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -497,19 +642,19 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "5846542d5bdaa98f5ee7348bf7252bbad0c6fffc3ca05967b0728be13c51fc36"
+      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "5846542d5bdaa98f5ee7348bf7252bbad0c6fffc3ca05967b0728be13c51fc36"
+      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
     },
     {
       "id": "actions",
       "path": "lib/new_you/temperament/declarations.ex",
       "symbol": "defp apply_locked",
-      "sha256": "0190086916730945bce44c4a1ef79d97d3caa8661a25ddff3db3bf79608eba2d"
+      "sha256": "181dc5b8d752d43035bddcb3ce039889d169b10c97e8051fd0c306e0e78a8093"
     },
     {
       "id": "declaration",
@@ -521,7 +666,7 @@
       "id": "choice",
       "path": "lib/new_you/temperament/profile_selection.ex",
       "symbol": "create :select_profile",
-      "sha256": "600cbea1e8de8de2b2a3dbbaa4e171a71e22eb201444b097bc3259645be309ab"
+      "sha256": "a7e4db90c27237f4e64d48705f54bb1d0b092988c5f8ac61550f1adc2d24d75e"
     },
     {
       "id": "session",
@@ -575,7 +720,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "5846542d5bdaa98f5ee7348bf7252bbad0c6fffc3ca05967b0728be13c51fc36"
+      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
     },
     {
       "id": "browser",
@@ -654,6 +799,102 @@
       "path": "test/new_you/temperament/selected_declaration_delivery_test.exs",
       "symbol": "WELL-635",
       "sha256": "f18436937011e7e30265fb2dccdfb2d03f4d7f24ce1a87a16b7ae0b009d5f4db"
+    },
+    {
+      "id": "explicit_choice_owner",
+      "path": "lib/new_you/temperament/declarations.ex",
+      "symbol": "def confirm_profile_choice",
+      "sha256": "181dc5b8d752d43035bddcb3ce039889d169b10c97e8051fd0c306e0e78a8093"
+    },
+    {
+      "id": "explicit_choice_delivery_authority",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "def profile_choice_authority_locked",
+      "sha256": "b23a07cae6f1f70ac4ebd53493327bca0cbbe5daa8bf769a99ad91b4634efd56"
+    },
+    {
+      "id": "explicit_choice_facade",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate confirm_profile_choice",
+      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+    },
+    {
+      "id": "explicit_choice_ledger",
+      "path": "lib/new_you/temperament/profile_selection.ex",
+      "symbol": "NewYou.Temperament.ProfileSelection",
+      "sha256": "a7e4db90c27237f4e64d48705f54bb1d0b092988c5f8ac61550f1adc2d24d75e"
+    },
+    {
+      "id": "explicit_choice_pointer",
+      "path": "lib/new_you/temperament/current_profile_selection.ex",
+      "symbol": "NewYou.Temperament.CurrentProfileSelection",
+      "sha256": "aeb6634576dc556aea6b05185918cfb10ae24e113bd3978ea04148faa11d0217"
+    },
+    {
+      "id": "explicit_choice_binding",
+      "path": "lib/new_you/temperament/profile_choice_binding.ex",
+      "symbol": "NewYou.Temperament.ProfileChoiceBinding",
+      "sha256": "ce1dac2e9de3d8693752d0fd59563e92877dedc8a4f2b50368df83d918265573"
+    },
+    {
+      "id": "explicit_choice_availability",
+      "path": "lib/new_you/temperament/assessment_availability.ex",
+      "symbol": "identity :owned_availability",
+      "sha256": "f02d0a02af24877f5315cefb01c8e17ea2e9b911702936a541c5098542bf3813"
+    },
+    {
+      "id": "explicit_choice_ddl",
+      "path": "priv/repo/migrations/20270102190149_well641_profile_choice.exs",
+      "symbol": "NewYou.Repo.Migrations.Well641ProfileChoice",
+      "sha256": "839b8893dc242126c01d1a352067550874e648338eda13fd7d2d5f8043df55cc"
+    },
+    {
+      "id": "explicit_choice_test",
+      "path": "test/new_you/temperament/explicit_profile_choice_test.exs",
+      "symbol": "NewYou.Temperament.ExplicitProfileChoiceTest",
+      "sha256": "8bbdc3e174f07a48f9a040f8b2646a702931f21e2f99aba15b95ba34329cb9e9"
+    },
+    {
+      "id": "explicit_choice_restart",
+      "path": "test/proof/well641_profile_choice_restart.exs",
+      "symbol": "NewYou.Proof.Well641ProfileChoiceRestart",
+      "sha256": "5e2c4b8a56ced4caa5dd4a385ff67294ae7eaf0bb1682e6f92e09afc6af7e8cc"
+    },
+    {
+      "id": "explicit_choice_migration_proof",
+      "path": "test/proof/well641_profile_choice_migration.exs",
+      "symbol": "WELL641_POPULATED_MIGRATION_NO_FALLBACK_PASS",
+      "sha256": "22db03134cce1aa6bb78f74654f0bff737cc34a8f4de06ccb7ce28a82e235885"
+    },
+    {
+      "id": "explicit_choice_availability_snapshot",
+      "path": "priv/resource_snapshots/repo/temperament_assessment_availabilities/20270102190150.json",
+      "symbol": "temperament_assessment_availabilities",
+      "sha256": "6f8dcd6b207458d342634fdf91cbb511c34023060b5d1c708283c5f166f9f09f"
+    },
+    {
+      "id": "explicit_choice_ledger_snapshot",
+      "path": "priv/resource_snapshots/repo/temperament_profile_selections/20270102190151.json",
+      "symbol": "temperament_profile_selections",
+      "sha256": "77584b88a06dba1eeafdb1e8218a77cf73e24856100e53099ce4ae3b114e572a"
+    },
+    {
+      "id": "explicit_choice_pointer_snapshot",
+      "path": "priv/resource_snapshots/repo/temperament_current_profile_selections/20270102190152.json",
+      "symbol": "temperament_current_profile_selections",
+      "sha256": "e7c5ec519707fc256859b0000ca1701ee8dfd67fcc751377ca3b9d86f62b1076"
+    },
+    {
+      "id": "explicit_choice_binding_snapshot",
+      "path": "priv/resource_snapshots/repo/temperament_profile_choice_bindings/20270102190153.json",
+      "symbol": "temperament_profile_choice_bindings",
+      "sha256": "d2be3b627c9b932397ed5d1d804a84ce5a8efd9f902ee424c4ca034c9308a253"
+    },
+    {
+      "id": "explicit_choice_nonactivation",
+      "path": "test/proof/well641_profile_choice_nonactivation.exs",
+      "symbol": "WELL641_COMPILED_NONACTIVATION_PASS",
+      "sha256": "320a342a173bd759928531c4a3610edf8398bd4ab0b685bd5a317bbeac27e062"
     }
   ]
 }

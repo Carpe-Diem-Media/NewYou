@@ -20,6 +20,8 @@ defmodule NewYou.Temperament do
     resource NewYou.Temperament.AssessmentDeliveryHistory
     resource Declaration
     resource ProfileSelection
+    resource NewYou.Temperament.CurrentProfileSelection
+    resource NewYou.Temperament.ProfileChoiceBinding
     resource NewYou.Temperament.Candidate
     resource NewYou.Temperament.CandidateReview
     resource NewYou.Temperament.CandidateApproval
@@ -326,6 +328,17 @@ defmodule NewYou.Temperament do
   defdelegate selected_profile(credentials, purchase), to: NewYou.Temperament.Declarations
 
   if Mix.env() == :test do
+    @doc "Read the exact same-bundle neutral TEST eligible profile choice or current digital selection."
+    @spec profile_choice(map(), Ecto.UUID.t(), Ecto.UUID.t()) :: {:ok, map()} | unavailable()
+    defdelegate profile_choice(credentials, purchase, delivery),
+      to: NewYou.Temperament.Declarations
+
+    @doc "Confirm one exact current neutral TEST digital offer or retain its eligible incumbent."
+    @spec confirm_profile_choice(map(), Ecto.UUID.t(), Ecto.UUID.t(), map()) ::
+            {:ok, map()} | unavailable()
+    defdelegate confirm_profile_choice(credentials, purchase, delivery, input),
+      to: NewYou.Temperament.Declarations
+
     @doc "Erase all TEST attempts only under terminal Privacy authority."
     @spec erase_attempts_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
     def erase_attempts_locked(id) do

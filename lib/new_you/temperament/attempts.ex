@@ -148,6 +148,44 @@ if Mix.env() == :test do
     def read_external_delivered_report(credentials, delivery_id),
       do: read_delivery_source(credentials, delivery_id, :external, :report)
 
+    @doc """
+    Read-only current neutral TEST same-bundle choice qualification inside
+    the selection owner's transaction. The actual source, both original rights,
+    publication, canonical session, Privacy and delivery are checked; no
+    choice or caller-supplied authority is accepted.
+    """
+    def profile_choice_authority_locked(credentials, purchase, delivery) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials),
+           true <- uuid?(purchase) and uuid?(delivery),
+           {:ok, {recipient, :bundle}} <- Entitlements.locked_declaration_source(purchase),
+           {:ok,
+            %NewYou.Temperament.AssessmentAvailability{
+              attempt_id: id,
+              purchase_id: ^purchase,
+              recipient_id: ^recipient
+            }} <-
+             Ash.get(NewYou.Temperament.AssessmentAvailability, delivery, authorize?: false),
+           {:ok, %{purchase_id: ^purchase, recipient_id: ^recipient} = row, right, binding} <-
+             delivery_authority(credentials, id, :neutral),
+           :ok <- profile_choice_authority(credentials, recipient, row, right, binding, delivery) do
+        {:ok, recipient}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp profile_choice_authority(credentials, recipient, row, right, binding, delivery) do
+      with :allowed <- SyntheticSuppression.declaration_status_locked(recipient),
+           %{delivery_ref: ^delivery} <-
+             read_delivery_owner(:neutral, :metadata, credentials, row, right, binding, delivery),
+           :ok <- authorize(credentials, recipient),
+           :allowed <- SyntheticSuppression.declaration_status_locked(recipient) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
     defp read_delivery_source(credentials, delivery_id, scope, projection) do
       # A nested availability acknowledgement is not a durable fact in either
       # owner scope: rollback or a deferred database guard can still reject it.

@@ -1,7 +1,7 @@
 defmodule NewYou.Temperament.Declarations do
   @moduledoc false
 
-  alias NewYou.Temperament.{Declaration, ProfileSelection}
+  alias NewYou.Temperament.{CurrentProfileSelection, Declaration, ProfileSelection}
   require Ash.Query
 
   @unavailable {:error, :profile_unavailable}
@@ -75,18 +75,26 @@ defmodule NewYou.Temperament.Declarations do
   # Resolve the global winner first. A different source never reveals an
   # earlier selection as current, even when that source remains exercisable.
   defp current_profile(recipient, purchase) do
-    query = Ash.Query.filter(ProfileSelection, recipient_id == ^recipient)
-
-    case latest(query) do
+    case current_choice(recipient) do
       {:ok, nil} ->
         {:ok, nil}
 
-      {:ok, choice} ->
-        with {:ok, row} <- owned(recipient, purchase, choice.declaration_id),
+      {:ok, %ProfileSelection{choice_kind: kind} = choice} when kind in [:legacy, :keep] ->
+        with {:ok, %Declaration{} = row} <- owned(recipient, purchase, choice.declaration_id),
              do: {:ok, profile(row)}
 
-      error ->
-        error
+      _ ->
+        @unavailable
+    end
+  end
+
+  defp current_choice(recipient) do
+    with {:ok, current} <-
+           Ash.get(CurrentProfileSelection, recipient, authorize?: false, error?: false) do
+      case current do
+        nil -> {:ok, nil}
+        %{selection_id: id} -> Ash.get(ProfileSelection, id, authorize?: false)
+      end
     end
   end
 
@@ -113,13 +121,247 @@ defmodule NewYou.Temperament.Declarations do
 
     case Ash.read_one(query, authorize?: false) do
       {:ok, nil} -> Ash.create(resource, attrs, action: action, authorize?: false)
-      {:ok, row} -> if Map.take(row, Map.keys(attrs)) == attrs, do: {:ok, row}, else: @unavailable
+      {:ok, row} -> if replay_matches?(row, action, attrs), do: {:ok, row}, else: @unavailable
       _ -> @unavailable
     end
   end
 
+  defp replay_matches?(%ProfileSelection{choice_kind: kind}, :select_profile, _)
+       when kind != :legacy, do: false
+
+  defp replay_matches?(row, _, attrs), do: Map.take(row, Map.keys(attrs)) == attrs
+
   # Only the isolated TEST adapter has an approved source and purpose.
   if Mix.env() == :test do
+    alias NewYou.Temperament.ProfileChoiceBinding
+
+    @doc "Read the eligible explicit neutral TEST offer or exact current selected source."
+    def profile_choice(credentials, purchase, delivery),
+      do: choice_transaction(credentials, purchase, delivery, :offer)
+
+    @doc "Deliberately confirm an eligible current neutral TEST offer or keep its declared incumbent."
+    def confirm_profile_choice(
+          credentials,
+          purchase,
+          delivery,
+          %{operation_id: op, incumbent_ref: incumbent, choice: choice} = input
+        )
+        when map_size(input) == 3 and choice in [:digital, :keep] and is_integer(incumbent) and
+               incumbent > 0 and incumbent <= 9_223_372_036_854_775_807 do
+      if uuid?(op),
+        do: choice_transaction(credentials, purchase, delivery, {:confirm, input}),
+        else: @unavailable
+    end
+
+    def confirm_profile_choice(_, _, _, _), do: @unavailable
+
+    defp choice_transaction(credentials, purchase, delivery, operation) do
+      if not Ash.DataLayer.in_transaction?(Declaration) and uuid?(purchase) and uuid?(delivery) do
+        transact_choice(credentials, purchase, delivery, operation)
+      else
+        @unavailable
+      end
+    end
+
+    defp transact_choice(credentials, purchase, delivery, operation) do
+      run = fn -> choice_locked(credentials, purchase, delivery, operation) end
+
+      case NewYou.Repo.without_query_telemetry(fn -> Ash.transact(Declaration, run) end) do
+        {:ok, %{} = projection} -> {:ok, projection}
+        _ -> @unavailable
+      end
+    end
+
+    defp choice_locked(credentials, purchase, delivery, operation) do
+      with {:ok, recipient} <-
+             NewYou.Temperament.Attempts.profile_choice_authority_locked(
+               credentials,
+               purchase,
+               delivery
+             ),
+           %{} = projection <- apply_choice(operation, recipient, purchase, delivery),
+           :ok <- choice_checkpoint(operation),
+           {:ok, ^recipient} <-
+             NewYou.Temperament.Attempts.profile_choice_authority_locked(
+               credentials,
+               purchase,
+               delivery
+             ) do
+        projection
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp choice_checkpoint(:offer), do: :ok
+
+    defp choice_checkpoint({:confirm, _}) do
+      :telemetry.execute([:new_you, :temperament, :profile_choice, :checkpoint], %{count: 1}, %{
+        stage: :before_current_recheck
+      })
+    end
+
+    defp apply_choice(:offer, recipient, purchase, delivery) do
+      case current_choice(recipient) do
+        {:ok, %ProfileSelection{} = current} ->
+          choice_projection(current, recipient, purchase, delivery)
+
+        _ ->
+          @unavailable
+      end
+    end
+
+    defp apply_choice({:confirm, %{operation_id: op} = input}, recipient, purchase, delivery) do
+      with {:ok, %ProfileSelection{} = current} <- current_choice(recipient),
+           {:ok, prior} <- selection_operation(recipient, op) do
+        case prior do
+          nil ->
+            establish_choice(current, recipient, purchase, delivery, input)
+
+          %ProfileSelection{} = row ->
+            replay_choice(row, current, recipient, purchase, delivery, input)
+        end
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp selection_operation(recipient, op) do
+      ProfileSelection
+      |> Ash.Query.filter(recipient_id == ^recipient and operation_id == ^op)
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp establish_choice(
+           %{id: incumbent_id, choice_kind: :legacy, declaration_id: declaration_id},
+           recipient,
+           purchase,
+           delivery,
+           %{incumbent_ref: incumbent_id, choice: kind, operation_id: op}
+         ) do
+      with {:ok, %Declaration{}} <- owned(recipient, purchase, declaration_id),
+           attrs <- choice_attrs(kind, recipient, declaration_id, delivery, op),
+           {:ok, row} <- append(ProfileSelection, :confirm_profile, attrs),
+           {:ok, _} <-
+             Ash.create(
+               ProfileChoiceBinding,
+               %{
+                 selection_id: row.id,
+                 incumbent_id: incumbent_id,
+                 offer_id: delivery,
+                 recipient_id: recipient
+               },
+               action: :bind,
+               authorize?: false
+             ),
+           {:ok, %ProfileSelection{id: id} = current} when id == row.id <-
+             current_choice(recipient) do
+        choice_projection(current, recipient, purchase, delivery)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp establish_choice(_, _, _, _, _), do: @unavailable
+
+    defp choice_attrs(:digital, recipient, _, delivery, op),
+      do: %{
+        recipient_id: recipient,
+        operation_id: op,
+        choice_kind: :digital,
+        declaration_id: nil,
+        availability_id: delivery
+      }
+
+    defp choice_attrs(:keep, recipient, declaration, _, op),
+      do: %{
+        recipient_id: recipient,
+        operation_id: op,
+        choice_kind: :keep,
+        declaration_id: declaration,
+        availability_id: nil
+      }
+
+    defp replay_choice(
+           %ProfileSelection{id: id, choice_kind: kind} = row,
+           %ProfileSelection{id: id},
+           recipient,
+           purchase,
+           delivery,
+           %{incumbent_ref: incumbent, choice: kind}
+         )
+         when kind in [:digital, :keep] do
+      with {:ok,
+            %ProfileChoiceBinding{
+              recipient_id: ^recipient,
+              incumbent_id: ^incumbent,
+              offer_id: ^delivery
+            }} <-
+             Ash.get(ProfileChoiceBinding, id, authorize?: false),
+           {:ok,
+            %ProfileSelection{
+              recipient_id: ^recipient,
+              choice_kind: :legacy,
+              declaration_id: declared
+            }} <-
+             Ash.get(ProfileSelection, incumbent, authorize?: false),
+           {:ok, %Declaration{}} <- owned(recipient, purchase, declared) do
+        choice_projection(row, recipient, purchase, delivery)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp replay_choice(_, _, _, _, _, _), do: @unavailable
+
+    defp choice_projection(
+           %ProfileSelection{
+             id: id,
+             recipient_id: recipient,
+             choice_kind: kind,
+             declaration_id: declared
+           },
+           recipient,
+           purchase,
+           delivery
+         )
+         when kind in [:legacy, :keep] do
+      case owned(recipient, purchase, declared) do
+        {:ok, %Declaration{} = row} ->
+          projection = %{
+            selection_ref: id,
+            source: :declared,
+            declaration: profile(row),
+            delivery_ref: delivery
+          }
+
+          choice_recommendation(kind, projection)
+
+        _ ->
+          @unavailable
+      end
+    end
+
+    defp choice_projection(
+           %ProfileSelection{
+             id: id,
+             recipient_id: recipient,
+             choice_kind: :digital,
+             availability_id: delivery
+           },
+           recipient,
+           _,
+           delivery
+         ),
+         do: %{selection_ref: id, source: :digital, delivery_ref: delivery}
+
+    defp choice_projection(_, _, _, _), do: @unavailable
+
+    defp choice_recommendation(:legacy, projection),
+      do: Map.put(projection, :recommendation, :digital_recorded_provenance)
+
+    defp choice_recommendation(:keep, projection), do: projection
+
     defp authorized(credentials, purchase, operation) do
       run = fn -> apply_locked(credentials, purchase, operation) end
 
