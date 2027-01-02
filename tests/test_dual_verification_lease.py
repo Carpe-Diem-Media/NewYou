@@ -1096,13 +1096,15 @@ class DualLeaseTests(TestCase):
                "wrong-source","wrong-lease-record","wrong-generation-owner","ambiguous-owner","ambiguous-lease",
                "malformed-registry","unpublished-registry","later-transition","wrong-terminal","bad-time",
                "allocation","focus-allocation","work","extra-evidence","bad-preflight","bad-paging",
-               "missing-launch","wrong-launch","pending-receipt","canonical-receipt","evidence-rebound","launch-rebound","row-rebound","mode-rebound","lock-rebound")
+               "missing-launch","wrong-launch","pending-receipt","canonical-receipt","evidence-rebound","launch-rebound","row-rebound","mode-rebound","lock-rebound","common-rebound","engine-rebound","lane-rebound","admission-rebound","lock-permissions")
         for case in cases:
             with self.subTest(case=case),TemporaryDirectory() as temporary:
                 root=Path(temporary);(root/dual.COMMON).touch(mode=0o600)
                 (root/dual.SUBDIR).mkdir(mode=0o700);current=mode(root);dual.write_json(root/dual.JOURNAL,current)
                 registry=root/"engine";registry.mkdir(mode=0o700)
                 handoff=root/"handoff";handoff.mkdir(mode=0o700);(handoff/"lock").touch(mode=0o600)
+                engine_lock=root/"engine.lock";engine_lock.touch(mode=0o600)
+                port_checks=[]
                 dot=row("dot",status="quarantined",focus=[["mise","exec","--","devcore-project","run","test","--","mix","test","test/example_test.exs"]])
                 state=engine_record(dot);generation=state["generation"]
                 state.update(allocations=[],state="cancelled",cleanup="clean",failure="interrupted",
@@ -1152,6 +1154,7 @@ class DualLeaseTests(TestCase):
                         if case==key and pid==owner[1]:return owner
                     return None
                 def port_absence(value,port):
+                    port_checks.append(port)
                     if case=="occupied-port":raise OSError("owned port occupied")
                     if case=="evidence-rebound":
                         # Equivalent JSON data with different bytes; the proof
@@ -1160,16 +1163,20 @@ class DualLeaseTests(TestCase):
                     if case=="launch-rebound":launch_path.write_bytes(launch_path.read_bytes()+b" ")
                     if case=="row-rebound":dual.write_row(root,current,dict(dot,seed=18))
                     if case=="mode-rebound":dual.write_json(root/dual.JOURNAL,dict(current,mode="a"*32))
-                    if case=="lock-rebound":
-                        (handoff/"lock").rename(handoff/"old-lock")
-                        (handoff/"lock").touch(mode=0o600)
+                    if len(port_checks)==8:
+                        rebound={"lock-rebound":handoff/"lock","common-rebound":root/dual.COMMON,
+                                 "engine-rebound":engine_lock,"lane-rebound":root/dual.SUBDIR/"dot.lock",
+                                 "admission-rebound":root/dual.SUBDIR/"admission.lock"}.get(case)
+                        if rebound is not None:
+                            rebound.rename(rebound.with_suffix(".old"));rebound.touch(mode=0o600)
+                        if case=="lock-permissions":(handoff/"lock").chmod(0o644)
 
                 with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
                       patch.object(dual,"engine_registry_root",return_value=registry),
                       patch.object(dual,"cancelled_handoff_path",return_value=handoff),
                       patch.object(legacy,"identity",side_effect=identity),
                       patch.object(legacy,"boot_identity",return_value="12345678-1234-1234-1234-123456789abc" if case=="different-boot" else BOOT),
-                      patch.object(dual,"engine_operation_lock",return_value=nullcontext()),
+                      patch.object(dual,"engine_operation_lock_path",return_value=engine_lock),
                       patch.object(dual,"executable",side_effect=ValueError("pin") if case=="wrong-pin" else None),
                       patch.object(dual,"scope_absent",side_effect=ValueError("scope") if case=="populated-scope" else None),
                       patch.object(legacy,"docker_absent",return_value=case!="docker-present") as docker,

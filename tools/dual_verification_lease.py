@@ -954,15 +954,19 @@ def engine_registry_root():
     return state_root().parent/"devcore-verification-v1"
 
 
-@contextmanager
-def engine_operation_lock(*,shared):
-    """Same install inode, held throughout outer preparation and cleanup."""
+def engine_operation_lock_path():
     home=account_home()
     path=home/".local/bin"
     info=path.lstat()
     require(stat.S_ISDIR(info.st_mode) and path.resolve()==path and info.st_uid==os.getuid()
             and info.st_mode&0o022==0,"unsafe DevCore installation directory")
-    target=path/".devcore-project-operation.lock"
+    return path/".devcore-project-operation.lock"
+
+
+@contextmanager
+def engine_operation_lock(*,shared):
+    """Same install inode, held throughout outer preparation and cleanup."""
+    target=engine_operation_lock_path()
     fd=os.open(target,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
     try:
         lock_info=os.fstat(fd)
@@ -1559,6 +1563,12 @@ def cancelled_before_allocation_evidence(row,generation,handoff):
     return launch_bytes,state_bytes,preflight_bytes
 
 
+def current_private_lock(path,fd):
+    """The still-held descriptor must own the same private named inode."""
+    opened=os.fstat(fd);named=path.lstat()
+    return legacy.private_file(opened) and legacy.private_file(named) and os.path.samestat(opened,named)
+
+
 def recover_cancelled_before_allocation(lane,lease_id,generation):
     """Explicit release-only recovery; retain ordinary unknown-drain denial.
 
@@ -1568,24 +1578,28 @@ def recover_cancelled_before_allocation(lane,lease_id,generation):
     require(lane in LANES and legacy.identifier(lease_id) and legacy.identifier(generation),
             "invalid exact cancelled recovery target")
     root=directory(state_root());mode_record(root)
-    with file_lock(root/COMMON,shared=True):
+    common_lock=root/COMMON
+    with file_lock(common_lock,shared=True) as common_fd:
         mode=mode_record(root);observed=read_row(root,mode,lane)
         require(observed is not None and observed["lease"]==lease_id,"cancelled recovery target differs")
         handoff=cancelled_handoff_path(observed)
         lane_lock=root/SUBDIR/(lane+".lock")
-        with file_lock(handoff/"lock") as handoff_fd,file_lock(lane_lock) as lane_fd,engine_operation_lock(shared=True):
+        engine_lock=engine_operation_lock_path()
+        admission_lock=root/SUBDIR/"admission.lock"
+        with file_lock(handoff/"lock") as handoff_fd,file_lock(lane_lock) as lane_fd,engine_operation_lock(shared=True) as engine_fd:
             row=read_row(root,mode,lane)
             require(row==observed and mode_record(root)==mode,"cancelled recovery target changed")
             executable(mode["pin"])
             proof=cancelled_before_allocation_evidence(row,generation,handoff)
-            with file_lock(root/SUBDIR/"admission.lock",wait=1):
+            with file_lock(admission_lock,wait=1) as admission_fd:
                 require(read_row(root,mode,lane)==row and mode_record(root)==mode
                         and cancelled_handoff_path(row)==handoff,"cancelled recovery authority changed")
                 executable(mode["pin"])
                 require(cancelled_before_allocation_evidence(row,generation,handoff)==proof
                         and read_row(root,mode,lane)==row and mode_record(root)==mode
-                        and os.path.samestat(os.fstat(handoff_fd),(handoff/"lock").lstat())
-                        and os.path.samestat(os.fstat(lane_fd),lane_lock.lstat()),
+                        and all(current_private_lock(path,fd) for path,fd in (
+                            (common_lock,common_fd),(handoff/"lock",handoff_fd),(lane_lock,lane_fd),
+                            (engine_lock,engine_fd),(admission_lock,admission_fd))),
                         "cancelled recovery evidence changed before release")
                 row["operation"].update(phase="clean",generation=generation)
                 row.update(status="clean",drained=True)
