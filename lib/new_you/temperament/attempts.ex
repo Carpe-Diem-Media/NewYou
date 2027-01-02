@@ -88,6 +88,25 @@ if Mix.env() == :test do
     def submit_attempt(_, _, _), do: @denied
     def recover_submission(credentials, id), do: current(id, {:recover_submission, credentials})
 
+    @doc "Freeze only exact complete persisted choices of the recipient-bound external TEST source."
+    def submit_external_attempt(
+          credentials,
+          id,
+          %{binding: binding, locale: locale, revision: revision, operation_id: operation} = input
+        )
+        when map_size(input) == 4 and locale in ["en", "af"] and is_integer(revision) and
+               revision >= 0 do
+      if bounded?(credentials, binding) and uuid?(operation),
+        do: current(id, {:external, {{:submit, input}, credentials}}),
+        else: @denied
+    end
+
+    def submit_external_attempt(_, _, _), do: @denied
+
+    @doc "Recover the same immutable raw external TEST result under live exact recipient authority."
+    def recover_external_submission(credentials, id),
+      do: current(id, {:external, {:recover_submission, credentials}})
+
     def participant_assessment(credentials, locale, view)
         when locale in ["en", "af"] and view in [:home, :screen] do
       if credentials?(credentials),
@@ -529,6 +548,18 @@ if Mix.env() == :test do
       if open?(row, at) and right.claim_id == row.claim_id, do: view(row, binding), else: @denied
     end
 
+    defp perform({:external, {{:submit, input}, credentials}}, row, binding, _, right),
+      do:
+        Submissions.accept_external(row, binding, right, input, &now/0, fn ->
+          external_submission_authority(credentials, row, binding)
+        end)
+
+    defp perform({:external, {:recover_submission, credentials}}, row, binding, _, right),
+      do:
+        Submissions.recover_external(row, binding, right, fn ->
+          external_submission_authority(credentials, row, binding)
+        end)
+
     defp perform({:external, operation}, row, binding, at, right),
       do: perform(operation, row, binding, at, right)
 
@@ -616,6 +647,23 @@ if Mix.env() == :test do
       with :ok <- authorize(credentials, row.recipient_id),
            {:ok, ^binding} <- Publications.pinned(row),
            do: :ok
+    end
+
+    # Existing original purchase/right, publication, Account/Privacy and
+    # Attempt locks are held. Revalidate the live exact external owner receipt
+    # and original claim, never fall back to generic neutral authority.
+    defp external_submission_authority(credentials, row, binding) do
+      with {:ok, %{id: right_id, recipient_id: recipient, claim_id: claim} = right} <-
+             Entitlements.locked_attempt_source(row.purchase_id),
+           true <-
+             right_id == row.right_id and recipient == row.recipient_id and
+               not is_nil(claim) and claim == row.claim_id,
+           {:ok, ^binding} <- Publications.pinned_external_attempt(row, right),
+           :ok <- authorize(credentials, row.recipient_id) do
+        :ok
+      else
+        _ -> @denied
+      end
     end
 
     defp expiry_projection(:screen, row), do: %{state: :expired, id: row.id}

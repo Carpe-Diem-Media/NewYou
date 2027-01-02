@@ -14,6 +14,8 @@ if Mix.env() == :test do
       Attempt,
       Candidate,
       CandidatePackage,
+      ExternalAssessmentParticipant,
+      PresentedQuestions,
       Progress,
       UnitScoring
     }
@@ -22,32 +24,33 @@ if Mix.env() == :test do
 
     @denied {:error, :unavailable}
 
-    def accept(row, binding, right, request, clock, reauthorize) do
+    def accept(row, binding, right, request, clock, reauthorize),
+      do: accept_source(row, binding, right, request, clock, reauthorize, :neutral)
+
+    @doc "Internal owner-only external recipient freeze using the same immutable Commerce cutoff."
+    def accept_external(row, binding, right, request, clock, reauthorize),
+      do: accept_source(row, binding, right, request, clock, reauthorize, {:external, right})
+
+    defp accept_source(row, binding, right, request, clock, reauthorize, source_scope) do
       with true <- Ash.DataLayer.in_transaction?(Attempt),
            true <- owns_claim?(row, right),
            true <-
              request.binding == binding and request.locale == row.locale and
                request.revision == row.revision do
         if is_nil(row.accepted_at) do
-          freeze(row, binding, request.operation_id, clock, reauthorize)
+          freeze(row, binding, request.operation_id, clock, reauthorize, source_scope)
         else
-          replay(row, binding, request.operation_id, reauthorize)
+          replay(row, binding, request.operation_id, reauthorize, source_scope)
         end
       else
         _ -> @denied
       end
     end
 
-    defp freeze(row, binding, operation, clock, reauthorize) do
+    defp freeze(row, binding, operation, clock, reauthorize, source_scope) do
       with true <- NewYou.Temperament.Attempts.open?(row, clock.()),
-           {:ok, candidate, method, expected} <- method_context(row, binding),
-           :ok <-
-             NewYou.Temperament.PresentedQuestions.validate_complete(
-               candidate.subject,
-               binding,
-               row.locale,
-               Progress.view(row, binding)
-             ),
+           {:ok, candidate, method, expected} <- method_context(row, binding, source_scope),
+           :ok <- complete_choices(candidate, row, binding, source_scope),
            {:ok, _} <- score(row, method, expected),
            :ok <- reauthorize.(),
            at = clock.(),
@@ -70,12 +73,12 @@ if Mix.env() == :test do
       end
     end
 
-    defp replay(row, binding, operation, reauthorize) do
+    defp replay(row, binding, operation, reauthorize, source_scope) do
       with true <-
              method_pinned?(row) and row.submission_operation_id == operation and
                row.frozen_revision == row.revision and
                row.frozen_candidate_digest == binding.digest,
-           {:ok, _, _, expected} <- method_context(row, binding),
+           {:ok, _, _, expected} <- method_context(row, binding, source_scope),
            true <- pin_matches?(row, expected),
            :ok <-
              AssessmentAdmissions.verify_ordinary_cutoff_locked(
@@ -99,7 +102,14 @@ if Mix.env() == :test do
         accepted_at: row.accepted_at
       }
 
-    def recover(row, binding, right, reauthorize) do
+    def recover(row, binding, right, reauthorize),
+      do: recover_source(row, binding, right, reauthorize, :neutral)
+
+    @doc "Internal owner-only exact immutable raw result recovery for the external receipt."
+    def recover_external(row, binding, right, reauthorize),
+      do: recover_source(row, binding, right, reauthorize, {:external, right})
+
+    defp recover_source(row, binding, right, reauthorize, source_scope) do
       with true <- Ash.DataLayer.in_transaction?(Attempt),
            true <- owns_claim?(row, right) and method_pinned?(row),
            true <-
@@ -110,7 +120,7 @@ if Mix.env() == :test do
                row.right_id,
                row.claim_id
              ),
-           {:ok, candidate, method, expected} <- method_context(row, binding),
+           {:ok, candidate, method, expected} <- method_context(row, binding, source_scope),
            true <- pin_matches?(row, expected),
            {:ok, previous} <- read_result(row.id) do
         prepare_or_ack(previous, row, candidate.version, method, expected, reauthorize)
@@ -201,12 +211,13 @@ if Mix.env() == :test do
       }
     end
 
-    defp method_context(row, binding) do
+    defp method_context(row, binding, source_scope) do
       with {:ok, %Candidate{} = candidate} <-
              Ash.get(Candidate, row.candidate_id, authorize?: false),
            true <-
              candidate.id == binding.id and candidate.digest == binding.digest and
                candidate.version == binding.version and candidate.author_id == row.author_id,
+           true <- source_allowed?(candidate, row, binding, source_scope),
            {:ok, digest} <-
              CandidatePackage.validate_application(candidate.subject, candidate.author_id),
            true <- digest == binding.digest,
@@ -219,6 +230,27 @@ if Mix.env() == :test do
         _ -> @denied
       end
     end
+
+    defp source_allowed?(%{subject: %{"source" => "neutral-test-v1"}}, _, _, :neutral), do: true
+
+    defp source_allowed?(candidate, row, binding, {:external, right}),
+      do:
+        ExternalAssessmentParticipant.same_attempt_right?(row, right) and
+          ExternalAssessmentParticipant.allowed?(candidate, binding, right, row.locale)
+
+    defp source_allowed?(_, _, _, _), do: false
+
+    defp complete_choices(candidate, row, binding, :neutral),
+      do:
+        PresentedQuestions.validate_complete(
+          candidate.subject,
+          binding,
+          row.locale,
+          Progress.view(row, binding)
+        )
+
+    defp complete_choices(candidate, row, binding, {:external, right}),
+      do: PresentedQuestions.validate_complete_external(candidate, binding, row, right)
 
     defp score(row, method, expected),
       do:

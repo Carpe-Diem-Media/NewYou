@@ -21,8 +21,9 @@ defmodule NewYou.ExternalAssessmentFixtures do
     Application.put_env(:new_you, @registry, %{receipt["id"] => registration})
   end
 
-  def external_fixture do
+  def external_fixture(count \\ 1) when count in 1..128 do
     semantic = Map.new(Enum.zip(~w(o1 o2 o3 o4), @axes))
+    ids = Enum.map(1..count, &("q" <> Integer.to_string(&1)))
     locales = %{"en" => String.duplicate("a", 64), "af" => String.duplicate("b", 64)}
 
     method = %{
@@ -31,7 +32,7 @@ defmodule NewYou.ExternalAssessmentFixtures do
       policy: :equal_unit,
       axes: @axes,
       locale_digests: locales,
-      questions: %{"q1" => semantic}
+      questions: Map.new(ids, &{&1, semantic})
     }
 
     question = %{
@@ -43,15 +44,16 @@ defmodule NewYou.ExternalAssessmentFixtures do
     }
 
     localized = fn label ->
-      %{
-        "q1" => %{
-          "text" => label,
-          "options" =>
-            Map.new(semantic, fn {id, _axis} ->
-              {id, %{"text" => label <> " " <> id, "meaning" => id}}
-            end)
-        }
-      }
+      Map.new(ids, fn question_id ->
+        {question_id,
+         %{
+           "text" => label,
+           "options" =>
+             Map.new(semantic, fn {id, _axis} ->
+               {id, %{"text" => label <> " " <> id, "meaning" => id}}
+             end)
+         }}
+      end)
     end
 
     subject = %{
@@ -59,8 +61,8 @@ defmodule NewYou.ExternalAssessmentFixtures do
       "requirements" => ~w(methodology content en af editorial),
       "version" => 1,
       "policy" => %{"kind" => "equal-unit-v1", "axes" => @axes},
-      "scored" => ["q1"],
-      "questions" => %{"q1" => question},
+      "scored" => ids,
+      "questions" => Map.new(ids, &{&1, question}),
       "en" => localized.("Fictional external prompt EN"),
       "af" => localized.("Fictional external prompt AF"),
       "tie_breaks" => [],
