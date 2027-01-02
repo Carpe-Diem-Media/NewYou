@@ -10,11 +10,12 @@
     "WELL-368",
     "WELL-397",
     "WELL-402",
-    "WELL-599"
+    "WELL-599",
+    "WELL-603"
   ],
   "implementation_revision": {
-    "git_sha": "d6f7726b19a93c070c198b661004d28c792e39f8",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces."
+    "git_sha": "b11bfe814bdb959615b8cb8f9cbfc210042e90a0",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface."
   },
   "sources": [
     {
@@ -27,13 +28,13 @@
       "id": "attempt",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "create :start",
-      "sha256": "a42d7a2fc54b05e518286905d5496bac6fdad0ae2b8e9db7ea53f83631c080f9"
+      "sha256": "42b3535cf49a11cf930bbb35bc919174cc367cb3586092f7846c406156e50aad"
     },
     {
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "34980da4a7c0762a7da3c1529155082cd58f5bc6d21409fa9c4a54800376d950"
+      "sha256": "c17e18180716904c7bc931b142f986b644ee7f583c58a67723ab2da563d481a0"
     },
     {
       "id": "pin",
@@ -105,7 +106,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "cbb84b11b1453163368fef29b6168213fac85272611a352899cae4bff7d1aef0"
+      "sha256": "97d1628cc6e9c27da9a73613ef3bf3a3c9fecb1588b7304fd89464822077e584"
     },
     {
       "id": "restart",
@@ -292,6 +293,24 @@
       "path": "test/support/commerce/paid_fixture_bundle.ex",
       "symbol": "def with_checkout_bundle",
       "sha256": "47478871369df456ea221eece79c2c31f7de867734f90d83ea4589336229b19a"
+    },
+    {
+      "id": "freeze_storage",
+      "path": "lib/new_you/temperament/attempt.ex",
+      "symbol": "update :freeze_storage",
+      "sha256": "42b3535cf49a11cf930bbb35bc919174cc367cb3586092f7846c406156e50aad"
+    },
+    {
+      "id": "freeze_schema",
+      "path": "priv/repo/migrations/20270102051857_well603_submission_storage.exs",
+      "symbol": "attempt_frozen_submission",
+      "sha256": "6fbd2faf88027ec021f1b038054cf1ad7efe8d7a42f74dc73a461d99341e2998"
+    },
+    {
+      "id": "freeze_migration_proof",
+      "path": "test/proof/well603_submission_migration.exs",
+      "symbol": "retained Assessment submission requires forward recovery",
+      "sha256": "03ec1c6cc7c105bd74ca5b1ca934df588e75a7252484add6066671ee56e81c07"
     }
   ],
   "collaborating_domains": [
@@ -855,6 +874,37 @@
         "saved_answer_review",
         "saved_answer_review_test"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "WELL-603 stored freeze is distinct from recovery and fences old participant and worker actions",
+        "WELL-603 actual independent transactions permit one storage freeze, rollback leaves no tuple",
+        "WELL-603 storage vs edit independent transaction freeze wins",
+        "WELL-603 storage vs edit independent transaction edit wins"
+      ],
+      "proves": "Inert native row storage rejects wrong candidate, claim, revision, timing and default/ordinary authorization; stale edits, starts and legacy recovery paths cannot mutate the frozen tuple. Independent transactions arbitrate one tuple and both edit orderings; rollback keeps the original row, erasure removes it, original rights and history unchanged.",
+      "limits": "Synthetic storage-level proof only: no actual accepted submission owner, method, report/availability, recovery/consumption or W363 completion.",
+      "source_ids": [
+        "test",
+        "freeze_storage",
+        "owner"
+      ]
+    },
+    {
+      "path": "test/proof/well603_submission_migration.exs",
+      "cases": [
+        "Historical ordinary, held and expired rows",
+        "All-null/partial and time/technical-failure check",
+        "Accepted-claim uniqueness",
+        "Protected rollback with retained frozen tuple"
+      ],
+      "proves": "Actual disposable PostgreSQL migration preserves pre-existing rows, rejects invalid tuple/collision and refuses destructive rollback once frozen provenance exists.",
+      "limits": "Isolated synthetic migration data; no runtime acceptance.",
+      "source_ids": [
+        "freeze_schema",
+        "freeze_migration_proof"
+      ]
     }
   ],
   "persistence": [
@@ -925,6 +975,22 @@
         "recovery_schema",
         "populated"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20270102051857_well603_submission_storage.exs",
+      "tables": [
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "attempt_frozen_submission",
+        "accepted_at IS NOT NULL",
+        "submission_operation_id IS NOT NULL"
+      ],
+      "source_ids": [
+        "freeze_storage",
+        "freeze_schema",
+        "freeze_migration_proof"
+      ]
     }
   ],
   "follow_up_tickets": [],
@@ -971,6 +1037,18 @@
       "source_ids": [
         "credit",
         "right"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Attempt",
+      "actions": [
+        "freeze_storage"
+      ],
+      "caller_boundary": "Private TEST-only inert storage action exercised directly by bounded fixture; no Domain delegate, route, worker or real owner acceptance. Policy denies authorized ordinary callers.",
+      "source_ids": [
+        "freeze_storage",
+        "test"
       ]
     }
   ],
@@ -1031,6 +1109,15 @@
         "participant_transport",
         "participant_live",
         "owner"
+      ]
+    },
+    {
+      "summary": "A stored frozen tuple is not a technical-failure observation. Ordinary editable actions, expiry, warning, reconciliation and status fail closed for it; no public or worker acceptance path. Existing owner-bound attempt erasure and identity nonempty fencing include the same row.",
+      "source_ids": [
+        "attempt",
+        "owner",
+        "freeze_storage",
+        "test"
       ]
     }
   ],
@@ -1128,9 +1215,10 @@
   ],
   "safe_extensions": [
     {
-      "summary": "Keep final submission, cutoff arbitration, scoring, delivery and consumption outside this lifecycle.",
+      "summary": "Keep actual final submission, cutoff arbitration, scoring, delivery and consumption outside this lifecycle until full T02 owner integration. Inert private storage is not admission or report preparation.",
       "source_ids": [
-        "attempt"
+        "attempt",
+        "freeze_storage"
       ]
     }
   ],
@@ -1199,7 +1287,7 @@
         "from_state": "active",
         "to_state": "expired",
         "guards": [
-          "Deadline reached without technical recovery"
+          "Deadline reached without technical recovery or a stored pending submission tuple"
         ],
         "side_effects": [
           "Close inbox access and release only the matching live cycle. Leave unclaimed and ended rights unchanged."
@@ -1343,6 +1431,7 @@
     "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate.",
     "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled.",
     "WELL-402 consumes only explicitly supplied fictional progress; no staff or participant surface, new read, action, submission, scoring, report or proof of authority is mounted.",
-    "WELL-599 is additional linked TEST-only composition evidence; it does not reopen the original Done scopes, establish participant consent beyond the existing synthetic purpose fixture, prove human/browser or staff UI acceptance, or authorize official methodology, report, release or real paid delivery."
+    "WELL-599 is additional linked TEST-only composition evidence; it does not reopen the original Done scopes, establish participant consent beyond the existing synthetic purpose fixture, prove human/browser or staff UI acceptance, or authorize official methodology, report, release or real paid delivery.",
+    "WELL-603 is TEST-only storage substrate and migration proof, not WELL-363 native accepted submit, authority, complete report or delivery. Current participant and worker routes cannot invoke freeze_storage. Scoring pin and complete required selections, current purpose/correction/authority, durable fulfilment processing and actual acceptance clock require the later W363 owner composition."
   ]
 }
