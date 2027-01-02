@@ -8,6 +8,10 @@ defmodule NewYou.Content do
     resource CandidateReview
     resource NewYou.Content.CandidateApproval
     resource NewYou.Content.AssessmentPublication
+    resource NewYou.Content.AssessmentInterpretation
+    resource NewYou.Content.AssessmentInterpretationReview
+    resource NewYou.Content.AssessmentInterpretationApproval
+    resource NewYou.Content.AssessmentInterpretationPublication
   end
 
   if Mix.env() in [:dev, :test] do
@@ -34,7 +38,8 @@ defmodule NewYou.Content do
     publishers = Ash.Query.filter(NewYou.Content.AssessmentPublication, actor_id in ^ids)
 
     with {:ok, false} <- Ash.exists(publishers, authorize?: false),
-         {:ok, false} <- Ash.exists(query, authorize?: false) do
+         {:ok, false} <- Ash.exists(query, authorize?: false),
+         :ok <- empty_interpretation_scope(ids) do
       {:ok,
        %{
          "candidate_id" => candidate,
@@ -46,5 +51,23 @@ defmodule NewYou.Content do
       _ ->
         {:error, :content_scope_unavailable}
     end
+  end
+
+  defp empty_interpretation_scope(ids) do
+    queries = [
+      Ash.Query.filter(NewYou.Content.AssessmentInterpretation, author_id in ^ids),
+      Ash.Query.filter(
+        NewYou.Content.AssessmentInterpretationReview,
+        author_id in ^ids or actor_id in ^ids
+      ),
+      Ash.Query.filter(
+        NewYou.Content.AssessmentInterpretationPublication,
+        author_id in ^ids or actor_id in ^ids
+      )
+    ]
+
+    if Enum.all?(queries, &(Ash.exists(&1, authorize?: false) == {:ok, false})),
+      do: :ok,
+      else: {:error, :content_scope_unavailable}
   end
 end

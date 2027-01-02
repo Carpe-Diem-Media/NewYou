@@ -87,6 +87,7 @@ if Mix.env() == :test do
 
     def submit_attempt(_, _, _), do: @denied
     def recover_submission(credentials, id), do: current(id, {:recover_submission, credentials})
+    def recover_report(credentials, id), do: current(id, {:recover_report, credentials})
 
     @doc "Freeze only exact complete persisted choices of the recipient-bound external TEST source."
     def submit_external_attempt(
@@ -611,6 +612,12 @@ if Mix.env() == :test do
     defp perform({:recover_submission, credentials}, row, binding, _, right),
       do:
         Submissions.recover(row, binding, right, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+
+    defp perform({:recover_report, credentials}, row, binding, _, right),
+      do:
+        Submissions.prepare_report(row, binding, right, fn ->
           submission_authority(credentials, row, binding)
         end)
 

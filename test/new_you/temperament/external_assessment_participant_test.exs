@@ -552,6 +552,29 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
                    Temperament.recover_external_submission(credentials, attempt.id)
 
           assert result(attempt) == actual
+
+          # WELL-613 is the neutral fictional report owner only. Even an
+          # accepted external result with a current receipt cannot invoke it.
+          original_history =
+            Ash.get!(NewYou.Temperament.AssessmentDeliveryEvidence, p.account_id,
+              authorize?: false
+            )
+
+          assert @denied = Temperament.recover_report(credentials, attempt.id)
+
+          assert [] ==
+                   NewYou.Temperament.AssessmentReport
+                   |> Ash.Query.filter(result_id == ^actual.id)
+                   |> Ash.read!(authorize?: false)
+
+          assert result(attempt) == actual
+          assert cutoff(paid) == receipt.accepted_at and reload(right) == claimed
+
+          assert original_history ==
+                   Ash.get!(NewYou.Temperament.AssessmentDeliveryEvidence, p.account_id,
+                     authorize?: false
+                   )
+
           assert @denied = Temperament.recover_external_submission(other.credentials, attempt.id)
           Application.delete_env(:new_you, @registry)
           assert @denied = Temperament.recover_external_submission(credentials, attempt.id)

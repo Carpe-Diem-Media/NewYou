@@ -15,6 +15,7 @@ defmodule NewYou.Temperament do
     resource AssessmentDeliveryEvidence
     resource NewYou.Temperament.Attempt
     resource NewYou.Temperament.AssessmentResult
+    resource NewYou.Temperament.AssessmentReport
     resource Declaration
     resource ProfileSelection
     resource NewYou.Temperament.Candidate
@@ -85,6 +86,10 @@ defmodule NewYou.Temperament do
     @doc "Recover the exact frozen TEST result without exposing raw output or paid availability."
     @spec recover_submission(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate recover_submission(credentials, id), to: NewYou.Temperament.Attempts
+
+    @doc "Prepare one immutable fictional TEST report from its already accepted result and exact approved interpretation."
+    @spec recover_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate recover_report(credentials, id), to: NewYou.Temperament.Attempts
 
     @doc "Minimum source fact for the original Commerce cutoff transaction only."
     @spec accepted_submission_cutoff_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
