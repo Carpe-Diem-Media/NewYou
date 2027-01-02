@@ -7,7 +7,7 @@
     "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "1c095f71b33d9628c11ef1002a1d119e952821a5",
+    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
     "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface."
   },
   "authoritative_domain": "Health",
@@ -602,7 +602,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
     },
     {
       "id": "session",
