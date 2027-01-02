@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "git_sha": "f3dc677ec89eea6315e8bcdd1000533b84dd6f89",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "Temperament",
@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
+      "sha256": "c9c1c1204e4b4e2cccbbf99fa223c931c02c31c90788c82873a72a50af59f2ed"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
+      "sha256": "c9c1c1204e4b4e2cccbbf99fa223c931c02c31c90788c82873a72a50af59f2ed"
     },
     {
       "id": "actions",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
+      "sha256": "c9c1c1204e4b4e2cccbbf99fa223c931c02c31c90788c82873a72a50af59f2ed"
     },
     {
       "id": "browser",

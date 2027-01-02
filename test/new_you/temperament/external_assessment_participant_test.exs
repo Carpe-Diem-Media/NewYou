@@ -5794,6 +5794,328 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     NewYou.Proof.P815Port.run(program, args, payload, 60_000)
   end
 
+  defp external_labels_fixture(locale, run) do
+    w625_source_fixture(locale, 2, run, fn next ->
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        refute paid.recipient.account_id == paid.payer.account_id
+        next.(paid)
+      end)
+    end)
+  end
+
+  defp external_labels_delivery(context) do
+    Temperament.deliver_external_report(
+      context.p.credentials,
+      context.attempt.id,
+      context.operation,
+      context.authority
+    )
+  end
+
+  defp external_labels_expected("en"),
+    do: %{
+      locale: "en",
+      rows: [
+        {"Fictional external prompt EN", "Fictional external prompt EN o1"},
+        {"Fictional external prompt EN", "Fictional external prompt EN o2"}
+      ]
+    }
+
+  defp external_labels_expected("af"),
+    do: %{
+      locale: "af",
+      rows: [
+        {"Fictional external prompt AF", "Fictional external prompt AF o1"},
+        {"Fictional external prompt AF", "Fictional external prompt AF o2"}
+      ]
+    }
+
+  for {locale, withdrawal} <- [{"en", :interpretation}, {"af", :candidate}] do
+    @retained_external_locale locale
+    @retained_external_withdrawal withdrawal
+    test "WELL-633 exact own original committed #{@retained_external_locale} external labels only, current receipt and no annual re-gate" do
+      locale = @retained_external_locale
+
+      external_labels_fixture(locale, fn f, paid, _, binding, entry, right ->
+        p = paid.recipient
+        context = external_delivery_restart_context(f, p, binding, entry, right)
+        expected = external_labels_expected(locale)
+        assert @denied = Temperament.read_external_delivered_answers(p.credentials, uuid())
+
+        assert @denied =
+                 Temperament.read_external_delivered_answers(p.credentials, context.attempt.id)
+
+        # A genuinely provisional delivery acknowledgement must not disclose its
+        # labels in the same enclosing transaction. Rollback leaves no availability.
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   assert {:ok, %{delivery_ref: id}} = external_labels_delivery(context)
+                   assert @denied = Temperament.read_external_delivered_answers(p.credentials, id)
+                   send(self(), :external_labels_rollback)
+                   Ash.DataLayer.rollback(Attempt, :external_labels_cut)
+                 end)
+
+        assert_receive :external_labels_rollback
+        assert_external_delivery_pending(context)
+        assert {:ok, receipt} = external_labels_delivery(context)
+        id = receipt.delivery_ref
+        committed = external_delivery_committed(context, id)
+        assert committed.row.revision == 2 and committed.row.frozen_revision == 2
+        read = fn -> Temperament.read_external_delivered_answers(p.credentials, id) end
+        assert {:ok, ^expected} = read.()
+        assert {:ok, ^expected} = P805.independent_fixture_task(read) |> Task.await(15_000)
+
+        assert {:ok, {:denied, :annual_interval}} =
+                 Ash.transact(Commerce.Purchase, fn ->
+                   Commerce.AssessmentAdmissions.eligible?(p.account_id)
+                 end)
+
+        assert {:ok, ^expected} = read.()
+        assert @denied = Temperament.read_delivered_answers(p.credentials, id)
+
+        for other <- [
+              paid.payer.credentials,
+              f.methodology.credentials,
+              verified_party().credentials
+            ] do
+          assert @denied = Temperament.read_external_delivered_answers(other, id)
+        end
+
+        assert {:ok, :nested_checked} =
+                 Ash.transact(Attempt, fn ->
+                   assert @denied = read.()
+                   :nested_checked
+                 end)
+
+        # Retiring the original version closes new admission, not the current
+        # original consumed source. A changed registry is not a successor grant.
+        assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, binding)
+        assert {:ok, ^expected} = read.()
+        registry = Application.fetch_env!(:new_you, @registry)
+
+        for bad <- [
+              nil,
+              %{entry | source_digest: String.duplicate("f", 64)},
+              %{entry | right_id: uuid()}
+            ] do
+          if is_nil(bad),
+            do: Application.delete_env(:new_you, @registry),
+            else: register_recipient(p, bad)
+
+          assert @denied = read.()
+        end
+
+        Application.put_env(:new_you, @registry, registry)
+        assert {:ok, ^expected} = read.()
+
+        source = Application.fetch_env!(:new_you, @source)
+        Application.delete_env(:new_you, @source)
+        assert @denied = read.()
+        Application.put_env(:new_you, @source, source)
+        assert {:ok, ^expected} = read.()
+
+        account = Ash.get!(Identity.Account, p.account_id, authorize?: false)
+        assert {:ok, revoked} = Identity.PasswordSession.issue_current(account)
+        assert {:ok, ^expected} = Temperament.read_external_delivered_answers(revoked, id)
+        assert :ok = Identity.PasswordSession.logout(revoked)
+        assert @denied = Temperament.read_external_delivered_answers(revoked, id)
+        assert {:ok, ^expected} = read.()
+        assert external_delivery_committed(context, id) == committed
+
+        assert {:ok, :withdrawn} =
+                 withdraw_external_label_source(
+                   @retained_external_withdrawal,
+                   f,
+                   binding,
+                   context.item
+                 )
+
+        assert @denied = read.()
+        assert_external_delivery_retained(context, committed)
+        assert_external_delivery_original(context)
+        assert warning_delivery_availabilities(context) == [committed.availability]
+        assert rows(Attempt, p) == [committed.row]
+      end)
+    end
+  end
+
+  defp withdraw_external_label_source(:interpretation, f, _, item),
+    do: AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+
+  defp withdraw_external_label_source(:candidate, f, binding, _),
+    do: Temperament.withdraw_candidate(f.publisher, binding)
+
+  test "WELL-633 natural expiry after exact external label derivation denies current disclosure" do
+    fixture("en", 2, fn f, paid, _, binding, entry, right ->
+      p = paid.recipient
+      context = external_delivery_restart_context(f, p, binding, entry, right)
+      assert {:ok, receipt} = external_labels_delivery(context)
+      id = receipt.delivery_ref
+      committed = external_delivery_committed(context, id)
+      expected = external_labels_expected("en")
+      read = fn -> Temperament.read_external_delivered_answers(p.credentials, id) end
+      assert {:ok, ^expected} = read.()
+      deadline = DateTime.add(DateTime.utc_now(:second), 5)
+
+      assert %{num_rows: 1} =
+               NewYou.Repo.query!("UPDATE sessions SET expires_at = $1 WHERE id = $2", [
+                 DateTime.to_naive(deadline),
+                 Ecto.UUID.dump!(p.credentials.session_id)
+               ])
+
+      holder = external_labels_holder(read)
+
+      assert @denied =
+               holder.(fn ->
+                 current = DateTime.utc_now()
+                 assert DateTime.before?(current, deadline)
+                 send(self(), :external_labels_before_expiry)
+                 Process.sleep(DateTime.diff(deadline, current, :millisecond) + 1)
+                 refute DateTime.before?(DateTime.utc_now(), deadline)
+                 send(self(), :external_labels_after_expiry)
+               end)
+
+      assert_receive :external_labels_before_expiry
+      assert_receive :external_labels_after_expiry
+      assert @denied = read.()
+      assert_external_delivery_retained(context, committed)
+      assert_external_delivery_original(context)
+      assert warning_delivery_availabilities(context) == [committed.availability]
+      assert rows(Attempt, p) == [committed.row]
+    end)
+  end
+
+  defp external_labels_holder(read) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :temperament, :retained_answers, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.external_labels_checkpoint/4, {self(), barrier})
+
+      try do
+        read.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def external_labels_checkpoint(_, _, %{stage: :projection_ready}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def external_labels_checkpoint(_, _, _, _), do: :ok
+
+  for kind <- [:correction, :deletion], winner <- [:read, :restriction] do
+    @external_labels_kind kind
+    @external_labels_winner winner
+    test "WELL-633 actual independent external label read vs #{@external_labels_kind} #{@external_labels_winner} first" do
+      external_dispute_fixture("en", 2, fn f, p, binding, entry, right ->
+        context = external_delivery_restart_context(f, p, binding, entry, right)
+        assert {:ok, receipt} = external_labels_delivery(context)
+        id = receipt.delivery_ref
+        committed = external_delivery_committed(context, id)
+        expected = external_labels_expected("en")
+        read = fn -> Temperament.read_external_delivered_answers(p.credentials, id) end
+        payment = Ash.get!(Commerce.VerifiedPayment, right.payment_id, authorize?: false)
+        provider_id = NewYou.Commerce.OfferFixtures.large_provider_id()
+        restriction = external_label_restriction(@external_labels_kind, p, payment, provider_id)
+        outcome = external_label_order(@external_labels_winner, read, restriction, expected)
+        assert @denied = read.()
+        assert delivery_history(p.account_id) == [committed.history]
+        current = reload(right)
+        assert current.consumed_delivery_id == id and current.consumed_at == receipt.successful_at
+        assert current.claim_id == committed.right.claim_id
+        assert_external_delivery_financial(context)
+
+        verify_external_label_restriction(
+          {@external_labels_kind, @external_labels_winner},
+          outcome,
+          context,
+          committed,
+          payment,
+          provider_id,
+          read,
+          expected
+        )
+      end)
+    end
+  end
+
+  defp external_label_restriction(:correction, _, payment, provider_id),
+    do: fn -> Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id) end
+
+  defp external_label_restriction(:deletion, p, _, _),
+    do: fn -> suppress_attention(:deletion, p) end
+
+  defp external_label_order(:read, read, restriction, expected) do
+    assert {{:ok, ^expected}, outcome} =
+             contend_at_commit(external_labels_holder(read), restriction)
+
+    outcome
+  end
+
+  defp external_label_order(:restriction, read, restriction, _) do
+    assert {outcome, @denied} = contend(restriction, read)
+    outcome
+  end
+
+  defp verify_external_label_restriction(
+         {:correction, :read},
+         {:ok, dispute},
+         context,
+         committed,
+         payment,
+         provider_id,
+         read,
+         expected
+       ) do
+    qualify_delivery_dispute(dispute, payment, provider_id, :restored)
+    assert {:ok, ^expected} = read.()
+    final = reload(context.right)
+    assert final.state == :consumed and final.consumed_delivery_id == committed.history.id
+
+    assert final.consumed_at == committed.history.successful_at and
+             final.claim_id == committed.right.claim_id
+
+    assert_external_delivery_original(context)
+    assert delivery_history(context.p.account_id) == [committed.history]
+    assert warning_delivery_availabilities(context) == [committed.availability]
+    assert rows(Attempt, context.p) == [committed.row]
+  end
+
+  defp verify_external_label_restriction(
+         {:correction, :restriction},
+         {:ok, dispute},
+         context,
+         committed,
+         payment,
+         provider_id,
+         read,
+         _
+       ) do
+    qualify_delivery_dispute(dispute, payment, provider_id, :lost)
+    assert @denied = read.()
+    final = reload(context.right)
+    assert final.state == :ended and final.consumed_delivery_id == committed.history.id
+
+    assert final.consumed_at == committed.history.successful_at and
+             final.claim_id == committed.right.claim_id
+
+    assert_external_delivery_original(context)
+    assert delivery_history(context.p.account_id) == [committed.history]
+    assert warning_delivery_availabilities(context) == [committed.availability]
+    assert rows(Attempt, context.p) == [committed.row]
+  end
+
+  defp verify_external_label_restriction({:deletion, _}, :ok, context, committed, _, _, read, _) do
+    assert @denied = read.()
+    assert [] == rows(Attempt, context.p)
+    assert is_nil(result(context.attempt)) and is_nil(stored_external_report(context.raw.id))
+    assert [] == warning_delivery_availabilities(context)
+    assert delivery_history(context.p.account_id) == [committed.history]
+  end
+
   defp fixture(locale, run), do: fixture(locale, 1, run)
 
   defp fixture(locale, count, run) do
