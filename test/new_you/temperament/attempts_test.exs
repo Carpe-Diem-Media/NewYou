@@ -3088,6 +3088,775 @@ defmodule NewYou.Temperament.AttemptsTest do
 
   def candidate_event_checkpoint(_, _, _, _), do: :ok
 
+  alias NewYou.Temperament.{AssessmentAvailability, AssessmentDeliveryHistory}
+
+  defp delivery_proof(p, a, result, report, operation) do
+    row = Ash.get!(Attempt, a.id, authorize?: false)
+    right = Ash.get!(PlanRight, row.right_id, authorize?: false)
+
+    proof(%{
+      scope: :assessment_native_delivery_initial,
+      retention_class: :synthetic_minimum_history,
+      recipient_id: p.account_id,
+      purchase_id: right.purchase_id,
+      right_id: right.id,
+      claim_id: right.claim_id,
+      attempt_id: a.id,
+      result_id: result.id,
+      report_id: report.id,
+      operation_id: operation,
+      source_digest: result.source_digest,
+      method_digest: result.method_digest,
+      interpretation_digest: report.interpretation_digest,
+      language_digest: report.language_digest
+    })
+  end
+
+  defp prepare_native_delivery(p, r, f) do
+    a = complete_result(p, r)
+    result = prepared_result(a)
+    {item, reviews} = interpretation_review(f, r)
+    approve_interpretation(f, item, reviews)
+    assert {:ok, %{state: :report_prepared}} = Temperament.recover_report(p.credentials, a.id)
+    report = stored_report(result.id)
+    operation = Ecto.UUID.generate()
+    {a, result, report, operation, delivery_proof(p, a, result, report, operation)}
+  end
+
+  defp actual_history(recipient) do
+    require Ash.Query
+
+    AssessmentDeliveryHistory
+    |> Ash.Query.filter(recipient_id == ^recipient)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp latest_history(recipient) do
+    case Ash.transact(Attempt, fn -> Temperament.latest_paid_assessment_delivery(recipient) end) do
+      {:ok, {:ok, history}} -> history
+      {:ok, error} -> error
+      error -> error
+    end
+  end
+
+  defp annual_eligibility(recipient, clock) do
+    Process.put({Commerce.AssessmentAdmissions, :clock}, clock)
+
+    try do
+      Ash.transact(Commerce.Purchase, fn -> Commerce.AssessmentAdmissions.eligible?(recipient) end)
+    after
+      Process.delete({Commerce.AssessmentAdmissions, :clock})
+    end
+  end
+
+  test "WELL-617 actual complete native delivery consumes exact original held claim once, with current read and annual history" do
+    fixture(fn p, r, f ->
+      {a, result, report, operation, authority} = prepare_native_delivery(p, r, f)
+      held = credit(p)
+      plan = Enum.find(rows(PlanRight, p), &(&1.component == :plan))
+      assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+      assert [] == actual_history(p.account_id)
+      assert latest_history(p.account_id) == :none
+      assert @denied = Temperament.read_delivered_report(p.credentials, Ecto.UUID.generate())
+      assert @denied = Temperament.deliver_report(p.credentials, a.id, operation, nil)
+
+      assert @denied =
+               Temperament.deliver_report(
+                 p.credentials,
+                 a.id,
+                 operation,
+                 proof(%{authority.fields | retention_class: :unknown})
+               )
+
+      assert @denied = Temperament.deliver_report(f.payer.credentials, a.id, operation, authority)
+
+      assert {:error, _} =
+               Ash.transact(PlanRight, fn ->
+                 Entitlements.consume_assessment_locked(held, Ecto.UUID.generate())
+               end)
+
+      assert held == credit(p) and actual_history(p.account_id) == []
+
+      P805.with_rejected_insert("temperament_assessment_delivery_history", fn reached? ->
+        assert @denied = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+        assert reached?.()
+      end)
+
+      assert held == credit(p) and [] == actual_history(p.account_id)
+
+      P805.with_rejected_attempt_update(:deliver, fn reached? ->
+        assert @denied = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+        assert reached?.()
+      end)
+
+      assert held == credit(p) and [] == actual_history(p.account_id)
+      assert [%{state: :active, delivery_id: nil}] = rows(Attempt, p)
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, %{state: :delivered, delivery_ref: id}} =
+                          Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+                 assert credit(p).consumed_delivery_id == id
+                 assert [%{state: :delivered, delivery_id: ^id}] = rows(Attempt, p)
+                 assert [%{id: ^id}] = actual_history(p.account_id)
+                 assert @denied = Temperament.read_delivered_report(p.credentials, id)
+                 send(self(), :delivery_rollback_requested)
+                 Ash.DataLayer.rollback(Attempt, :delivery_abort)
+               end)
+
+      assert_receive :delivery_rollback_requested
+      assert held == credit(p) and [] == actual_history(p.account_id)
+      assert [%{state: :active, delivery_id: nil}] = rows(Attempt, p)
+      require Ash.Query
+
+      assert [] ==
+               AssessmentAvailability
+               |> Ash.Query.filter(attempt_id == ^a.id)
+               |> Ash.read!(authorize?: false)
+
+      assert {:ok, receipt} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      id = receipt.delivery_ref
+      at = receipt.successful_at
+      consumed = credit(p)
+
+      assert consumed.id == held.id and consumed.claim_id == held.claim_id and
+               consumed.state == :consumed
+
+      assert consumed.consumed_delivery_id == id and consumed.consumed_at == at
+      assert [%{id: ^id, successful_at: ^at, right_id: right_id}] = actual_history(p.account_id)
+      assert right_id == held.id
+      assert [%{state: :delivered, delivery_id: ^id, answers: %{"q1" => "o1"}}] = rows(Attempt, p)
+
+      assert {:ok, ^receipt} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      assert @denied =
+               Temperament.deliver_report(p.credentials, a.id, Ecto.UUID.generate(), authority)
+
+      assert @denied = Temperament.read_delivered_report(f.payer.credentials, id)
+      assert {:ok, read} = Temperament.read_delivered_report(p.credentials, id)
+
+      assert read.sections == report.sections and read.report_ref == report.id and
+               read.successful_at == at
+
+      independent =
+        P805.independent_fixture_task(fn ->
+          Temperament.read_delivered_report(p.credentials, id)
+        end)
+
+      assert {:ok, ^read} = Task.await(independent)
+      assert @denied = Temperament.submit_attempt(p.credentials, a.id, submission_request(a, 1))
+      assert @denied = Temperament.recover_submission(p.credentials, a.id)
+      assert @denied = Temperament.recover_report(p.credentials, a.id)
+      assert @denied = Temperament.Attempts.expire(a.id)
+
+      assert {:error, _} =
+               Ash.transact(PlanRight, fn ->
+                 Entitlements.release_assessment(held.id, held.claim_id)
+               end)
+
+      assert consumed == credit(p) and plan in rows(PlanRight, p)
+
+      assert %{delivered_at: ^at, anniversary: anniversary} = latest_history(p.account_id)
+
+      assert {:ok, {:denied, :annual_interval}} =
+               annual_eligibility(p.account_id, DateTime.add(anniversary, -1, :microsecond))
+
+      assert {:ok, :ok} = annual_eligibility(p.account_id, anniversary)
+
+      assert {:ok, :ok} =
+               annual_eligibility(p.account_id, DateTime.add(anniversary, 1, :microsecond))
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 NewYou.Repo.query!(
+                   "DELETE FROM temperament_assessment_delivery_history WHERE id=$1",
+                   [Ecto.UUID.dump!(id)]
+                 )
+
+                 assert {:error, :delivery_evidence_unavailable} =
+                          Temperament.latest_paid_assessment_delivery(p.account_id)
+
+                 Ash.DataLayer.rollback(Attempt, :restore_history)
+               end)
+
+      assert %{delivered_at: ^at} = latest_history(p.account_id)
+
+      sql_rejected("UPDATE entitlements_plan_rights SET state='held_unconsumed' WHERE id=$1", [
+        Ecto.UUID.dump!(held.id)
+      ])
+
+      sql_rejected(
+        "UPDATE temperament_attempts SET delivery_id=NULL,state='active' WHERE id=$1",
+        [Ecto.UUID.dump!(a.id)]
+      )
+
+      sql_rejected(
+        "UPDATE temperament_assessment_delivery_history SET successful_at=successful_at+interval '1 day' WHERE id=$1",
+        [Ecto.UUID.dump!(id)]
+      )
+
+      restrict(p, :deletion)
+      assert [] == rows(Attempt, p)
+      assert is_nil(stored_report(result.id)) and is_nil(prepared_result(a))
+      assert is_nil(Ash.get!(AssessmentAvailability, id, authorize?: false, error?: false))
+      assert [%{id: ^id, successful_at: ^at}] = actual_history(p.account_id)
+      assert %{delivered_at: ^at, anniversary: ^anniversary} = latest_history(p.account_id)
+      assert consumed == credit(p)
+      assert @denied = Temperament.read_delivered_report(p.credentials, id)
+
+      assert {:error, :temperament_scope_unavailable} =
+               Temperament.review_identity_reconciliation(p.account_id, f.payer.account_id)
+    end)
+  end
+
+  @tag timeout: 300_000
+  test "WELL-617 actual BEAM loss before delivery commit rolls back availability consumption and history" do
+    fixture(fn p, r, f ->
+      context = native_delivery_restart_context(p, r, f)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               native_delivery_restart(context, "before")
+
+      assert_native_delivery_pending(context)
+
+      # The first qualifying recovery itself runs in a physically fresh BEAM,
+      # not in the parent process; only its fixed completion marker crosses.
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "recover")
+
+      assert [availability] = native_delivery_availabilities(context.a)
+      delivered = native_delivery_committed(context, availability.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "retry", availability.id)
+
+      assert native_delivery_committed(context, availability.id) == delivered
+    end)
+  end
+
+  @tag timeout: 420_000
+  test "WELL-617 actual BEAM lost ACK after delivery commit retains exact consumption and current authority" do
+    with_dispute_delivery(fn p, r, f ->
+      context = native_delivery_restart_context(p, %{r | locale: "af"}, f)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               native_delivery_restart(context, "after")
+
+      [availability] = native_delivery_availabilities(context.a)
+      id = availability.id
+      committed = native_delivery_committed(context, id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "retry", id)
+
+      assert native_delivery_committed(context, id) == committed
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(%{context | p: Offers.verified_party()}, "denied", id)
+
+      assert native_delivery_committed(context, id) == committed
+
+      payment = Ash.get!(Commerce.VerifiedPayment, context.held.payment_id, authorize?: false)
+      provider_id = Offers.large_provider_id()
+
+      assert {:ok, dispute} =
+               Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "denied", id)
+
+      assert_native_delivery_retained(context, committed)
+      assert native_delivery_availabilities(context.a) == [committed.availability]
+      qualify_delivery_dispute(dispute, payment, provider_id, :restored)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "retry", id)
+
+      assert native_delivery_committed(context, id) == committed
+
+      # Public report retrieval remains committed-only even for an immutable
+      # historic delivery: no projection from an enclosing transaction.
+      assert {:ok, :checked} =
+               Ash.transact(Attempt, fn ->
+                 assert @denied = Temperament.read_delivered_report(p.credentials, id)
+                 :checked
+               end)
+
+      assert native_delivery_committed(context, id) == committed
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "denied", id)
+
+      assert_native_delivery_retained(context, committed)
+      assert native_delivery_availabilities(context.a) == [committed.availability]
+      assert stored_report(context.result.id) == context.report
+
+      restrict(p, :deletion)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               native_delivery_restart(context, "denied", id)
+
+      assert rows(Attempt, p) == []
+      assert native_delivery_availabilities(context.a) == []
+      assert is_nil(stored_report(context.result.id)) and is_nil(prepared_result(context.a))
+      assert_native_delivery_retained(context, committed)
+    end)
+  end
+
+  defp native_delivery_restart_context(p, r, f) do
+    {a, result, report, operation, authority} = prepare_native_delivery(p, r, f)
+    held = credit(p)
+    assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+    assert [row] = rows(Attempt, p)
+    assert not is_nil(row.accepted_at) and row.claim_id == held.claim_id
+    assert cutoff(row.purchase_id) == row.accepted_at
+    assert native_delivery_availabilities(a) == [] and actual_history(p.account_id) == []
+    assert latest_history(p.account_id) == :none
+
+    %{
+      p: p,
+      a: a,
+      row: row,
+      result: result,
+      report: report,
+      operation: operation,
+      authority: authority,
+      held: held,
+      other_rights: Enum.reject(rows(PlanRight, p), &(&1.component == :assessment))
+    }
+  end
+
+  defp native_delivery_restart(context, cut, delivery \\ nil) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well617_delivery_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: context.a.id,
+        operation: context.operation,
+        cut: cut,
+        credentials: context.p.credentials,
+        delivery_ref: delivery,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        authority: %{
+          fields: context.authority.fields,
+          signature: Base.encode64(context.authority.signature)
+        }
+      })
+
+    assert byte_size(payload) < 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp native_delivery_availabilities(a) do
+    require Ash.Query
+
+    AssessmentAvailability
+    |> Ash.Query.filter(attempt_id == ^a.id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp assert_native_delivery_pending(context) do
+    assert rows(Attempt, context.p) == [context.row]
+    assert credit(context.p) == context.held
+
+    assert Enum.reject(rows(PlanRight, context.p), &(&1.component == :assessment)) ==
+             context.other_rights
+
+    assert native_delivery_availabilities(context.a) == []
+    assert actual_history(context.p.account_id) == []
+    assert latest_history(context.p.account_id) == :none
+    assert cutoff(context.row.purchase_id) == context.row.accepted_at
+    assert prepared_result(context.a) == context.result
+    assert stored_report(context.result.id) == context.report
+  end
+
+  defp native_delivery_committed(context, id) do
+    assert [availability] = native_delivery_availabilities(context.a)
+    assert [history] = actual_history(context.p.account_id)
+    assert [row] = rows(Attempt, context.p)
+    right = credit(context.p)
+    assert availability.id == id and availability.report_id == context.report.id
+    assert availability.operation_id == context.operation
+    assert history.id == id and history.successful_at == availability.successful_at
+    assert history.retention_class == :synthetic_minimum_history
+    assert history.right_id == context.held.id and history.claim_id == context.held.claim_id
+
+    assert history.purchase_id == context.row.purchase_id and
+             history.recipient_id == context.p.account_id
+
+    assert history.authority_receipt_digest == availability.authority_receipt_digest
+    assert row.state == :delivered and row.delivery_id == id
+    assert row.accepted_at == context.row.accepted_at and row.claim_id == context.held.claim_id
+
+    assert right.state == :consumed and right.id == context.held.id and
+             right.claim_id == context.held.claim_id
+
+    assert right.consumed_delivery_id == id and right.consumed_at == history.successful_at
+
+    assert Enum.reject(rows(PlanRight, context.p), &(&1.component == :assessment)) ==
+             context.other_rights
+
+    assert cutoff(context.row.purchase_id) == context.row.accepted_at
+    assert latest_history(context.p.account_id).delivered_at == history.successful_at
+    assert prepared_result(context.a) == context.result
+    assert stored_report(context.result.id) == context.report
+    assert {:ok, projection} = Temperament.read_delivered_report(context.p.credentials, id)
+    assert projection.state == :available and projection.delivery_ref == id
+
+    assert projection.sections == context.report.sections and
+             projection.report_ref == context.report.id
+
+    assert projection.successful_at == history.successful_at and
+             projection.locale == context.report.locale
+
+    assert map_size(projection.sections) == 12
+
+    %{
+      availability: availability,
+      history: history,
+      row: row,
+      right: right,
+      latest: latest_history(context.p.account_id),
+      projection: projection
+    }
+  end
+
+  defp assert_native_delivery_retained(context, committed) do
+    assert actual_history(context.p.account_id) == [committed.history]
+    assert latest_history(context.p.account_id) == committed.latest
+    assert credit(context.p) == committed.right
+
+    assert Enum.reject(rows(PlanRight, context.p), &(&1.component == :assessment)) ==
+             context.other_rights
+
+    assert cutoff(context.row.purchase_id) == context.row.accepted_at
+
+    assert @denied =
+             Temperament.read_delivered_report(context.p.credentials, committed.availability.id)
+
+    assert @denied =
+             Temperament.deliver_report(
+               context.p.credentials,
+               context.a.id,
+               context.operation,
+               context.authority
+             )
+  end
+
+  test "WELL-617 later actual annual delivery honors exact older consumed legacy baseline and new native anchor" do
+    fixture(fn p, r, f ->
+      {a, _result, _report, operation, authority} = prepare_native_delivery(p, r, f)
+      assert {:ok, first} = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+      first_right = credit(p)
+
+      baseline =
+        Ash.get!(NewYou.Entitlements.AssessmentCreditEvidence, p.account_id, authorize?: false)
+
+      assert {:ok, older_baseline} =
+               Offers.set_credit(p, :held_unconsumed, %{
+                 prior_evidence_id: baseline.evidence_id,
+                 credit_id: first_right.id
+               })
+
+      assert %{anniversary: anniversary} = latest_history(p.account_id)
+
+      assert {:ok, {:denied, :annual_interval}} =
+               annual_eligibility(p.account_id, DateTime.add(anniversary, -1, :microsecond))
+
+      assert {:ok, :ok} = annual_eligibility(p.account_id, anniversary)
+
+      # Scoped TEST owner clocks represent the next civil-anniversary
+      # journey; the host's wall clock and real sources remain untouched.
+      Process.put({Commerce.AssessmentAdmissions, :clock}, anniversary)
+      Process.put({Temperament.Attempts, :clock}, anniversary)
+      Process.put({Temperament.Deliveries, :clock}, anniversary)
+
+      try do
+        second_purchase = dispute_assessment(p)
+        second_request = %{r | purchase_id: second_purchase, operation_id: Ecto.UUID.generate()}
+        second = complete_result(p, second_request)
+        result = prepared_result(second)
+
+        assert {:ok, %{state: :report_prepared}} =
+                 Temperament.recover_report(p.credentials, second.id)
+
+        report = stored_report(result.id)
+        new_operation = Ecto.UUID.generate()
+        new_authority = delivery_proof(p, second, result, report, new_operation)
+
+        assert {:ok, next} =
+                 Temperament.deliver_report(
+                   p.credentials,
+                   second.id,
+                   new_operation,
+                   new_authority
+                 )
+
+        assert next.successful_at == anniversary and next.delivery_ref != first.delivery_ref
+        assert length(actual_history(p.account_id)) == 2
+
+        assert %{delivered_at: ^anniversary, anniversary: next_anniversary} =
+                 latest_history(p.account_id)
+
+        assert {:ok, {:ok, :consumed}} =
+                 Ash.transact(PlanRight, fn ->
+                   Entitlements.ordinary_assessment_credit(p.account_id)
+                 end)
+
+        assert Ash.get!(NewYou.Entitlements.AssessmentCreditEvidence, p.account_id,
+                 authorize?: false
+               ).credit_id == older_baseline.credit_id
+
+        assert {:ok, {:denied, :annual_interval}} =
+                 annual_eligibility(
+                   p.account_id,
+                   DateTime.add(next_anniversary, -1, :microsecond)
+                 )
+
+        assert {:ok, :ok} = annual_eligibility(p.account_id, next_anniversary)
+
+        assert {:ok, %{successful_at: original_at}} =
+                 Temperament.read_delivered_report(p.credentials, first.delivery_ref)
+
+        assert original_at == first.successful_at
+
+        assert {:ok, %{successful_at: ^anniversary}} =
+                 Temperament.read_delivered_report(p.credentials, next.delivery_ref)
+      after
+        Process.delete({Commerce.AssessmentAdmissions, :clock})
+        Process.delete({Temperament.Attempts, :clock})
+        Process.delete({Temperament.Deliveries, :clock})
+      end
+    end)
+  end
+
+  for winner <- [:delivery, :deletion] do
+    @availability_winner winner
+    test "WELL-617 actual independent delivery vs lawful deletion #{@availability_winner} first" do
+      fixture(fn p, r, f ->
+        {a, result, _report, operation, authority} = prepare_native_delivery(p, r, f)
+        deliver = fn -> Temperament.deliver_report(p.credentials, a.id, operation, authority) end
+        remove = fn -> restrict(p, :deletion) end
+
+        case @availability_winner do
+          :delivery ->
+            assert {{:ok, receipt}, :ok} = contend(deliver, remove)
+            assert [%{id: id, successful_at: at}] = actual_history(p.account_id)
+            assert id == receipt.delivery_ref and at == receipt.successful_at
+            assert credit(p).state == :consumed
+            assert @denied = Temperament.read_delivered_report(p.credentials, id)
+
+          :deletion ->
+            assert {:ok, @denied} = contend(remove, deliver)
+            assert [] == actual_history(p.account_id)
+            assert is_nil(credit(p).consumed_delivery_id)
+        end
+
+        assert is_nil(prepared_result(a)) and is_nil(stored_report(result.id))
+      end)
+    end
+  end
+
+  defp with_dispute_delivery(run) do
+    P805.with_credential_fixture(fn ->
+      f = with_publisher(parties())
+      c = approved(f, package())
+      assert {:ok, ^c} = Temperament.publish_candidate(f.publisher, c)
+      p = Offers.verified_party()
+      assert :ok = Offers.establish_clear_eligibility(p)
+      id = dispute_assessment(p)
+
+      assert :ok =
+               SyntheticSuppression.allow_attempts(
+                 proof(%{scope: :allow_attempts, subject_id: p.account_id})
+               )
+
+      r = %{
+        purchase_id: id,
+        author_id: f.author.id,
+        binding: c,
+        locale: "en",
+        operation_id: Ecto.UUID.generate()
+      }
+
+      run.(p, r, f)
+    end)
+  end
+
+  defp dispute_webhook(payment, dispute, status, resolution, key) do
+    receipt =
+      Ash.get!(Commerce.HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+
+    event = %{
+      "event" =>
+        if(status == "pending", do: "charge.dispute.create", else: "charge.dispute.resolve"),
+      "data" => %{
+        "id" => dispute,
+        "domain" => "test",
+        "status" => status,
+        "resolution" => resolution,
+        "refund_amount" => receipt.amount_minor,
+        "currency" => receipt.currency,
+        "transaction" => %{
+          "id" => payment.provider_transaction_id,
+          "domain" => "test",
+          "reference" => receipt.reference,
+          "amount" => receipt.amount_minor,
+          "currency" => receipt.currency
+        }
+      }
+    }
+
+    raw = Jason.encode!(event)
+    signature = Base.encode16(:crypto.mac(:hmac, :sha512, key, raw), case: :lower)
+    assert :ok = Commerce.HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+  end
+
+  defp qualify_delivery_dispute(dispute_id, payment, provider_id, outcome) do
+    require Ash.Query
+    previous = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      dispute_webhook(payment, provider_id, "pending", nil, key)
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_id)
+      disputed = Ash.get!(Commerce.PaystackDisputeCase, dispute_id, authorize?: false)
+      assert disputed.qualified_effect == :suspend
+
+      assert %{state: :suspended} =
+               Ash.get!(
+                 PlanRight,
+                 Ash.read_one!(
+                   Ash.Query.filter(
+                     PlanRight,
+                     payment_id == ^payment.id and component == :assessment
+                   ),
+                   authorize?: false
+                 ).id,
+                 authorize?: false
+               )
+
+      dispute_webhook(payment, provider_id, "resolved", "declined", key)
+      current = Ash.get!(Commerce.PaystackDisputeCase, dispute_id, authorize?: false)
+
+      receipt =
+        Ash.get!(Commerce.PaystackDisputeReceipt, current.last_receipt_id, authorize?: false)
+
+      authority =
+        proof(%{
+          scope: :paystack_dispute_terminal_qualification,
+          qualification: :controlled_terminal_fixture,
+          outcome: outcome,
+          payment_id: current.payment_id,
+          dispute_id: current.dispute_id,
+          receipt_id: receipt.id,
+          source: receipt.source,
+          provider_status: receipt.provider_status,
+          resolution: receipt.resolution,
+          component_scope: :payment,
+          effect_version: current.effect_version,
+          reconcile_version: current.reconcile_version
+        })
+
+      assert {:ok, _} =
+               Ash.update(
+                 current,
+                 %{
+                   outcome: outcome,
+                   evidence_receipt_id: receipt.id,
+                   component_scope: :payment,
+                   terminal_evidence: %{fields: authority.fields, signature: authority.signature}
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
+
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_id)
+    after
+      if previous,
+        do: Application.put_env(:new_you, :fixture_webhook_key, previous),
+        else: Application.delete_env(:new_you, :fixture_webhook_key)
+    end
+  end
+
+  defp delivery_correction_outcome(:restore_after_delivery), do: :restored
+  defp delivery_correction_outcome(:end_after_delivery), do: :lost
+
+  defp assert_delivery_correction_result(:restored, p, id, report) do
+    assert credit(p).state == :consumed
+
+    assert {:ok, %{report_ref: report_id}} =
+             Temperament.read_delivered_report(p.credentials, id)
+
+    assert report_id == report.id
+  end
+
+  defp assert_delivery_correction_result(:lost, p, id, _report) do
+    assert credit(p).state == :ended
+    assert @denied = Temperament.read_delivered_report(p.credentials, id)
+  end
+
+  for mode <- [:correction_first, :restore_after_delivery, :end_after_delivery] do
+    @delivery_correction mode
+    test "WELL-617 actual original provider-qualified restriction #{@delivery_correction} preserves consumption/history truth" do
+      with_dispute_delivery(fn p, r, f ->
+        {a, _result, report, operation, authority} = prepare_native_delivery(p, r, f)
+        held = credit(p)
+        payment = Ash.get!(Commerce.VerifiedPayment, held.payment_id, authorize?: false)
+        provider_id = Offers.large_provider_id()
+
+        restrict_source = fn ->
+          Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+        end
+
+        deliver = fn -> Temperament.deliver_report(p.credentials, a.id, operation, authority) end
+
+        case @delivery_correction do
+          :correction_first ->
+            assert {{:ok, dispute}, @denied} = contend(restrict_source, deliver)
+            assert [] == actual_history(p.account_id)
+            assert held == credit(p)
+            qualify_delivery_dispute(dispute, payment, provider_id, :lost)
+            assert credit(p).state == :ended and is_nil(credit(p).consumed_delivery_id)
+            assert @denied = deliver.()
+
+          mode ->
+            assert {{:ok, response}, {:ok, dispute}} = contend(deliver, restrict_source)
+            consumed = credit(p)
+            assert consumed.state == :consumed
+
+            assert @denied =
+                     Temperament.read_delivered_report(p.credentials, response.delivery_ref)
+
+            outcome = delivery_correction_outcome(mode)
+            qualify_delivery_dispute(dispute, payment, provider_id, outcome)
+            assert credit(p).consumed_delivery_id == response.delivery_ref
+
+            assert credit(p).claim_id == consumed.claim_id and
+                     credit(p).consumed_at == consumed.consumed_at
+
+            assert [%{id: id, successful_at: at}] = actual_history(p.account_id)
+            assert id == response.delivery_ref and at == response.successful_at
+
+            assert_delivery_correction_result(outcome, p, id, report)
+        end
+      end)
+    end
+  end
+
   defp paid_attempt(seconds, run, subject \\ package()) do
     f = with_publisher(parties(seconds))
     c = approved(f, subject)

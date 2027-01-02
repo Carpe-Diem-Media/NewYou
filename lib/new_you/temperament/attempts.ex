@@ -116,6 +116,80 @@ if Mix.env() == :test do
     def recover_external_submission(credentials, id),
       do: current(id, {:external, {:recover_submission, credentials}})
 
+    def deliver_report(credentials, id, operation, authority) do
+      if credentials?(credentials) and uuid?(id) and uuid?(operation),
+        do: transaction(fn -> deliver_locked(credentials, id, operation, authority) end),
+        else: @denied
+    end
+
+    def read_delivered_report(credentials, delivery_id) do
+      # An availability created inside an enclosing transaction is not yet
+      # durable: rollback or a deferred database guard can still reject it.
+      if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and
+           uuid?(delivery_id),
+         do: transaction(fn -> read_delivery_locked(credentials, delivery_id) end),
+         else: @denied
+    end
+
+    defp deliver_locked(credentials, id, operation, authority) do
+      with {:ok, row, right, binding} <- delivery_authority(credentials, id),
+           :ok <- eligible_delivery_state(row, right) do
+        NewYou.Temperament.Deliveries.deliver(row, right, operation, authority, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp read_delivery_locked(credentials, delivery_id) do
+      with {:ok, %NewYou.Temperament.AssessmentAvailability{attempt_id: id}} <-
+             Ash.get(NewYou.Temperament.AssessmentAvailability, delivery_id, authorize?: false),
+           {:ok, row, right, binding} <- delivery_authority(credentials, id) do
+        NewYou.Temperament.Deliveries.read(row, right, delivery_id, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp delivery_authority(credentials, id) do
+      with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false),
+           {:ok, right} <-
+             Entitlements.locked_delivery_source(
+               original.purchase_id,
+               {original.recipient_id, original.right_id, original.claim_id}
+             ),
+           {:ok, binding} <- Publications.pinned(original),
+           :ok <- authorize(credentials, original.recipient_id),
+           {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
+           true <-
+             row.claim_id == right.claim_id and row.recipient_id == right.recipient_id and
+               row.right_id == right.id,
+           :ok <- submission_authority(credentials, row, binding) do
+        {:ok, row, right, binding}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp eligible_delivery_state(%{state: :delivered}, %{state: :consumed}), do: :ok
+
+    defp eligible_delivery_state(%{state: :active, accepted_at: at, recipient_id: recipient}, %{
+           state: :held_unconsumed
+         })
+         when not is_nil(at) do
+      with {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
+           true <- eligible?(history, now()) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    defp eligible_delivery_state(_, _), do: @denied
+
     def participant_assessment(credentials, locale, view)
         when locale in ["en", "af"] and view in [:home, :screen] do
       if credentials?(credentials),

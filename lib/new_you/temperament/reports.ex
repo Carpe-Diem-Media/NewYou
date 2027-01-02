@@ -32,7 +32,11 @@ if Mix.env() == :test do
              AssessmentReport
              |> Ash.Query.filter(result_id == ^result.id)
              |> Ash.read_one(authorize?: false),
-           date = if(old, do: old.generated_on, else: Date.utc_today()),
+           date =
+             if(old,
+               do: old.generated_on,
+               else: DateTime.to_date(NewYou.Temperament.Deliveries.owner_clock())
+             ),
            {:ok, attrs} <- materialize(result, interpretation, date),
            :ok <- reauthorize.(),
            :ok <- same_current_interpretation(interpretation_lookup, interpretation),
@@ -40,6 +44,20 @@ if Mix.env() == :test do
            :ok <- reauthorize.(),
            :ok <- same_current_interpretation(interpretation_lookup, interpretation) do
         %{state: :report_prepared, id: result.attempt_id, report_ref: report.id}
+      else
+        _ -> @denied
+      end
+    end
+
+    @doc false
+    # Verify the exact previously materialized report without creating a row,
+    # changing its date or deriving a replacement interpretation.
+    def verify_candidate(%AssessmentResult{} = result, %AssessmentReport{} = report) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentResult),
+           {:ok, interpretation} <- AssessmentInterpretations.current_locked(result),
+           {:ok, attrs} <- materialize(result, interpretation, report.generated_on),
+           true <- Map.take(report, Map.keys(attrs)) == attrs do
+        :ok
       else
         _ -> @denied
       end

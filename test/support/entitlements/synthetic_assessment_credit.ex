@@ -70,6 +70,11 @@ defmodule NewYou.Entitlements.SyntheticAssessmentCredit do
 
   defp resolution_id(%PlanRight{id: id, state: :held_unconsumed}, nil), do: {:ok, id}
 
+  # A later consume is still the same exact originally materialized right.
+  # It can never recreate a fresh unconsumed grant on source reconciliation.
+  defp resolution_id(%PlanRight{id: id, state: :consumed, consumed_delivery_id: delivery}, nil)
+       when not is_nil(delivery), do: {:ok, id}
+
   defp resolution_id(%PlanRight{id: id, state: :ended}, %{acknowledged_at: %DateTime{}}),
     do: {:ok, id}
 

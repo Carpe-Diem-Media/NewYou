@@ -26,24 +26,90 @@ defmodule NewYou.Entitlements do
   if Mix.env() == :test do
     def ordinary_assessment_credit(recipient_id) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
-           {:ok, %{ordinary_state: state}} when state != :unavailable <-
+           {:ok, %{ordinary_state: state} = baseline} when state != :unavailable <-
              Ash.get(AssessmentCreditEvidence, recipient_id, authorize?: false, error?: false),
            {:ok, active?} <-
              PlanRight
              |> Ash.Query.filter(
                recipient_id == ^recipient_id and component == :assessment and
-                 state in [:held_unconsumed, :suspended]
+                 state in [:held_unconsumed, :suspended] and is_nil(consumed_delivery_id)
              )
-             |> Ash.exists(authorize?: false) do
-        cond do
-          active? or state in [:available_unused, :held_unconsumed] -> {:ok, :unused}
-          state == :consumed -> {:ok, :consumed}
-          true -> {:ok, :none}
-        end
+             |> Ash.exists(authorize?: false),
+           {:ok, native} <- latest_native_assessment_consumption(recipient_id) do
+        ordinary_state(baseline, active?, native)
       else
         _ -> {:error, :credit_evidence_unavailable}
       end
     end
+
+    defp ordinary_state(_, true, _), do: {:ok, :unused}
+
+    defp ordinary_state(
+           %{ordinary_state: state, credit_id: id, recipient_id: recipient},
+           false,
+           _
+         )
+         when state in [:available_unused, :held_unconsumed] do
+      case Ash.get(PlanRight, id, authorize?: false, error?: false) do
+        {:ok,
+         %PlanRight{
+           recipient_id: ^recipient,
+           component: :assessment,
+           consumed_delivery_id: delivery
+         } = right}
+        when not is_nil(delivery) ->
+          case NewYou.Temperament.native_delivery_receipt_matches?(native_consumption(right)) do
+            {:ok, true} -> {:ok, :consumed}
+            _ -> {:error, :credit_evidence_unavailable}
+          end
+
+        {:ok, _} ->
+          {:ok, :unused}
+
+        _ ->
+          {:error, :credit_evidence_unavailable}
+      end
+    end
+
+    defp ordinary_state(%{ordinary_state: :consumed}, false, _), do: {:ok, :consumed}
+    defp ordinary_state(_, false, %{}), do: {:ok, :consumed}
+    defp ordinary_state(_, false, nil), do: {:ok, :none}
+
+    @doc false
+    # Read-only minimum immutable evidence from the actual native Entitlements
+    # owner under the caller's recipient serialization; no historical source
+    # right is relocked in reverse Purchase/Privacy order.
+    def latest_native_assessment_consumption(recipient_id) do
+      if Ash.DataLayer.in_transaction?(PlanRight) do
+        query =
+          PlanRight
+          |> Ash.Query.filter(
+            recipient_id == ^recipient_id and component == :assessment and
+              not is_nil(consumed_delivery_id)
+          )
+          |> Ash.Query.sort(consumed_at: :desc, id: :desc)
+          |> Ash.Query.limit(1)
+
+        case Ash.read_one(query, authorize?: false) do
+          {:ok, right} -> {:ok, native_consumption(right)}
+          _ -> {:error, :credit_evidence_unavailable}
+        end
+      else
+        {:error, :credit_evidence_unavailable}
+      end
+    end
+
+    defp native_consumption(nil), do: nil
+
+    defp native_consumption(right),
+      do: %{
+        right_id: right.id,
+        delivery_id: right.consumed_delivery_id,
+        consumed_at: right.consumed_at,
+        claim_id: right.claim_id,
+        purchase_id: right.purchase_id,
+        recipient_id: right.recipient_id
+      }
   else
     def ordinary_assessment_credit(_), do: {:error, :credit_evidence_unavailable}
   end
@@ -99,7 +165,9 @@ defmodule NewYou.Entitlements do
     defp apply_dev_paystack_effect(payment_id, effect)
          when effect in [:end, :suspend, :restore] do
       PlanRight
-      |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
+      |> Ash.Query.filter(
+        payment_id == ^payment_id and state in [:held_unconsumed, :suspended, :consumed]
+      )
       |> Ash.read!(authorize?: false)
       |> Enum.reduce_while(:ok, fn right, :ok ->
         case apply_dev_paystack_right(right, effect) do
@@ -111,8 +179,9 @@ defmodule NewYou.Entitlements do
 
     defp apply_dev_paystack_effect(_payment_id, :withhold), do: {:error, :grant_unavailable}
 
-    defp apply_dev_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
-      do: update_paystack_right(right, :suspend_paystack_dispute)
+    defp apply_dev_paystack_right(%PlanRight{state: state} = right, :suspend)
+         when state in [:held_unconsumed, :consumed],
+         do: update_paystack_right(right, :suspend_paystack_dispute)
 
     defp apply_dev_paystack_right(%PlanRight{state: :suspended} = right, :restore) do
       restore_dev_paystack_right(right)
@@ -126,6 +195,11 @@ defmodule NewYou.Entitlements do
       do: update_paystack_right(right, :end_paystack_dispute)
 
     defp apply_dev_paystack_right(_right, _effect), do: :ok
+
+    defp restore_paystack_action(%PlanRight{consumed_delivery_id: nil}),
+      do: :restore_paystack_dispute
+
+    defp restore_paystack_action(%PlanRight{}), do: :restore_consumed_paystack_dispute
 
     defp restore_dev_paystack_right(right) do
       with {:ok, effect} <-
@@ -148,7 +222,7 @@ defmodule NewYou.Entitlements do
     defp apply_dev_restoration(%PlanRight{state: :suspended} = right, effect)
          when effect in [:available, :restore] do
       with {:ok, :allowed} <- Identity.locked_plan_recipient(right.recipient_id),
-           do: update_paystack_right(right, :restore_paystack_dispute)
+           do: update_paystack_right(right, restore_paystack_action(right))
     end
 
     defp apply_dev_restoration(_right, effect) when effect in [:available, :restore], do: :ok
@@ -269,7 +343,45 @@ defmodule NewYou.Entitlements do
       with {:ok, _, _} <- locked_component(id, expected), do: {:ok, :outstanding}
     end
 
-    defp locked_component(id, expected) do
+    @doc false
+    def locked_delivery_source(id, {_, _, cycle} = expected) when not is_nil(cycle) do
+      with {:ok, %PlanRight{payment_id: payment} = right, effect}
+           when effect in [:available, :restore] <-
+             locked_component(id, expected, [:held_unconsumed, :consumed]),
+           {:ok, %{status: status}} when status in [:none, :processed] <-
+             NewYou.Commerce.FixtureRefunds.assessment_exercise_correction(payment),
+           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment) do
+        {:ok, right}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    def locked_delivery_source(_, _), do: {:error, :rights_unavailable}
+
+    @doc "Consume only the original held claim after the exact Temperament qualifying availability and history fact."
+    def consume_assessment_locked(right, delivery_id) do
+      expected = {right.recipient_id, right.id, right.claim_id}
+
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %PlanRight{state: :held_unconsumed, consumed_delivery_id: nil} = current} <-
+             locked_delivery_source(right.purchase_id, expected),
+           {:ok, %{successful_at: at}} <-
+             NewYou.Temperament.delivery_fact_locked(delivery_id, current),
+           {:ok, consumed} <-
+             Ash.update(
+               current,
+               %{consumed_delivery_id: delivery_id, consumed_at: at, cycle: current.claim_id},
+               action: :consume_assessment,
+               authorize?: false
+             ) do
+        {:ok, consumed}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp locked_component(id, expected, allowed_states \\ [:held_unconsumed, :suspended]) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
@@ -290,7 +402,7 @@ defmodule NewYou.Entitlements do
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
            true <- is_nil(expected) or expected == {recipient, credit, right.claim_id},
-           state when state in [:held_unconsumed, :suspended] <- right.state,
+           :ok <- component_use_state(right, allowed_states),
            {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
            {:ok, nil} <-
              NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
@@ -304,6 +416,14 @@ defmodule NewYou.Entitlements do
         {:ok, %NewYou.Commerce.FixtureRefund{}} -> {:error, :obsolete}
         _ -> {:error, :rights_unavailable}
       end
+    end
+
+    defp component_use_state(%{state: :ended}, _), do: :ended
+
+    defp component_use_state(right, allowed) do
+      if right.state in allowed and (is_nil(right.consumed_delivery_id) or :consumed in allowed),
+        do: :ok,
+        else: :unavailable
     end
 
     @doc "Claim the exact locked TEST credit once. No answers or participant data cross this boundary."
@@ -328,6 +448,9 @@ defmodule NewYou.Entitlements do
         _ -> {:error, :rights_unavailable}
       end
     end
+
+    defp release_cycle(%{consumed_delivery_id: delivery}, _) when not is_nil(delivery),
+      do: {:error, :rights_unavailable}
 
     defp release_cycle(%{state: :ended}, _), do: :ok
 
@@ -644,7 +767,8 @@ defmodule NewYou.Entitlements do
     end
 
     defp fixture_uncorrected_state(%PlanRight{component: component} = right, false)
-         when component in [:plan, :assessment] and right.state in [:held_unconsumed, :suspended] do
+         when component in [:plan, :assessment] and
+                right.state in [:held_unconsumed, :suspended, :consumed] do
       with {:ok, paystack_effect} <-
              NewYou.Commerce.paystack_dispute_visibility_effect(right.payment_id, component),
            {:ok, fixture_effect} <- fixture_effect(right) do
@@ -657,6 +781,12 @@ defmodule NewYou.Entitlements do
     defp fixture_effect_state(:end, _right), do: {:ok, :ended}
     defp fixture_effect_state(:suspend, _right), do: {:ok, :suspended}
     defp fixture_effect_state(_effect, %PlanRight{state: :suspended}), do: {:ok, :suspended}
+
+    defp fixture_effect_state(:withhold, %PlanRight{consumed_delivery_id: delivery})
+         when not is_nil(delivery), do: {:ok, :suspended}
+
+    defp fixture_effect_state(effect, %PlanRight{consumed_delivery_id: delivery})
+         when not is_nil(delivery) and effect in [:available, :restore], do: {:ok, :consumed}
 
     defp fixture_effect_state(effect, %PlanRight{component: :assessment, claim_id: cycle})
          when not is_nil(cycle) and effect in [:withhold, :restore, :available],
