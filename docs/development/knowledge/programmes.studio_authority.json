@@ -7,7 +7,7 @@
     "WELL-472"
   ],
   "implementation_revision": {
-    "git_sha": "9a64c0ccd073741108a26896cda5ea14c8083fd0",
+    "git_sha": "7e1784f716c528c422343f9cb96870d5b5f74c64",
     "semantics": "WELL-472 application, LiveView and browser proof before the map refresh."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -503,7 +503,7 @@
         "copy withdrawal, restricted returns and disablement close outstanding requests"
       ],
       "proves": "S1 and S6 exercise learner navigation, both assignments, revocation, reconnect, keyboard, narrow and desktop layouts, copy withdrawal and private name isolation. The sessionless preview remains available after revocation. Withdrawal redirects to localized sign-in. Confirmation compares the stored name with trimmed input while the receipt binds the original bytes.",
-      "limits": "Run on disposable TEST with BROWSER_TOOLS_ROOT for the browser case. Committed races remain in the separate S2\u2013S5 proof.",
+      "limits": "Run on disposable TEST with BROWSER_TOOLS_ROOT for the browser case. Committed races remain in the separate S2–S5 proof.",
       "source_ids": [
         "web_test",
         "browser"
@@ -529,7 +529,7 @@
       ]
     },
     {
-      "summary": "Q203\u2013204. The sessionless team preview cannot establish Studio scope. Reuse existing Identity sessions, MFA, scoped grants and Programme receipts for A and B. No new durable facts. Disable the proof to close entry and writes while preserving history and ordinary consumers.",
+      "summary": "Q203–204. The sessionless team preview cannot establish Studio scope. Reuse existing Identity sessions, MFA, scoped grants and Programme receipts for A and B. No new durable facts. Disable the proof to close entry and writes while preserving history and ordinary consumers.",
       "source_ids": [
         "entry",
         "identity",
@@ -659,7 +659,7 @@
       "id": "entry",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "protected_live_request",
-      "sha256": "cf722ff8a91a09afc29d450cb638ecca9dca140b0bbc129626eff2c94abecac1"
+      "sha256": "31ffefb047398ce27b26d35ad25c594c6b32a7bd8de3a8462b68b29f41fc932d"
     },
     {
       "id": "live",

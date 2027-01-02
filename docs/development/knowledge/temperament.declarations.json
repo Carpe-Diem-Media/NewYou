@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "ce18cc75b3bd87943885872d81dff15cbbe0012b",
+    "git_sha": "7e1784f716c528c422343f9cb96870d5b5f74c64",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "637669d061801b3ee6188b5f1d4736fff3eeaa2b39ec65a147300e03731d9473"
+      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "637669d061801b3ee6188b5f1d4736fff3eeaa2b39ec65a147300e03731d9473"
+      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
     },
     {
       "id": "actions",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "637669d061801b3ee6188b5f1d4736fff3eeaa2b39ec65a147300e03731d9473"
+      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
     },
     {
       "id": "browser",
@@ -574,7 +574,7 @@
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "NewYouWeb.DeclaredProfileController",
-      "sha256": "cf722ff8a91a09afc29d450cb638ecca9dca140b0bbc129626eff2c94abecac1"
+      "sha256": "31ffefb047398ce27b26d35ad25c594c6b32a7bd8de3a8462b68b29f41fc932d"
     },
     {
       "id": "view",
@@ -622,7 +622,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "def declaration_body",
-      "sha256": "cf722ff8a91a09afc29d450cb638ecca9dca140b0bbc129626eff2c94abecac1"
+      "sha256": "31ffefb047398ce27b26d35ad25c594c6b32a7bd8de3a8462b68b29f41fc932d"
     },
     {
       "id": "stop_test",
