@@ -34,9 +34,11 @@ The following locators are in the original accepted archive and remain historica
 
 ## 4. Immutable archive member bindings
 
-- `slices/FP-003-VS-05/SLICE.md` — SHA-256 `795baa64b786a32aaf5a03a117d180ca2b9feffa5bb6b1ad35bd529bf3a61097`
-- `slices/FP-003-VS-05/tickets/FP-003-VS-05-T01.md` — SHA-256 `bbc27e06606d3fb1c9a7e6a6018ba3182a310318ca717bd633fe286f535d1b8a`
-- `slices/FP-003-VS-05/tickets/FP-003-VS-05-T01_CONTEXT.md` — SHA-256 `b9b422c6d02bbe972981ddaf613133d6ba67f64f687dbd7b53944a4d0f07b9ad`
-- `slices/FP-003-VS-05/tickets/FP-003-VS-05-T01_PROOF.md` — SHA-256 `3d4637ca88ef933cf7f986d089368b8b98bd7de84fcfe795af01a1e638c37373`
+These are entries inside the accepted ZIP, not repository file references. The exact member path is the specified directory joined by a slash to the filename.
+
+- ZIP directory `slices/FP-003-VS-05`, member filename `SLICE.md` — SHA-256 `795baa64b786a32aaf5a03a117d180ca2b9feffa5bb6b1ad35bd529bf3a61097`
+- ZIP directory `slices/FP-003-VS-05/tickets`, member filename `FP-003-VS-05-T01.md` — SHA-256 `bbc27e06606d3fb1c9a7e6a6018ba3182a310318ca717bd633fe286f535d1b8a`
+- ZIP directory `slices/FP-003-VS-05/tickets`, member filename `FP-003-VS-05-T01_CONTEXT.md` — SHA-256 `b9b422c6d02bbe972981ddaf613133d6ba67f64f687dbd7b53944a4d0f07b9ad`
+- ZIP directory `slices/FP-003-VS-05/tickets`, member filename `FP-003-VS-05-T01_PROOF.md` — SHA-256 `3d4637ca88ef933cf7f986d089368b8b98bd7de84fcfe795af01a1e638c37373`
 
 The archive and v1.22 Product/Decision predecessors remain immutable. No historical requirement, receipt or runtime evidence is replaced merely to resemble current state.

@@ -506,7 +506,7 @@
       "document_id": "FP003_VS05_T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM",
       "canonical_filename": "FP-003-VS-05-T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM_v0.1.0.md",
       "repository_path": "docs/delivery/feature-contracts/fp-003/FP-003-VS-05-T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM_v0.1.0.md",
-      "sha256": "d0ace4baa6456d435a04f476f27c7ae33920c4ebf7a25562e0a451a024750267",
+      "sha256": "5ca82d7d783b8e3c6905186e2ed90219a81d033eef091bf214dcd0850f81fd94",
       "contract_type": "feature_contract",
       "status": "OWNER_CONFIRMED_PRODUCT_SCOPE; VERIFIED_CANONICAL_INTEGRATION_REQUIRED; NO_IMPLEMENTATION_OR_RELEASE_AUTHORITY"
     }
