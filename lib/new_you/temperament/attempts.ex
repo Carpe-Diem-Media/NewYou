@@ -89,6 +89,10 @@ if Mix.env() == :test do
     def recover_submission(credentials, id), do: current(id, {:recover_submission, credentials})
     def recover_report(credentials, id), do: current(id, {:recover_report, credentials})
 
+    @doc "Recover one exact isolated external TEST fictional report, never participant delivery."
+    def recover_external_report(credentials, id),
+      do: current(id, {:external, {:recover_report, credentials}})
+
     @doc "Freeze only exact complete persisted choices of the recipient-bound external TEST source."
     def submit_external_attempt(
           credentials,
@@ -558,6 +562,12 @@ if Mix.env() == :test do
     defp perform({:external, {:recover_submission, credentials}}, row, binding, _, right),
       do:
         Submissions.recover_external(row, binding, right, fn ->
+          external_submission_authority(credentials, row, binding)
+        end)
+
+    defp perform({:external, {:recover_report, credentials}}, row, binding, _, right),
+      do:
+        Submissions.prepare_external_report(row, binding, right, fn ->
           external_submission_authority(credentials, row, binding)
         end)
 

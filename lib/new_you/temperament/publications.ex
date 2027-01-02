@@ -94,6 +94,16 @@ if Mix.env() == :test do
 
     def pinned_external_attempt(_, _), do: @denied
 
+    @doc """
+    Internal Content owner source pin for the distinct external fictional
+    interpretation approval lane. Caller separately verifies exact original
+    role-bound authority; no participant eligibility or generic source route.
+    """
+    def pinned_external_interpretation_owner(%{candidate_id: _, author_id: _} = source),
+      do: pinned_source(source, :external_interpretation_owner)
+
+    def pinned_external_interpretation_owner(_), do: @denied
+
     defp pinned_source(%{candidate_id: id, author_id: author}, source_scope) do
       with {:ok, events} <- history(id),
            %{author_id: ^author} = event <- Enum.find(events, &(&1.stage == :published)),
@@ -128,6 +138,17 @@ if Mix.env() == :test do
     def eligible_external_for_attempt(_, _, _), do: @denied
 
     defp source_allowed?(%{subject: %{"source" => "neutral-test-v1"}}, _, :neutral), do: true
+
+    defp source_allowed?(
+           %{
+             subject: %{"source" => "external-test-v1"} = subject,
+             author_id: author,
+             digest: digest
+           },
+           _,
+           :external_interpretation_owner
+         ),
+         do: CandidatePackage.validate_application(subject, author) == {:ok, digest}
 
     defp source_allowed?(candidate, binding, {:external, right, locale}),
       do: ExternalAssessmentParticipant.allowed?(candidate, binding, right, locale)

@@ -71,6 +71,10 @@ defmodule NewYou.Temperament do
             {:ok, map()} | {:error, :unavailable}
     defdelegate recover_external_submission(credentials, id), to: NewYou.Temperament.Attempts
 
+    @doc "Prepare/replay only the exact original external receipt-bound TEST fictional report."
+    @spec recover_external_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate recover_external_report(credentials, id), to: NewYou.Temperament.Attempts
+
     @doc "Read the caller's current TEST attempt with its original publication pin."
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts

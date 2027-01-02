@@ -141,6 +141,16 @@ if Mix.env() == :test do
       end
     end
 
+    @doc "Prepare only a previously accepted exact external receipt-bound raw result's fictional report."
+    def prepare_external_report(row, binding, right, reauthorize) do
+      with {:ok, %AssessmentResult{} = result} <- read_result(row.id),
+           %{state: :result_prepared} <- recover_external(row, binding, right, reauthorize) do
+        NewYou.Temperament.Reports.prepare_external(result, row, binding, right, reauthorize)
+      else
+        _ -> @denied
+      end
+    end
+
     def accepted_cutoff_locked(purchase_id, right_id, claim_id) do
       if Ash.DataLayer.in_transaction?(Attempt) and not is_nil(claim_id) do
         with {:ok, %{id: ^purchase_id}} <-

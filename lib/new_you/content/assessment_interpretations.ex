@@ -21,6 +21,8 @@ if Mix.env() == :test do
 
     alias NewYou.Temperament.{
       AssessmentPublication,
+      AssessmentResult,
+      Attempt,
       Candidate,
       CandidatePackage,
       CandidateReview,
@@ -35,7 +37,14 @@ if Mix.env() == :test do
     def create(_, _, _, _), do: @denied
 
     @doc "Create one immutable interpretation after exact separate fixture authority."
-    def create(access, candidate_id, package, id, fixture_authority) do
+    def create(access, candidate_id, package, id, fixture_authority),
+      do: create_source(access, candidate_id, package, id, fixture_authority, :neutral)
+
+    @doc "Create separately authorized fictional interpretation for the exact external TEST owner."
+    def create_external(access, candidate_id, package, id, fixture_authority),
+      do: create_source(access, candidate_id, package, id, fixture_authority, :external)
+
+    defp create_source(access, candidate_id, package, id, fixture_authority, source_scope) do
       with true <- uuid?(id),
            {:ok, digest} <- AssessmentInterpretationPackage.validate(package) do
         protected(
@@ -43,6 +52,7 @@ if Mix.env() == :test do
           candidate_id,
           :author,
           :current,
+          source_scope,
           &create_locked(&1, &2, package, id, digest, fixture_authority)
         )
       else
@@ -78,13 +88,21 @@ if Mix.env() == :test do
     end
 
     @doc "Record a separate review of the exact immutable interpretation digest."
-    def review(access, scope, id, digest, request) when scope in @scopes do
+    def review(access, scope, id, digest, request),
+      do: review_source(access, scope, id, digest, request, :neutral)
+
+    @doc "Record separate role-bound exact external fictional interpretation review."
+    def review_external(access, scope, id, digest, request),
+      do: review_source(access, scope, id, digest, request, :external)
+
+    defp review_source(access, scope, id, digest, request, source_scope) when scope in @scopes do
       with true <- uuid?(request), {:ok, row} <- find(id, digest) do
         protected(
           access,
           row.candidate_id,
           scope,
           :current,
+          source_scope,
           &review_locked(&1, &2, id, digest, request)
         )
       else
@@ -92,7 +110,7 @@ if Mix.env() == :test do
       end
     end
 
-    def review(_, _, _, _, _), do: @denied
+    defp review_source(_, _, _, _, _, _), do: @denied
 
     defp review_locked(ctx, auth, id, digest, request) do
       with {:ok, exact} <- find(id, digest),
@@ -108,7 +126,14 @@ if Mix.env() == :test do
     end
 
     @doc "Approve the exact independently reviewed interpretation with the same current delegation."
-    def approve(access, scope, request, digest) when scope in @scopes do
+    def approve(access, scope, request, digest),
+      do: approve_source(access, scope, request, digest, :neutral)
+
+    @doc "Approve exact independently reviewed external fictional interpretation."
+    def approve_external(access, scope, request, digest),
+      do: approve_source(access, scope, request, digest, :external)
+
+    defp approve_source(access, scope, request, digest, source_scope) when scope in @scopes do
       with true <- uuid?(request),
            {:ok, %{interpretation_id: id} = review} <-
              Ash.get(AssessmentInterpretationReview, request, authorize?: false),
@@ -118,6 +143,7 @@ if Mix.env() == :test do
           row.candidate_id,
           scope,
           :current,
+          source_scope,
           &approve_locked(&1, &2, review, id, digest)
         )
       else
@@ -125,7 +151,7 @@ if Mix.env() == :test do
       end
     end
 
-    def approve(_, _, _, _), do: @denied
+    defp approve_source(_, _, _, _, _), do: @denied
 
     defp approve_locked(ctx, auth, review, id, digest) do
       with {:ok, exact} <- find(id, digest),
@@ -141,13 +167,21 @@ if Mix.env() == :test do
     end
 
     @doc "Persist a release of separately approved fictional interpretation content."
-    def publish(access, id, digest, decisions) do
+    def publish(access, id, digest, decisions),
+      do: publish_source(access, id, digest, decisions, :neutral)
+
+    @doc "Release only separately approved exact external fictional interpretation."
+    def publish_external(access, id, digest, decisions),
+      do: publish_source(access, id, digest, decisions, :external)
+
+    defp publish_source(access, id, digest, decisions, source_scope) do
       with true <- decision_ids?(decisions), {:ok, row} <- find(id, digest) do
         protected(
           access,
           row.candidate_id,
           :publish,
           :current,
+          source_scope,
           &publish_locked(&1, &2, id, digest, decisions)
         )
       else
@@ -168,10 +202,17 @@ if Mix.env() == :test do
     end
 
     @doc "Withdraw exact interpretation use permanently; no successor fallback."
-    def withdraw(access, id, digest) do
+    def withdraw(access, id, digest),
+      do: withdraw_source(access, id, digest, :neutral)
+
+    @doc "Narrow exact external fictional interpretation under original publisher authority."
+    def withdraw_external(access, id, digest),
+      do: withdraw_source(access, id, digest, :external)
+
+    defp withdraw_source(access, id, digest, source_scope) do
       case find(id, digest) do
         {:ok, row} ->
-          protected(access, row.candidate_id, :publish, :withdrawn, fn _ctx, auth ->
+          protected(access, row.candidate_id, :publish, :withdrawn, source_scope, fn _ctx, auth ->
             withdraw_locked(auth, id, digest)
           end)
 
@@ -197,14 +238,35 @@ if Mix.env() == :test do
     # Called only inside the current original attempt owner transaction. All
     # identities and grants below are the same exact ones already locked by
     # Publications.pinned; there is no new/late account lock set.
-    def current_locked(result) do
+    def current_locked(result), do: current_source_locked(result, :neutral)
+
+    @doc """
+    Internal exact external recipient report interpretation resolution.
+    Caller holds the original right, publication role Account/Privacy and
+    attempt locks. No generic external read or request-selected interpretation.
+    """
+    def current_external_locked(
+          %AssessmentResult{} = result,
+          %Attempt{} = row,
+          binding,
+          %{claim_id: claim} = right
+        ) do
       with true <- Ash.DataLayer.in_transaction?(AssessmentInterpretation),
-           {:ok, ctx} <- original(result.candidate_id),
-           {:ok, _} <-
-             Publications.pinned(%{
-               candidate_id: result.candidate_id,
-               author_id: ctx.candidate.author_id
-             }),
+           true <- same_accepted_result?(result, row, binding),
+           true <- not is_nil(row.claim_id) and row.claim_id == claim,
+           {:ok, ^binding} <- Publications.pinned_external_attempt(row, right) do
+        current_source_locked(result, {:external_recipient, row, binding, right})
+      else
+        _ -> @denied
+      end
+    end
+
+    def current_external_locked(_, _, _, _), do: @denied
+
+    defp current_source_locked(result, source_scope) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentInterpretation),
+           {:ok, ctx} <- original(result.candidate_id, original_scope(source_scope)),
+           :ok <- pinned_result_source(ctx, source_scope),
            {:ok, row} <-
              AssessmentInterpretation
              |> Ash.Query.filter(candidate_id == ^result.candidate_id)
@@ -221,6 +283,41 @@ if Mix.env() == :test do
       end
     end
 
+    defp original_scope(:neutral), do: :neutral
+    defp original_scope({:external_recipient, _, _, _}), do: :external
+
+    defp pinned_result_source(ctx, :neutral), do: current_original(ctx, :current, :neutral)
+
+    defp pinned_result_source(ctx, {:external_recipient, row, binding, right}) do
+      with true <-
+             ctx.candidate.id == row.candidate_id and ctx.candidate.author_id == row.author_id,
+           {:ok, ^binding} <- Publications.pinned_external_attempt(row, right) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    defp same_accepted_result?(result, row, binding) do
+      expected = %{
+        attempt_id: row.id,
+        candidate_id: row.candidate_id,
+        candidate_version: binding.version,
+        candidate_digest: row.frozen_candidate_digest,
+        submission_operation_id: row.submission_operation_id,
+        frozen_revision: row.frozen_revision,
+        locale: row.locale,
+        method_id: row.frozen_method_id,
+        method_version: row.frozen_method_version,
+        method_digest: row.frozen_method_digest,
+        source_digest: row.frozen_source_digest,
+        accepted_at: row.accepted_at
+      }
+
+      binding.id == row.candidate_id and binding.digest == row.frozen_candidate_digest and
+        Map.take(result, Map.keys(expected)) == expected
+    end
+
     defp exact_result?(row, result),
       do:
         row.candidate_version == result.candidate_version and
@@ -228,10 +325,10 @@ if Mix.env() == :test do
           row.method_id == result.method_id and row.method_version == result.method_version and
           row.method_digest == result.method_digest
 
-    defp original(id) do
+    defp original(id, source_scope) do
       with true <- uuid?(id),
-           {:ok, %Candidate{subject: %{"source" => "neutral-test-v1"}} = candidate} <-
-             Ash.get(Candidate, id, authorize?: false),
+           {:ok, %Candidate{} = candidate} <- Ash.get(Candidate, id, authorize?: false),
+           true <- source_discriminator?(candidate.subject, source_scope),
            {:ok, published} <-
              AssessmentPublication
              |> Ash.Query.filter(candidate_id == ^id and stage == :published)
@@ -268,6 +365,10 @@ if Mix.env() == :test do
       end
     end
 
+    defp source_discriminator?(%{"source" => "neutral-test-v1"}, :neutral), do: true
+    defp source_discriminator?(%{"source" => "external-test-v1"}, :external), do: true
+    defp source_discriminator?(_, _), do: false
+
     defp original_reviewers(published) do
       Enum.reduce_while(@scopes, {:ok, %{}}, fn scope, {:ok, acc} ->
         case original_reviewer(published, scope) do
@@ -300,50 +401,61 @@ if Mix.env() == :test do
            candidate,
            scope,
            mode,
+           source_scope,
            run
          )
          when is_binary(token) and byte_size(token) <= 8192 do
       with true <- uuid?(session) and uuid?(grant) and uuid?(author),
-           {:ok, before} <- original(candidate),
-           {:ok, data} <- protected_transaction(before, access, scope, mode, run) do
+           {:ok, before} <- original(candidate, source_scope),
+           {:ok, data} <- protected_transaction(before, access, scope, mode, source_scope, run) do
         {:ok, data}
       else
         _ -> @denied
       end
     end
 
-    defp protected(_, _, _, _, _), do: @denied
+    defp protected(_, _, _, _, _, _), do: @denied
 
-    defp protected_transaction(before, access, scope, mode, run) do
+    defp protected_transaction(before, access, scope, mode, source_scope, run) do
       NewYou.Repo.without_query_telemetry(fn ->
         Ash.transact(AssessmentInterpretation, fn ->
-          authorize_and_run(before, access, scope, mode, run)
+          authorize_and_run(before, access, scope, mode, source_scope, run)
         end)
       end)
     end
 
-    defp authorize_and_run(before, access, scope, mode, run) do
+    defp authorize_and_run(before, access, scope, mode, source_scope, run) do
       ids = before.authorities |> Map.values() |> Enum.map(& &1.actor_id)
       stage = if mode == :withdrawn, do: :withdrawn, else: :published
 
       with {:ok, auth} <- PrivilegedAccess.assessment_authority(access, stage, ids),
-           {:ok, ^before} <- original(before.candidate.id),
+           {:ok, ^before} <- original(before.candidate.id, source_scope),
            true <- Map.take(auth, @auth_fields) == before.authorities[scope],
-           :ok <- current_original(before, mode),
+           :ok <- current_original(before, mode, source_scope),
            {:ok, data} <- run.(before, Map.take(auth, @auth_fields)),
            {:ok, again} <- PrivilegedAccess.assessment_authority(access, stage, ids),
            true <- again == auth,
-           :ok <- current_original(before, mode) do
+           :ok <- current_original(before, mode, source_scope) do
         data
       else
         _ -> @denied
       end
     end
 
-    defp current_original(_, :withdrawn), do: :ok
+    defp current_original(_, :withdrawn, _), do: :ok
 
-    defp current_original(ctx, :current) do
+    defp current_original(ctx, :current, :neutral) do
       case Publications.pinned(%{
+             candidate_id: ctx.candidate.id,
+             author_id: ctx.candidate.author_id
+           }) do
+        {:ok, _} -> :ok
+        _ -> @denied
+      end
+    end
+
+    defp current_original(ctx, :current, :external) do
+      case Publications.pinned_external_interpretation_owner(%{
              candidate_id: ctx.candidate.id,
              author_id: ctx.candidate.author_id
            }) do
@@ -394,7 +506,7 @@ if Mix.env() == :test do
            }}
         end)
 
-      %{
+      fields = %{
         scope: :assessment_interpretation_initial,
         candidate_id: ctx.candidate.id,
         candidate_version: ctx.candidate.version,
@@ -406,6 +518,16 @@ if Mix.env() == :test do
         authorities: authorities,
         locale_digests: %{"en" => package["en"]["digest"], "af" => package["af"]["digest"]}
       }
+
+      case ctx.candidate.subject do
+        %{"source" => "external-test-v1", "receipt" => receipt} ->
+          fields
+          |> Map.put(:scope, :assessment_external_interpretation_initial)
+          |> Map.put(:questionnaire_source_digests, receipt["locale_digests"])
+
+        _ ->
+          fields
+      end
     end
 
     defp valid?(%AssessmentInterpretation{} = row, ctx) do

@@ -6,10 +6,20 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
-  alias NewYou.Temperament.{AssessmentResult, Attempt, Attempts, CandidatePackage}
+
+  alias NewYou.Temperament.{
+    AssessmentReport,
+    AssessmentResult,
+    Attempt,
+    Attempts,
+    CandidatePackage
+  }
+
+  alias NewYou.Content.{AssessmentInterpretationPackage, AssessmentInterpretations}
 
   import NewYou.CandidateFixtures
   import NewYou.ExternalAssessmentFixtures
+  import NewYou.ExternalInterpretationFixtures
   import NewYou.Proof.DeclarationFixtures, only: [rows: 2, contend: 2, contend_at_commit: 2]
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
 
@@ -686,6 +696,668 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     end
   end
 
+  for locale <- ~w(en af) do
+    test "WELL-618 external owner separate interpretation approvals and exact fictional immutable report (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn f, paid, subject, binding, entry, right ->
+        p = paid.recipient
+        credentials = p.credentials
+        other = verified_party()
+        attempt = complete_external_result(p, binding, entry, locale, 2)
+        raw = result(attempt)
+        original = reload(right)
+
+        history =
+          Ash.get!(Temperament.AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+        assert @denied = Temperament.recover_report(credentials, attempt.id)
+        assert is_nil(stored_external_report(raw.id))
+
+        package = AssessmentInterpretationPackage.neutral()
+        id = uuid()
+        fields = external_interpretation_fields(f, binding, id, package)
+        assert fields.questionnaire_source_digests == subject["receipt"]["locale_digests"]
+
+        assert @denied =
+                 AssessmentInterpretations.create(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(%{fields | scope: :assessment_interpretation_initial})
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(
+                     put_in(
+                       fields.questionnaire_source_digests[locale],
+                       String.duplicate("f", 64)
+                     )
+                   )
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(put_in(fields.locale_digests[locale], String.duplicate("f", 64)))
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(put_in(fields.method_pin.digest, String.duplicate("f", 64)))
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.methodology,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        source_registry = Application.fetch_env!(:new_you, @source)
+        Application.delete_env(:new_you, @source)
+
+        assert @denied =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        Application.put_env(:new_you, @source, source_registry)
+
+        assert {:ok, item} =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        assert {:ok, ^item} =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.review(
+                   f.methodology,
+                   :methodology,
+                   item.id,
+                   item.digest,
+                   uuid()
+                 )
+
+        # An original questionnaire Audit UUID must not be borrowed by this separate owner.
+        original_review = binding.reviews["methodology"]
+
+        assert @denied =
+                 AssessmentInterpretations.review_external(
+                   f.methodology,
+                   :methodology,
+                   item.id,
+                   item.digest,
+                   original_review
+                 )
+
+        assert {:ok, nil} =
+                 Ash.get(NewYou.Content.AssessmentInterpretationReview, original_review,
+                   authorize?: false,
+                   error?: false
+                 )
+
+        reviews =
+          for scope <- [:methodology, :content, :en, :af, :editorial], into: %{} do
+            request = uuid()
+
+            assert {:ok, %{id: ^request}} =
+                     AssessmentInterpretations.review_external(
+                       Map.fetch!(f, scope),
+                       scope,
+                       item.id,
+                       item.digest,
+                       request
+                     )
+
+            {Atom.to_string(scope), request}
+          end
+
+        assert @denied =
+                 AssessmentInterpretations.publish_external(
+                   f.publisher,
+                   item.id,
+                   item.digest,
+                   binding.reviews
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.publish_external(
+                   f.publisher,
+                   item.id,
+                   item.digest,
+                   reviews
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.approve_external(f.en, :af, reviews["af"], item.digest)
+
+        assert @denied = AssessmentInterpretations.approve(f.en, :en, reviews["en"], item.digest)
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+
+        approve_external_interpretation(f, item, reviews)
+
+        assert @denied =
+                 AssessmentInterpretations.publish(f.publisher, item.id, item.digest, reviews)
+
+        assert @denied = AssessmentInterpretations.withdraw(f.publisher, item.id, item.digest)
+        assert @denied = Temperament.recover_external_report(other.credentials, attempt.id)
+        assert @denied = Temperament.recover_report(credentials, attempt.id)
+
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   assert {:ok, %{state: :report_prepared}} =
+                            Temperament.recover_external_report(credentials, attempt.id)
+
+                   assert stored_external_report(raw.id)
+                   Ash.DataLayer.rollback(Attempt, :external_report_abort)
+                 end)
+
+        assert is_nil(stored_external_report(raw.id))
+        assert {:ok, receipt} = Temperament.recover_external_report(credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        assert receipt == %{state: :report_prepared, id: attempt.id, report_ref: report.id}
+        assert report.result_id == raw.id and report.interpretation_id == item.id
+
+        assert report.interpretation_digest == item.digest and
+                 report.source_digest == raw.source_digest
+
+        source = package[locale]
+        assert report.locale == locale and report.language_version == source["language_version"]
+
+        assert report.language_digest == source["digest"] and
+                 report.generated_on == Date.utc_today()
+
+        assert map_size(report.sections) == 12
+        assert report.sections["primary_temperament"] == %{"state" => "unresolved"}
+        assert report.sections["secondary_temperament"] == %{"state" => "unresolved"}
+        assert report.sections["exact_score_breakdown"] == raw.projection
+
+        for {name, section} <- source["sections"] do
+          assert report.sections[name]["text"] == section["text"]
+          assert report.sections[name]["reference"]["digest"] == section["digest"]
+          assert report.sections[name]["reference"]["locale"] == locale
+
+          assert report.sections[name]["reference"]["interpretation_content_version"] ==
+                   item.id <> "/1"
+        end
+
+        assert {:ok, ^receipt} =
+                 P805.independent_fixture_task(fn ->
+                   Temperament.recover_external_report(credentials, attempt.id)
+                 end)
+                 |> Task.await(15_000)
+
+        assert stored_external_report(raw.id) == report
+        assert reload(right) == original and result(attempt) == raw
+
+        assert Ash.get!(Temperament.AssessmentDeliveryEvidence, p.account_id, authorize?: false) ==
+                 history
+
+        Application.delete_env(:new_you, @registry)
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+        register_recipient(p, entry)
+
+        assert {:ok, blocked} =
+                 Ash.update(reload(right), %{}, action: :suspend_component, authorize?: false)
+
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+        assert {:ok, _} = Ash.update(blocked, %{}, action: :restore_component, authorize?: false)
+        assert @denied = Temperament.recover_report(credentials, attempt.id)
+
+        # Missing current questionnaire receipt denies positive owner/report use,
+        # but exact original publisher can still withdraw to narrow permission.
+        Application.delete_env(:new_you, @source)
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+
+        assert @denied =
+                 AssessmentInterpretations.publish_external(
+                   f.publisher,
+                   item.id,
+                   item.digest,
+                   reviews
+                 )
+
+        assert {:ok, :withdrawn} =
+                 AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+
+        Application.put_env(:new_you, @source, source_registry)
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+        assert stored_external_report(raw.id) == report
+        assert reload(right) == original
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                 )
+
+        assert is_nil(stored_external_report(raw.id)) and is_nil(result(attempt))
+        assert [] == rows(Attempt, p)
+        assert @denied = Temperament.recover_external_report(credentials, attempt.id)
+        assert cutoff(paid)
+      end)
+    end
+  end
+
+  # The child reconstructs only the fixture's known public-fictional N2
+  # source, exact source/recipient registration and bounded private auth input.
+  defp external_report_restart(context, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well618_external_report_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: context.attempt.id,
+        cut: cut,
+        credentials: Map.take(context.p.credentials, [:session_id, :token]),
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: context.source,
+        recipient_receipt: context.entry
+      })
+
+    assert byte_size(payload) <= 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp external_report_history(p),
+    do: Ash.get!(Temperament.AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+  defp external_report_restart_context(f, paid, binding, entry, right, locale) do
+    p = paid.recipient
+    attempt = complete_external_result(p, binding, entry, locale, 2)
+    raw = result(attempt)
+    {item, reviews} = external_interpretation_review(f, binding)
+    approve_external_interpretation(f, item, reviews)
+    assert is_nil(stored_external_report(raw.id))
+
+    %{
+      p: p,
+      paid: paid,
+      attempt: attempt,
+      raw: raw,
+      item: item,
+      right: reload(right),
+      attempt_row: Ash.get!(Attempt, attempt.id, authorize?: false),
+      cutoff: cutoff(paid),
+      history: external_report_history(p),
+      source: Application.fetch_env!(:new_you, @source),
+      entry: entry,
+      locale: locale
+    }
+  end
+
+  defp assert_external_report_unchanged(context) do
+    assert result(context.attempt) == context.raw
+    assert Ash.get!(Attempt, context.attempt.id, authorize?: false) == context.attempt_row
+    assert reload(context.right) == context.right
+    assert cutoff(context.paid) == context.cutoff
+    assert context.history.status == :none
+    assert external_report_history(context.p) == context.history
+  end
+
+  defp assert_external_restart_report(context) do
+    assert_external_report_unchanged(context)
+    assert context.cutoff == context.raw.accepted_at
+
+    assert context.raw.projection == %{
+             "raw" => %{"axis_w" => 1, "axis_x" => 1, "axis_y" => 0, "axis_z" => 0},
+             "fractions" => %{
+               "axis_w" => [1, 2],
+               "axis_x" => [1, 2],
+               "axis_y" => [0, 2],
+               "axis_z" => [0, 2]
+             },
+             "rank_groups" => [["axis_w", "axis_x"], ["axis_y", "axis_z"]]
+           }
+
+    report = stored_external_report(context.raw.id)
+    assert report.result_id == context.raw.id and report.interpretation_id == context.item.id
+
+    assert report.interpretation_digest == context.item.digest and
+             report.source_digest == context.raw.source_digest
+
+    source = AssessmentInterpretationPackage.neutral()[context.locale]
+
+    assert report.locale == context.locale and
+             report.language_version == source["language_version"]
+
+    assert report.language_digest == source["digest"] and report.generated_on == Date.utc_today()
+    assert map_size(report.sections) == 12
+    assert report.sections["primary_temperament"] == %{"state" => "unresolved"}
+    assert report.sections["secondary_temperament"] == %{"state" => "unresolved"}
+    assert report.sections["exact_score_breakdown"] == context.raw.projection
+
+    for {name, section} <- source["sections"] do
+      actual = report.sections[name]
+      assert actual["text"] == section["text"]
+      assert actual["reference"]["digest"] == section["digest"]
+      assert actual["reference"]["locale"] == context.locale
+      assert actual["reference"]["interpretation_content_version"] == context.item.id <> "/1"
+    end
+
+    assert @denied = Temperament.recover_report(context.p.credentials, context.attempt.id)
+    report
+  end
+
+  @tag timeout: 240_000
+  test "WELL-618 actual BEAM loss before external report commit preserves raw result and fresh recovery" do
+    fixture("en", 2, fn f, paid, _, binding, entry, right ->
+      context = external_report_restart_context(f, paid, binding, entry, right, "en")
+
+      assert %{status: :interrupted, checkpoint?: true, cleanup: :confirmed} =
+               external_report_restart(context, "before")
+
+      assert is_nil(stored_external_report(context.raw.id))
+      assert_external_report_unchanged(context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(context, "retry")
+
+      report = assert_external_restart_report(context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(context, "retry")
+
+      assert stored_external_report(context.raw.id) == report
+    end)
+  end
+
+  @tag timeout: 480_000
+  test "WELL-618 actual BEAM lost acknowledgement after external report commit preserves exact current authority" do
+    fixture("af", 2, fn f, paid, _, binding, entry, right ->
+      context = external_report_restart_context(f, paid, binding, entry, right, "af")
+
+      assert %{status: :interrupted, checkpoint?: true, cleanup: :confirmed} =
+               external_report_restart(context, "after")
+
+      report = assert_external_restart_report(context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(context, "retry")
+
+      assert stored_external_report(context.raw.id) == report
+      foreign = verified_party()
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(%{context | p: foreign}, "deny_current")
+
+      assert stored_external_report(context.raw.id) == report
+      assert_external_report_unchanged(context)
+
+      for cut <- ["deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_report_restart(context, cut)
+
+        assert stored_external_report(context.raw.id) == report
+        assert_external_report_unchanged(context)
+      end
+
+      assert {:ok, :withdrawn} =
+               AssessmentInterpretations.withdraw_external(
+                 f.publisher,
+                 context.item.id,
+                 context.item.digest
+               )
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(context, "deny_current")
+
+      assert stored_external_report(context.raw.id) == report
+      assert_external_report_unchanged(context)
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert is_nil(stored_external_report(context.raw.id)) and is_nil(result(context.attempt))
+      assert [] == rows(Attempt, context.p)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_report_restart(context, "deny_current")
+
+      assert is_nil(stored_external_report(context.raw.id)) and is_nil(result(context.attempt))
+      assert cutoff(context.paid) == context.cutoff and reload(context.right) == context.right
+      assert external_report_history(context.p) == context.history
+    end)
+  end
+
+  for winner <- [:report, :withdraw, :duplicate] do
+    test "WELL-618 exact external report and separate interpretation withdrawal order #{winner}" do
+      fixture("en", fn f, paid, _, binding, entry, right ->
+        p = paid.recipient
+        attempt = complete_external_result(p, binding, entry, "en", 1)
+        raw = result(attempt)
+        original = reload(right)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        report = fn -> Temperament.recover_external_report(p.credentials, attempt.id) end
+
+        withdraw = fn ->
+          AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+        end
+
+        assert_external_report_order(unquote(winner), report, withdraw, raw)
+        assert reload(right) == original and result(attempt) == raw
+        assert cutoff(paid)
+      end)
+    end
+  end
+
+  test "WELL-618 current original interpretation reviewer revocation denies retained external report" do
+    fixture("en", fn f, paid, _, binding, entry, _ ->
+      p = paid.recipient
+      attempt = complete_external_result(p, binding, entry, "en", 1)
+      {item, reviews} = external_interpretation_review(f, binding)
+      approve_external_interpretation(f, item, reviews)
+      assert {:ok, receipt} = Temperament.recover_external_report(p.credentials, attempt.id)
+
+      Ash.get!(NewYou.Identity.IdentityGrant, f.en.grant_id, authorize?: false)
+      |> Ash.update!(%{actor_id: f.signer.id, reason_code: :security_review},
+        action: :revoke,
+        authorize?: false
+      )
+
+      assert @denied = Temperament.recover_external_report(p.credentials, attempt.id)
+      assert stored_external_report(result(attempt).id).id == receipt.report_ref
+    end)
+  end
+
+  for winner <- [:interpretation, :questionnaire] do
+    test "WELL-618 external interpretation versus questionnaire global Audit UUID atomic #{winner}" do
+      fixture("en", fn f, _, _, binding, _, _ ->
+        package = AssessmentInterpretationPackage.neutral()
+        id = uuid()
+        fields = external_interpretation_fields(f, binding, id, package)
+
+        assert {:ok, item} =
+                 AssessmentInterpretations.create_external(
+                   f.writer,
+                   binding.id,
+                   package,
+                   id,
+                   proof(fields)
+                 )
+
+        successor = package(2)
+        assert {:ok, c2} = Temperament.create_candidate(f.writer, successor, uuid())
+        request = uuid()
+
+        interpretation = fn ->
+          AssessmentInterpretations.review_external(
+            f.methodology,
+            :methodology,
+            item.id,
+            item.digest,
+            request
+          )
+        end
+
+        questionnaire = fn ->
+          Temperament.review_candidate(f.methodology, c2.id, successor, request)
+        end
+
+        assert_external_audit_order(unquote(winner), interpretation, questionnaire, request)
+
+        assert [_] =
+                 NewYou.Audit.CandidateEvent
+                 |> Ash.Query.filter(review_id == ^request)
+                 |> Ash.read!(authorize?: false)
+      end)
+    end
+  end
+
+  defp assert_external_audit_order(:interpretation, interpretation, questionnaire, request) do
+    assert {{:ok, _}, @denied} =
+             contend_at_commit(external_audit_holder(interpretation), questionnaire)
+
+    assert {:ok, nil} =
+             Ash.get(NewYou.Temperament.CandidateReview, request,
+               authorize?: false,
+               error?: false
+             )
+  end
+
+  defp assert_external_audit_order(:questionnaire, interpretation, questionnaire, request) do
+    assert {{:ok, _}, @denied} =
+             contend_at_commit(external_audit_holder(questionnaire), interpretation)
+
+    assert {:ok, nil} =
+             Ash.get(NewYou.Content.AssessmentInterpretationReview, request,
+               authorize?: false,
+               error?: false
+             )
+  end
+
+  defp external_audit_holder(action) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :audit, :candidate_event, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.external_audit_checkpoint/4, {self(), barrier})
+
+      try do
+        action.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def external_audit_checkpoint(_, _, %{stage: :reviewed}, {owner, barrier}) when owner == self(),
+    do: barrier.()
+
+  def external_audit_checkpoint(_, _, _, _), do: :ok
+
+  defp assert_external_report_order(:report, report, withdraw, raw) do
+    assert {{:ok, receipt}, {:ok, :withdrawn}} = contend(report, withdraw)
+    assert stored_external_report(raw.id).id == receipt.report_ref
+    assert @denied = report.()
+  end
+
+  defp assert_external_report_order(:withdraw, report, withdraw, raw) do
+    assert {{:ok, :withdrawn}, @denied} = contend(withdraw, report)
+    assert is_nil(stored_external_report(raw.id))
+  end
+
+  defp assert_external_report_order(:duplicate, report, _, raw) do
+    assert {{:ok, receipt}, {:ok, duplicate}} = contend(report, report)
+    assert receipt == duplicate and stored_external_report(raw.id).id == receipt.report_ref
+  end
+
+  defp complete_external_result(p, binding, entry, locale, count) do
+    register_recipient(p, entry)
+
+    assert :ok =
+             SyntheticSuppression.allow_attempts(
+               proof(%{scope: :allow_attempts, subject_id: p.account_id})
+             )
+
+    assert {:ok, attempt} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+
+    for n <- 1..count do
+      choice = %{("q" <> Integer.to_string(n)) => "o" <> Integer.to_string(n)}
+
+      assert {:ok, _} =
+               Temperament.save_external_progress(p.credentials, attempt.id, %{
+                 binding: binding,
+                 locale: locale,
+                 revision: n - 1,
+                 change: choice
+               })
+    end
+
+    assert @denied = Temperament.recover_external_report(p.credentials, attempt.id)
+
+    assert {:ok, _} =
+             Temperament.submit_external_attempt(p.credentials, attempt.id, %{
+               binding: binding,
+               locale: locale,
+               revision: count,
+               operation_id: uuid()
+             })
+
+    assert @denied = Temperament.recover_external_report(p.credentials, attempt.id)
+
+    assert {:ok, %{state: :result_prepared}} =
+             Temperament.recover_external_submission(p.credentials, attempt.id)
+
+    attempt
+  end
+
+  defp stored_external_report(result_id),
+    do:
+      AssessmentReport
+      |> Ash.Query.filter(result_id == ^result_id)
+      |> Ash.read_one!(authorize?: false)
+
   defp assert_refund_order(:submit, submit, dispatch, paid, refund, _attempt) do
     assert {{:ok, receipt}, {:error, :refund_unavailable}} = contend(submit, dispatch)
     assert cutoff(paid) == receipt.accepted_at
@@ -757,6 +1429,244 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
       AssessmentResult
       |> Ash.Query.filter(attempt_id == ^attempt.id)
       |> Ash.read_one!(authorize?: false)
+
+  @tag timeout: 300_000
+  test "WELL-615 actual external BEAM loss before result commit preserves original accepted obligation" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      context = accepted_external_restart_context(paid, binding, entry, right, "en")
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_result_restart(context, "before")
+
+      assert_external_restart_pending(context)
+
+      for missing <- ["deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_result_restart(context, missing)
+
+        assert_external_restart_pending(context)
+      end
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "retry")
+
+      actual = result(context.attempt)
+      assert_external_restart_result(context, actual)
+    end)
+  end
+
+  @tag timeout: 600_000
+  test "WELL-615 actual external BEAM lost ACK after result commit preserves exact result and current authority" do
+    fixture("af", 2, fn f, paid, _, binding, entry, right ->
+      context = accepted_external_restart_context(paid, binding, entry, right, "af")
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_result_restart(context, "after")
+
+      actual = result(context.attempt)
+      assert_external_restart_result(context, actual)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "retry")
+
+      assert result(context.attempt) == actual
+
+      foreign = verified_party()
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(%{context | p: foreign}, "deny_current")
+
+      assert result(context.attempt) == actual
+      assert_external_restart_result(context, actual)
+
+      for missing <- ["deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_result_restart(context, missing)
+
+        assert result(context.attempt) == actual
+        assert_external_restart_result(context, actual)
+      end
+
+      suspended = Ash.update!(context.held, %{}, action: :suspend_component, authorize?: false)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "deny_current")
+
+      assert result(context.attempt) == actual
+      assert reload(right).claim_id == context.held.claim_id
+      Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      assert reload(right) == context.held
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "retry")
+
+      assert result(context.attempt) == actual
+      assert_external_restart_result(context, actual)
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "deny_current")
+
+      assert result(context.attempt) == actual
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert [] == rows(Attempt, context.p)
+      assert is_nil(result(context.attempt))
+      assert cutoff(paid) == context.accepted.accepted_at
+      assert reload(right) == context.held
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_result_restart(context, "deny_current")
+
+      assert is_nil(result(context.attempt))
+      assert cutoff(paid) == context.accepted.accepted_at
+      assert reload(right) == context.held
+      assert context.history == external_restart_history(context.p)
+    end)
+  end
+
+  defp accepted_external_restart_context(paid, binding, entry, right, locale) do
+    p = paid.recipient
+    register_recipient(p, entry)
+
+    assert :ok =
+             SyntheticSuppression.allow_attempts(
+               proof(%{scope: :allow_attempts, subject_id: p.account_id})
+             )
+
+    assert {:ok, attempt} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+
+    assert {:ok, %{revision: 1}} =
+             Temperament.save_external_progress(p.credentials, attempt.id, %{
+               binding: binding,
+               locale: locale,
+               revision: 0,
+               change: %{"q1" => "o1"}
+             })
+
+    assert {:ok, %{revision: 2, answers: %{"q1" => "o1", "q2" => "o2"}}} =
+             Temperament.save_external_progress(p.credentials, attempt.id, %{
+               binding: binding,
+               locale: locale,
+               revision: 1,
+               change: %{"q2" => "o2"}
+             })
+
+    request = %{binding: binding, locale: locale, revision: 2, operation_id: uuid()}
+
+    assert {:ok, %{state: :accepted_pending} = accepted} =
+             Temperament.submit_external_attempt(p.credentials, attempt.id, request)
+
+    assert [row] = rows(Attempt, p)
+    held = reload(right)
+    assert is_binary(held.claim_id) and held.claim_id == row.claim_id
+    assert cutoff(paid) == accepted.accepted_at
+    assert is_nil(result(attempt))
+    history = external_restart_history(p)
+    assert history.status == :none
+
+    %{
+      p: p,
+      paid: paid,
+      attempt: attempt,
+      accepted: accepted,
+      request: request,
+      row: row,
+      right: right,
+      held: held,
+      history: history,
+      entry: entry,
+      source: Application.fetch_env!(:new_you, @source)
+    }
+  end
+
+  # Private fixture authority travels only over the existing child stdin
+  # channel. The child reconstructs only the deterministic public fictional
+  # package and validates every exact receipt field. No real source text.
+  defp external_result_restart(context, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well615_external_result_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: context.attempt.id,
+        cut: cut,
+        credentials: Map.take(context.p.credentials, [:session_id, :token]),
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: context.source,
+        recipient_receipt: context.entry
+      })
+
+    assert byte_size(payload) <= 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp external_restart_history(p),
+    do: Ash.get!(NewYou.Temperament.AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+  defp assert_external_restart_pending(context) do
+    assert is_nil(result(context.attempt))
+    assert [context.row] == rows(Attempt, context.p)
+    assert reload(context.right) == context.held
+    assert cutoff(context.paid) == context.accepted.accepted_at
+    assert context.history == external_restart_history(context.p)
+
+    assert @denied =
+             Temperament.start_external_attempt(
+               context.p.credentials,
+               context.attempt.locale,
+               uuid()
+             )
+  end
+
+  defp assert_external_restart_result(context, actual) do
+    assert %AssessmentResult{} = actual
+    assert actual.attempt_id == context.attempt.id
+    assert actual.submission_operation_id == context.accepted.operation_id
+    assert actual.frozen_revision == context.accepted.revision
+    assert actual.accepted_at == context.accepted.accepted_at
+    assert actual.candidate_id == context.request.binding.id
+    assert actual.candidate_version == context.request.binding.version
+    assert actual.candidate_digest == context.request.binding.digest
+    assert actual.method_id == context.entry.method_pin.id
+    assert actual.method_version == context.entry.method_pin.version
+    assert actual.method_digest == context.entry.method_pin.digest
+    assert actual.source_digest == context.entry.source_digest
+    assert actual.locale == context.attempt.locale
+
+    assert actual.projection == %{
+             "raw" => %{"axis_w" => 1, "axis_x" => 1, "axis_y" => 0, "axis_z" => 0},
+             "fractions" => %{
+               "axis_w" => [1, 2],
+               "axis_x" => [1, 2],
+               "axis_y" => [0, 2],
+               "axis_z" => [0, 2]
+             },
+             "rank_groups" => [["axis_w", "axis_x"], ["axis_y", "axis_z"]]
+           }
+
+    assert [context.row] == rows(Attempt, context.p)
+    assert reload(context.right) == context.held
+    assert cutoff(context.paid) == context.accepted.accepted_at
+    assert context.history == external_restart_history(context.p)
+    assert context.history.status == :none
+
+    assert @denied =
+             Temperament.start_external_attempt(
+               context.p.credentials,
+               context.attempt.locale,
+               uuid()
+             )
+  end
 
   defp fixture(locale, run), do: fixture(locale, 1, run)
 
