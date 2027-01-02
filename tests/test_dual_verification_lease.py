@@ -1087,6 +1087,124 @@ class DualLeaseTests(TestCase):
                 self.assertEqual(dual.read_row(root,current,"dot")["status"],"clean")
                 self.assertEqual(dual.row_path(root,"shared").read_bytes(),before)
 
+    def test_explicit_preallocation_cancellation_release_and_fail_closed_controls(self):
+        """Pinned planned/cancelled receipt, real fixture locks, no actual host mutation."""
+        from contextlib import nullcontext
+        cases=("valid","wrong-lease","wrong-generation","live-owner","live-child","live-outer",
+               "different-boot","focused-operation","unknown-launch","already-drained","not-quarantined",
+               "wrong-pin","populated-scope","tagged-process","occupied-port","docker-present",
+               "wrong-source","wrong-lease-record","wrong-generation-owner","ambiguous-owner","ambiguous-lease",
+               "malformed-registry","unpublished-registry","later-transition","wrong-terminal","bad-time",
+               "allocation","focus-allocation","work","extra-evidence","bad-preflight","bad-paging",
+               "missing-launch","wrong-launch","pending-receipt","canonical-receipt","evidence-rebound","launch-rebound","row-rebound","mode-rebound","lock-rebound","common-rebound","engine-rebound","lane-rebound","admission-rebound","lock-permissions")
+        for case in cases:
+            with self.subTest(case=case),TemporaryDirectory() as temporary:
+                root=Path(temporary);(root/dual.COMMON).touch(mode=0o600)
+                (root/dual.SUBDIR).mkdir(mode=0o700);current=mode(root);dual.write_json(root/dual.JOURNAL,current)
+                registry=root/"engine";registry.mkdir(mode=0o700)
+                handoff=root/"handoff";handoff.mkdir(mode=0o700);(handoff/"lock").touch(mode=0o600)
+                engine_lock=root/"engine.lock";engine_lock.touch(mode=0o600)
+                port_checks=[]
+                dot=row("dot",status="quarantined",focus=[["mise","exec","--","devcore-project","run","test","--","mix","test","test/example_test.exs"]])
+                state=engine_record(dot);generation=state["generation"]
+                state.update(allocations=[],state="cancelled",cleanup="clean",failure="interrupted",
+                             requested_focus_indices=[0],transitions=[["planned",100.0],["cancelled",110.0]])
+                for name in ("focus_indices","focus_allocations","cache"):state.pop(name)
+                run=registry/("run-"+generation);run.mkdir(mode=0o700)
+                sample=paging_frame(dot["scope"],5)
+                preflight=dict(profile=state["profile"],requested=dot["requested"],samples=[sample],
+                               paging=dual.dual_preflight_first_sample(dot["swap_witness"],sample))
+                launch=dict(schema=1,mode=dot["mode"],lease=dot["lease"],lane="dot",requested=dot["requested"],
+                            binding=dot["binding"],checkout=dot["checkout"],owner=[BOOT,222,"999"],common_fd=4,handoff_fd=5)
+                launch_path=handoff/f'dual-launch-{dot["lease"]}.json'
+                if case=="focused-operation":dot["operation"]["kind"]="focused"
+                elif case=="unknown-launch":dot["operation"].update(phase="intent",launch=None)
+                elif case=="already-drained":dot["drained"]=True
+                elif case=="not-quarantined":dot["status"]="active"
+                elif case=="wrong-source":state["source"]["head"]="a"*40
+                elif case=="wrong-lease-record":state["lane_lease"]="c"*32
+                elif case=="wrong-generation-owner":state["owner"]=[BOOT,333,"888"]
+                elif case=="later-transition":state["transitions"].insert(1,["waiting",105.0])
+                elif case=="wrong-terminal":state["state"]="failed"
+                elif case=="bad-time":state["transitions"][1][1]=99.0
+                elif case=="allocation":state["allocations"]=[{"synthetic":True}]
+                elif case=="focus-allocation":state["focus_allocations"]=[]
+                elif case=="work":(run/"work").mkdir(mode=0o700)
+                elif case=="extra-evidence":dual.write_json(run/"unexpected.json",{})
+                elif case=="bad-preflight":preflight["requested"]=2
+                elif case=="bad-paging":preflight["paging"]=dot["swap_witness"]
+                elif case=="wrong-launch":launch["binding"]=dict(BINDING,head="a"*40)
+                elif case=="pending-receipt":dual.write_json(handoff/f'dual-pending-{dot["lease"]}.json',{})
+                elif case=="canonical-receipt":dual.write_json(handoff/"state.json",{})
+                if case in ("ambiguous-owner","ambiguous-lease","malformed-registry","unpublished-registry"):
+                    other_run=registry/("run-"+"9"*32);other_run.mkdir(mode=0o700)
+                    other=deepcopy(state);other["generation"]="9"*32
+                    if case=="ambiguous-owner":other["lane_lease"]="c"*32
+                    elif case=="ambiguous-lease":other["owner"]=[BOOT,333,"888"]
+                    elif case=="malformed-registry":other["owner"]=None
+                    if case=="unpublished-registry":dual.write_json(other_run/"unknown.json",{})
+                    else:dual.write_json(other_run/"state.json",other)
+                dual.write_json(run/"state.json",state);dual.write_json(run/"exact-profile-preflight.json",preflight)
+                if case!="missing-launch":dual.write_json(launch_path,launch)
+                dual.write_row(root,current,dot);dual.write_row(root,current,row("shared"))
+                peer=dual.row_path(root,"shared").read_bytes();original=dual.row_path(root,"dot").read_bytes()
+                original_engine=(run/"state.json").read_bytes();original_preflight=(run/"exact-profile-preflight.json").read_bytes()
+                def identity(pid):
+                    for key,owner in (("live-owner",dot["owner"]),("live-child",[BOOT,321,"888"]),("live-outer",launch["owner"])):
+                        if case==key and pid==owner[1]:return owner
+                    return None
+                def port_absence(value,port):
+                    port_checks.append(port)
+                    if case=="occupied-port":raise OSError("owned port occupied")
+                    if case=="evidence-rebound":
+                        # Equivalent JSON data with different bytes; the proof
+                        # must not accept the late replacement.
+                        (run/"state.json").write_bytes(original_engine+b" ")
+                    if case=="launch-rebound":launch_path.write_bytes(launch_path.read_bytes()+b" ")
+                    if case=="row-rebound":dual.write_row(root,current,dict(dot,seed=18))
+                    if case=="mode-rebound":dual.write_json(root/dual.JOURNAL,dict(current,mode="a"*32))
+                    if len(port_checks)==8:
+                        rebound={"lock-rebound":handoff/"lock","common-rebound":root/dual.COMMON,
+                                 "engine-rebound":engine_lock,"lane-rebound":root/dual.SUBDIR/"dot.lock",
+                                 "admission-rebound":root/dual.SUBDIR/"admission.lock"}.get(case)
+                        if rebound is not None:
+                            rebound.rename(rebound.with_suffix(".old"));rebound.touch(mode=0o600)
+                        if case=="lock-permissions":(handoff/"lock").chmod(0o644)
+
+                with (patch.object(dual,"APPROVED_RELEASE",PIN),patch.object(dual,"state_root",return_value=root),
+                      patch.object(dual,"engine_registry_root",return_value=registry),
+                      patch.object(dual,"cancelled_handoff_path",return_value=handoff),
+                      patch.object(legacy,"identity",side_effect=identity),
+                      patch.object(legacy,"boot_identity",return_value="12345678-1234-1234-1234-123456789abc" if case=="different-boot" else BOOT),
+                      patch.object(dual,"engine_operation_lock_path",return_value=engine_lock),
+                      patch.object(dual,"executable",side_effect=ValueError("pin") if case=="wrong-pin" else None),
+                      patch.object(dual,"scope_absent",side_effect=ValueError("scope") if case=="populated-scope" else None),
+                      patch.object(legacy,"docker_absent",return_value=case!="docker-present") as docker,
+                      patch.object(legacy,"tagged",return_value=[42] if case=="tagged-process" else []),
+                      patch.object(dual,"prove_own_loopback_absent",side_effect=port_absence) as ports):
+                    if case=="valid":
+                        # Existing ordinary entry point remains intentionally
+                        # unable to release this same undrained journal row.
+                        with self.assertRaisesRegex(ValueError,"same-boot unknown"):
+                            dual.recover_lane("dot",dot["lease"])
+                        result=dual.recover_cancelled_before_allocation("dot",dot["lease"],generation)
+                        expected=deepcopy(dot);expected.update(status="clean",drained=True)
+                        expected["operation"].update(phase="clean",generation=generation)
+                        self.assertEqual(result,expected);self.assertEqual(dual.read_row(root,current,"dot"),expected)
+                        self.assertEqual([entry.args[1] for entry in ports.call_args_list],list(dual.pool("dot",4))*2)
+                        self.assertTrue(all(entry.args[0]["lease"]==dot["lease"] and entry.args[0]["lane"]=="dot"
+                                            for entry in ports.call_args_list))
+                        self.assertEqual(docker.call_args_list,[call("label=io.devcore.verify.generation="+generation)]*2)
+                    else:
+                        with self.assertRaises((ValueError,OSError,TypeError,KeyError)):
+                            dual.recover_cancelled_before_allocation("dot","8"*32 if case=="wrong-lease" else dot["lease"],
+                                                                    "b"*32 if case=="wrong-generation" else generation)
+                        if case=="row-rebound":self.assertEqual(dual.read_row(root,current,"dot"),dict(dot,seed=18))
+                        else:self.assertEqual(dual.row_path(root,"dot").read_bytes(),original)
+                self.assertEqual(dual.row_path(root,"shared").read_bytes(),peer)
+                if case!="evidence-rebound":self.assertEqual((run/"state.json").read_bytes(),original_engine)
+                self.assertEqual((run/"exact-profile-preflight.json").read_bytes(),original_preflight)
+
     def test_dual_child_environment_never_carries_supervisor_credentials_or_legacy_db_authority(self):
         source={"HOME":"/wrong","PATH":"/bin","LANG":"C","GH_TOKEN":"synthetic",
                 "SSH_AUTH_SOCK":"/synthetic/socket","TEST_DATABASE_PASSWORD":"synthetic",

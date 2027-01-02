@@ -157,6 +157,16 @@ non-submission, it additionally requires recorded launch identity and
 exact terminal engine resources absent. It never clears peer records,
 claims a test passed, or guesses a missing generation. Unknown start or
 kernel ownership requires separately governed exact recovery.
+The ordinary `recover-lane` command still rejects same-boot unknown drain.
+For the narrowly reviewed abandoned pinned-engine cancellation before admission
+only, the explicit `python3 -m tools.dual_verification_lease
+recover-cancelled-before-allocation LANE LEASE GENERATION` is release-only:
+exact planned-to-cancelled terminal clean record, private original handoff,
+no allocations or receipts, exact dead owners and scope, and actual own
+resource absence must be independently revalidated under existing locks.
+No late cancellation, unknown launch, ambiguous generation, other lane,
+state rewrite, successful verification, or automatic retry is authorized.
+The original engine and handoff evidence remain unchanged.
 
 Remaining before rollout: independent review and exact current local/hosted
 verification of this combined paging successor and verified released pin;

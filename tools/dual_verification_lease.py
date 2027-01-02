@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -953,15 +954,19 @@ def engine_registry_root():
     return state_root().parent/"devcore-verification-v1"
 
 
-@contextmanager
-def engine_operation_lock(*,shared):
-    """Same install inode, held throughout outer preparation and cleanup."""
+def engine_operation_lock_path():
     home=account_home()
     path=home/".local/bin"
     info=path.lstat()
     require(stat.S_ISDIR(info.st_mode) and path.resolve()==path and info.st_uid==os.getuid()
             and info.st_mode&0o022==0,"unsafe DevCore installation directory")
-    target=path/".devcore-project-operation.lock"
+    return path/".devcore-project-operation.lock"
+
+
+@contextmanager
+def engine_operation_lock(*,shared):
+    """Same install inode, held throughout outer preparation and cleanup."""
+    target=engine_operation_lock_path()
     fd=os.open(target,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
     try:
         lock_info=os.fstat(fd)
@@ -1458,6 +1463,150 @@ def recover_lane(lane,lease_id, *, expected_row=None):
                 return row
 
 
+
+def cancelled_handoff_path(row):
+    """Locate the original private handoff without rebinding its old source."""
+    checkout=Path(row["checkout"])
+    require(checkout.is_dir() and checkout.resolve()==checkout,
+            "cancelled checkout is unavailable or rebound")
+    path=Path(subprocess.check_output(["/usr/bin/git","rev-parse","--path-format=absolute",
+                "--git-path","agent-handoff"],cwd=checkout,env=git_environment(),text=True,timeout=10).strip())
+    require(path.is_absolute(),"cancelled handoff location unavailable")
+    return directory(path)
+
+
+def cancelled_before_allocation_evidence(row,generation,handoff):
+    """Prove only the pinned engine's abandoned planned-to-cancelled prefix.
+
+    No owner-side drain claim is inferred from a terminal engine alone. The
+    independent exact scope, outer launcher, operation, registry and own
+    resource proofs must all hold; any later engine state remains unknown.
+    """
+    op=row["operation"]
+    boot=legacy.boot_identity()
+    require(row["status"]=="quarantined" and not row["drained"] and row["owner"][0]==boot
+            and legacy.identity(row["owner"][1])!=row["owner"] and op is not None
+            and op["kind"]=="engine" and op["phase"]=="launched"
+            and legacy.valid_identity(op["launch"]) and op["launch"][0]==boot
+            and legacy.identity(op["launch"][1])!=op["launch"]
+            and op["generation"] in (None,generation),"not an exact abandoned pre-allocation cancellation")
+    scope_absent(row)
+    launch_path=handoff/f'dual-launch-{row["lease"]}.json'
+    launch_bytes=read_bytes(launch_path)
+    launch=json.loads(launch_bytes,object_pairs_hook=legacy.unique)
+    require(isinstance(launch,dict) and set(launch)=={"schema","mode","lease","lane","requested",
+            "binding","checkout","owner","common_fd","handoff_fd"} and type(launch["schema"]) is int
+            and launch["schema"]==1 and all(launch[key]==row[key] for key in
+                ("mode","lease","lane","requested","binding","checkout"))
+            and legacy.valid_identity(launch["owner"]) and launch["owner"][0]==boot
+            and launch["owner"] not in (row["owner"],op["launch"])
+            and legacy.identity(launch["owner"][1])!=launch["owner"]
+            and all(type(launch[key]) is int and launch[key]>=0 for key in ("common_fd","handoff_fd"))
+            and launch["common_fd"]!=launch["handoff_fd"],"original cancelled outer launch differs or is live")
+    require(read_bytes(handoff/f'dual-pending-{row["lease"]}.json',missing=True) is None
+            and read_bytes(handoff/"state.json",missing=True) is None,
+            "cancelled operation has contradictory receipt evidence")
+    registry=directory(engine_registry_root());matches=[]
+    for run in sorted(path for path in registry.iterdir() if path.name.startswith("run-")):
+        directory(run)
+        require(legacy.identifier(run.name.removeprefix("run-")),"unknown engine registry identity")
+        state=read_json(run/"state.json",missing=True)
+        if state is None:
+            require(not list(run.iterdir()),"unknown engine registry publication")
+            continue
+        require(isinstance(state,dict) and state.get("generation")==run.name.removeprefix("run-")
+                and legacy.valid_identity(state.get("owner")),"unknown engine registry custody")
+        if state["owner"]==op["launch"] or state.get("lane_lease")==row["lease"]:
+            matches.append(run)
+    run=registry/("run-"+generation)
+    require(matches==[run],"cancelled generation missing or ambiguous")
+    state_bytes=read_bytes(run/"state.json");state=json.loads(state_bytes,object_pairs_hook=legacy.unique)
+    # Exact pinned v1.5.2 planned record plus cancellation fields; no waiting,
+    # admission, setup, focused allocation, work or success receipt is allowed.
+    require(set(state)=={"generation","owner","checkout","source","allocations","cleanup","profile",
+            "lane","lane_lease","requested_workers","seed","deep","schedulers","scope","consumer_mode",
+            "engine_pin","requested_focus_indices","consumer_swap_witness","state","transitions","failure"}
+            and state["owner"]==op["launch"] and state["lane_lease"]==row["lease"]
+            and state["state"]=="cancelled" and state["failure"]=="interrupted" and state["cleanup"]=="clean"
+            and state["allocations"]==[],"engine cancellation did not precede allocation")
+    transitions=state["transitions"]
+    require(isinstance(transitions,list) and len(transitions)==2 and all(isinstance(item,list) and len(item)==2
+            and type(item[1]) in (int,float) and math.isfinite(item[1]) and item[1]>0 for item in transitions)
+            and [item[0] for item in transitions]==["planned","cancelled"]
+            and transitions[0][1]<=transitions[1][1],"engine cancellation did not precede admission")
+    require({path.name for path in run.iterdir()}=={"state.json","exact-profile-preflight.json"},
+            "unexpected cancelled generation evidence")
+    preflight_bytes=read_bytes(run/"exact-profile-preflight.json")
+    preflight=json.loads(preflight_bytes,object_pairs_hook=legacy.unique)
+    require(isinstance(preflight,dict) and set(preflight)=={"profile","requested","samples","paging"}
+            and preflight["profile"]==state["profile"] and type(preflight["requested"]) is int
+            and preflight["requested"]==row["requested"] and isinstance(preflight["samples"],list)
+            and 0<=len(preflight["samples"])<=25,"cancelled preflight metadata differs")
+    paging=validate_dual_paging(state["consumer_swap_witness"],aligned=True)
+    for index,frame in enumerate(preflight["samples"]):
+        paging=(dual_preflight_first_sample(paging,frame) if index==0 else dual_paging_step(paging,frame,prelaunch=True))
+    require(same_consumer_witness(paging,preflight["paging"]),"cancelled preflight paging evidence differs")
+    require(prove_engine_clean(row,run,release_only=True)==generation,"cancelled generation cleanup differs")
+    require(not list(legacy.tagged(op["id"],owners=(row["owner"],op["launch"],launch["owner"]))),
+            "exact cancelled operation process still present")
+    for port in pool(row["lane"],row["requested"]):
+        prove_own_loopback_absent(row,port)
+    scope_absent(row)
+    require(read_bytes(launch_path)==launch_bytes and read_bytes(run/"state.json")==state_bytes
+            and read_bytes(run/"exact-profile-preflight.json")==preflight_bytes
+            and {path.name for path in run.iterdir()}=={"state.json","exact-profile-preflight.json"}
+            and read_bytes(handoff/f'dual-pending-{row["lease"]}.json',missing=True) is None
+            and read_bytes(handoff/"state.json",missing=True) is None
+            and legacy.identity(row["owner"][1])!=row["owner"]
+            and legacy.identity(op["launch"][1])!=op["launch"]
+            and legacy.identity(launch["owner"][1])!=launch["owner"],"cancelled custody changed during absence proof")
+    return launch_bytes,state_bytes,preflight_bytes
+
+
+def current_private_lock(path,fd):
+    """The still-held descriptor must own the same private named inode."""
+    opened=os.fstat(fd);named=path.lstat()
+    return legacy.private_file(opened) and legacy.private_file(named) and os.path.samestat(opened,named)
+
+
+def recover_cancelled_before_allocation(lane,lease_id,generation):
+    """Explicit release-only recovery; retain ordinary unknown-drain denial.
+
+    The original handoff lock precedes the own lane lock, as in launch. No
+    other lane, engine record, checkout or success receipt is modified.
+    """
+    require(lane in LANES and legacy.identifier(lease_id) and legacy.identifier(generation),
+            "invalid exact cancelled recovery target")
+    root=directory(state_root());mode_record(root)
+    common_lock=root/COMMON
+    with file_lock(common_lock,shared=True) as common_fd:
+        mode=mode_record(root);observed=read_row(root,mode,lane)
+        require(observed is not None and observed["lease"]==lease_id,"cancelled recovery target differs")
+        handoff=cancelled_handoff_path(observed)
+        lane_lock=root/SUBDIR/(lane+".lock")
+        engine_lock=engine_operation_lock_path()
+        admission_lock=root/SUBDIR/"admission.lock"
+        with file_lock(handoff/"lock") as handoff_fd,file_lock(lane_lock) as lane_fd,engine_operation_lock(shared=True) as engine_fd:
+            row=read_row(root,mode,lane)
+            require(row==observed and mode_record(root)==mode,"cancelled recovery target changed")
+            executable(mode["pin"])
+            proof=cancelled_before_allocation_evidence(row,generation,handoff)
+            with file_lock(admission_lock,wait=1) as admission_fd:
+                require(read_row(root,mode,lane)==row and mode_record(root)==mode
+                        and cancelled_handoff_path(row)==handoff,"cancelled recovery authority changed")
+                executable(mode["pin"])
+                require(cancelled_before_allocation_evidence(row,generation,handoff)==proof
+                        and read_row(root,mode,lane)==row and mode_record(root)==mode
+                        and all(current_private_lock(path,fd) for path,fd in (
+                            (common_lock,common_fd),(handoff/"lock",handoff_fd),(lane_lock,lane_fd),
+                            (engine_lock,engine_fd),(admission_lock,admission_fd))),
+                        "cancelled recovery evidence changed before release")
+                row["operation"].update(phase="clean",generation=generation)
+                row.update(status="clean",drained=True)
+                write_row(root,mode,row)
+                require(read_row(root,mode,lane)==row,"cancelled recovery release readback differs")
+                return row
+
 def gated_exec(arguments):
     require(len(arguments)>=3 and arguments[0].isdigit() and arguments[1]=="--",
             "invalid dual exec gate")
@@ -1548,6 +1697,8 @@ def main(argv=None):
         rollback()
     elif args[:1]==["recover-lane"] and len(args)==3:
         recover_lane(args[1],args[2])
+    elif args[:1]==["recover-cancelled-before-allocation"] and len(args)==4:
+        recover_cancelled_before_allocation(*args[1:])
     else:
         raise admission.AdmissionError("unsupported dual verification helper invocation")
 
