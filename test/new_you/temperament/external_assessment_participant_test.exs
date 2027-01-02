@@ -13,7 +13,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   import NewYou.ExternalInterpretationFixtures
 
   import NewYou.Proof.DeclarationFixtures,
-    only: [rows: 2, contend: 2, contend: 3, contend_at_commit: 2, contend_at_commit: 3]
+    only: [rows: 2, contend: 2, contend_at_commit: 2]
 
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
   import NewYou.ExternalParticipantProofFixtures
