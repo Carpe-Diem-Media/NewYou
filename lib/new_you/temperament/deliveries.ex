@@ -15,7 +15,10 @@ if Mix.env() == :test do
       AssessmentReport,
       AssessmentResult,
       Attempt,
-      Reports
+      Candidate,
+      CandidatePackage,
+      Reports,
+      SubmissionInput
     }
 
     alias NewYou.Proof.PlanPaymentObservation
@@ -165,6 +168,64 @@ if Mix.env() == :test do
     @doc false
     def read(row, right, delivery_id, reauthorize),
       do: read_source(row, right, delivery_id, reauthorize, :neutral)
+
+    @doc """
+    Internal neutral-only own submitted-label projection. Call inside the same
+    original committed delivery read transaction with its owner locks; never
+    re-open an attempt, calculate a result, or disclose its report/feedback.
+    """
+    def read_answers(row, right, binding, delivery_id, reauthorize) do
+      locale = row.locale
+
+      with %{state: :available, locale: ^locale} <- read(row, right, delivery_id, reauthorize),
+           {:ok, %Candidate{} = candidate} <-
+             Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- exact_frozen_source?(row, candidate, binding),
+           {:ok, labels} <-
+             SubmissionInput.review(candidate.subject, binding, locale, row.frozen_revision, %{
+               binding: binding,
+               locale: locale,
+               revision: row.revision,
+               answers: row.answers
+             }),
+           :ok <- retained_labels_checkpoint(),
+           # Revalidate all current owner facts, including Content authority
+           # and original consumed receipt, after deriving the label projection.
+           # Both reads are internal in the same owning transaction, not nested
+           # public calls, and neither report projection leaves this boundary.
+           %{state: :available, locale: ^locale} <- read(row, right, delivery_id, reauthorize) do
+        %{locale: locale, rows: labels}
+      else
+        _ -> @denied
+      end
+    end
+
+    # TEST-only stage witness before the final live owner check; an actual
+    # waiting handler must never make an expired session eligible for disclosure.
+    defp retained_labels_checkpoint do
+      :telemetry.execute([:new_you, :temperament, :retained_answers, :checkpoint], %{}, %{
+        stage: :projection_ready
+      })
+    end
+
+    defp exact_frozen_source?(row, candidate, binding) do
+      with true <-
+             row.state == :delivered and row.revision == row.frozen_revision and
+               row.frozen_candidate_digest == binding.digest,
+           true <-
+             candidate.id == row.candidate_id and candidate.id == binding.id and
+               candidate.author_id == row.author_id and candidate.version == binding.version and
+               candidate.digest == binding.digest and
+               candidate.subject["source"] == "neutral-test-v1",
+           {:ok, %{method: method, method_pin: pin}} <-
+             CandidatePackage.scoring_method(candidate.subject, candidate.author_id) do
+        pin.id == row.frozen_method_id and pin.version == row.frozen_method_version and
+          pin.digest == row.frozen_method_digest and
+          method.locale_digests[row.locale] == row.frozen_source_digest
+      else
+        _ -> false
+      end
+    end
 
     @doc "Exact historical external report read only after original delivery and consumption."
     def read_external(row, right, binding, delivery_id, reauthorize),

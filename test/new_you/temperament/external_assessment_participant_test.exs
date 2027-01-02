@@ -1424,6 +1424,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
                  Temperament.deliver_external_report(p.credentials, attempt.id, uuid(), authority)
 
         assert @denied = Temperament.read_delivered_report(p.credentials, id)
+        assert @denied = Temperament.read_delivered_answers(p.credentials, id)
 
         assert @denied =
                  Temperament.read_external_delivered_report(verified_party().credentials, id)
