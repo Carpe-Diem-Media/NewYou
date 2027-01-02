@@ -7,7 +7,7 @@
     "WELL-609"
   ],
   "implementation_revision": {
-    "git_sha": "1e894666ccd5104c671f7e087e305d373b26e396",
+    "git_sha": "06922c60b784d86609108fd08048a76a8e65e315",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -933,7 +933,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
+      "sha256": "31272a6fbb4b2fa4009611c471f4add0c8b7ba73e3fb4552fcece121480809a9"
     },
     {
       "id": "test",
@@ -1041,7 +1041,7 @@
       "id": "submission_cutoff_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-609 independent original purchase commitment",
-      "sha256": "067301fd7968b1f35b6e2f65a6483dc782161eb03266a5d9b2b3e56e13108002"
+      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
     },
     {
       "id": "submission_refund_logic",

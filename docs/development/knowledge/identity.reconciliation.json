@@ -7,11 +7,12 @@
     "WELL-174",
     "WELL-189",
     "WELL-328",
-    "WELL-605"
+    "WELL-605",
+    "WELL-613"
   ],
   "implementation_revision": {
-    "git_sha": "1e894666ccd5104c671f7e087e305d373b26e396",
-    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence. WELL-605 registers Health and includes the actual owner empty-scope, durable assertion and prior-owner-set refusal. No Health clinical or release claim."
+    "git_sha": "06922c60b784d86609108fd08048a76a8e65e315",
+    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence. WELL-605 registers Health and includes the actual owner empty-scope, durable assertion and prior-owner-set refusal. No Health clinical or release claim. WELL-613 refuses Content empty-scope reconciliation for attributable interpretation author/reviewer/publisher evidence; underlying private participant report remains cascade-bound to the retained Attempt/Result and existing Temperament nonempty fence."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -558,6 +559,13 @@
         "health_review",
         "owner_test"
       ]
+    },
+    {
+      "summary": "Attributable interpretation author/reviewer/publisher evidence blocks empty Content identity remapping; existing Attempt nonempty and lawful private erase remain authoritative for the report subject.",
+      "source_ids": [
+        "interpretation_scope",
+        "report_identity_test"
+      ]
     }
   ],
   "concurrency": [
@@ -737,7 +745,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "admit_reconciliation",
-      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
+      "sha256": "69dc42888314c645e5f50b7b5085d70497e5b4d8cb7f6194c53be923ba5f18c4"
     },
     {
       "id": "communications",
@@ -827,7 +835,7 @@
       "id": "content_domain",
       "path": "lib/new_you/content.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "a311616f5215d7bb598edc926f83597c47f11609b771e4fca77fe74c665cbfec"
+      "sha256": "f8fbc4f2640a21ab790dc1073fb6e3beaf51bbf6a89e846ad088bcbb0d7a8428"
     },
     {
       "id": "content_review",
@@ -840,6 +848,18 @@
       "path": "lib/new_you/health.ex",
       "symbol": "def review_identity_reconciliation",
       "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
+    },
+    {
+      "id": "interpretation_scope",
+      "path": "lib/new_you/content.ex",
+      "symbol": "defp empty_interpretation_scope",
+      "sha256": "f8fbc4f2640a21ab790dc1073fb6e3beaf51bbf6a89e846ad088bcbb0d7a8428"
+    },
+    {
+      "id": "report_identity_test",
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "symbol": "WELL-613 separate exact interpretation approvals",
+      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
     }
   ]
 }
