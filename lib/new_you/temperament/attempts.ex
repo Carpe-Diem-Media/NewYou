@@ -130,18 +130,25 @@ if Mix.env() == :test do
     end
 
     def read_delivered_report(credentials, delivery_id),
-      do: read_delivery_source(credentials, delivery_id, :neutral)
+      do: read_delivery_source(credentials, delivery_id, :neutral, :report)
+
+    @doc "Read one committed neutral TEST delivery's own retained exact submitted labels."
+    def read_delivered_answers(credentials, delivery_id),
+      do: read_delivery_source(credentials, delivery_id, :neutral, :answers)
 
     @doc "Dedicated committed external consumed-original TEST report read under current exact receipt."
     def read_external_delivered_report(credentials, delivery_id),
-      do: read_delivery_source(credentials, delivery_id, :external)
+      do: read_delivery_source(credentials, delivery_id, :external, :report)
 
-    defp read_delivery_source(credentials, delivery_id, scope) do
+    defp read_delivery_source(credentials, delivery_id, scope, projection) do
       # A nested availability acknowledgement is not a durable fact in either
       # owner scope: rollback or a deferred database guard can still reject it.
       if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and
            uuid?(delivery_id),
-         do: transaction(fn -> read_delivery_locked(credentials, delivery_id, scope) end),
+         do:
+           transaction(fn ->
+             read_delivery_locked(credentials, delivery_id, scope, projection)
+           end),
          else: @denied
     end
 
@@ -173,23 +180,29 @@ if Mix.env() == :test do
           end
         )
 
-    defp read_delivery_locked(credentials, delivery_id, scope) do
+    defp read_delivery_locked(credentials, delivery_id, scope, projection) do
       with {:ok, %NewYou.Temperament.AssessmentAvailability{attempt_id: id}} <-
              Ash.get(NewYou.Temperament.AssessmentAvailability, delivery_id, authorize?: false),
            {:ok, row, right, binding} <- delivery_authority(credentials, id, scope) do
-        read_delivery_owner(scope, credentials, row, right, binding, delivery_id)
+        read_delivery_owner(scope, projection, credentials, row, right, binding, delivery_id)
       else
         _ -> @denied
       end
     end
 
-    defp read_delivery_owner(:neutral, credentials, row, right, binding, delivery_id),
+    defp read_delivery_owner(:neutral, :report, credentials, row, right, binding, delivery_id),
       do:
         NewYou.Temperament.Deliveries.read(row, right, delivery_id, fn ->
           submission_authority(credentials, row, binding)
         end)
 
-    defp read_delivery_owner(:external, credentials, row, right, binding, delivery_id),
+    defp read_delivery_owner(:neutral, :answers, credentials, row, right, binding, delivery_id),
+      do:
+        NewYou.Temperament.Deliveries.read_answers(row, right, binding, delivery_id, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+
+    defp read_delivery_owner(:external, :report, credentials, row, right, binding, delivery_id),
       do:
         NewYou.Temperament.Deliveries.read_external(row, right, binding, delivery_id, fn ->
           external_delivery_reauthorize(credentials, row.id, binding)

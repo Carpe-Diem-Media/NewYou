@@ -4161,6 +4161,355 @@ defmodule NewYou.Temperament.AttemptsTest do
     end
   end
 
+  defp retained_label_delivery(p, request, f, selections, feedback?) do
+    assert {:ok, attempt} = Temperament.start_attempt(p.credentials, request)
+
+    revision =
+      if feedback? do
+        assert {:ok, %{revision: 1, feedback: true}} =
+                 Temperament.save_progress(
+                   p.credentials,
+                   attempt.id,
+                   edit(attempt, 0, {:feedback, true})
+                 )
+
+        1
+      else
+        0
+      end
+
+    saved_revision =
+      Enum.reduce(selections, revision, fn {question, option}, prior ->
+        assert {:ok, %{revision: saved}} =
+                 Temperament.save_progress(
+                   p.credentials,
+                   attempt.id,
+                   edit(attempt, prior, %{question => option})
+                 )
+
+        assert saved == prior + 1
+        saved
+      end)
+
+    assert {:ok, _} =
+             Temperament.submit_attempt(
+               p.credentials,
+               attempt.id,
+               submission_request(attempt, saved_revision)
+             )
+
+    assert {:ok, %{state: :result_prepared}} =
+             Temperament.recover_submission(p.credentials, attempt.id)
+
+    result = prepared_result(attempt)
+    {item, reviews} = interpretation_review(f, request)
+    approve_interpretation(f, item, reviews)
+
+    assert {:ok, %{state: :report_prepared}} =
+             Temperament.recover_report(p.credentials, attempt.id)
+
+    report = stored_report(result.id)
+    operation = Ecto.UUID.generate()
+    authority = delivery_proof(p, attempt, result, report, operation)
+    {attempt, result, report, operation, authority, item}
+  end
+
+  test "WELL-628 own retained submitted labels follow exact two original source versions without annual re-gate" do
+    fixture(fn p, r, f ->
+      {a, _result, _report, operation, authority, _item} =
+        retained_label_delivery(p, r, f, [{"q1", "o1"}], true)
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, %{delivery_ref: id}} =
+                          Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+                 assert @denied = Temperament.read_delivered_answers(p.credentials, id)
+                 send(self(), :retained_labels_rollback)
+                 Ash.DataLayer.rollback(Attempt, :retained_labels_cut)
+               end)
+
+      assert_receive :retained_labels_rollback
+      assert [] == actual_history(p.account_id)
+      assert is_nil(credit(p).consumed_delivery_id)
+      assert {:ok, first} = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+      first_read = %{locale: "en", rows: [{"Test", "One"}]}
+
+      assert {:ok, ^first_read} =
+               Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
+
+      first_row = Ash.get!(Attempt, a.id, authorize?: false)
+      assert first_row.feedback == true and first_row.frozen_revision == 2
+      assert @denied = Temperament.read_delivered_answers(f.payer.credentials, first.delivery_ref)
+
+      assert @denied =
+               Temperament.read_delivered_answers(f.methodology.credentials, first.delivery_ref)
+
+      assert @denied =
+               Temperament.read_delivered_answers(
+                 Offers.verified_party().credentials,
+                 first.delivery_ref
+               )
+
+      assert @denied = Temperament.read_delivered_answers(p.credentials, Ecto.UUID.generate())
+      assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, r.binding)
+
+      assert {:ok, ^first_read} =
+               Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
+
+      # Keep the existing closed neutral vocabulary intact; the successor is a
+      # genuinely different, two-question approved version, not arbitrary copy.
+      neutral = package(2)
+
+      subject =
+        Enum.reduce(~w(questions en af), neutral, fn key, acc ->
+          put_in(acc, [key, "q2"], neutral[key]["q1"])
+        end)
+        |> Map.put("scored", ["q1", "q2"])
+
+      binding = approved(f, subject)
+      assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
+      assert %{anniversary: anniversary} = latest_history(p.account_id)
+      Process.put({Commerce.AssessmentAdmissions, :clock}, anniversary)
+      Process.put({Temperament.Attempts, :clock}, anniversary)
+      Process.put({Temperament.Deliveries, :clock}, anniversary)
+
+      try do
+        second_request = %{
+          r
+          | purchase_id: dispute_assessment(p),
+            binding: binding,
+            locale: "af",
+            operation_id: Ecto.UUID.generate()
+        }
+
+        {second_attempt, second_result, second_report, submit, proof, item} =
+          retained_label_delivery(p, second_request, f, [{"q1", "o2"}, {"q2", "o3"}], false)
+
+        assert {:ok, second} =
+                 Temperament.deliver_report(p.credentials, second_attempt.id, submit, proof)
+
+        assert second.delivery_ref != first.delivery_ref and second.successful_at == anniversary
+        second_read = %{locale: "af", rows: [{"Toets", "Twee"}, {"Toets", "Drie"}]}
+        original_rights = rights(p)
+        original_history = actual_history(p.account_id) |> Enum.sort_by(& &1.id)
+        assert length(original_history) == 2
+        assert {:ok, {:denied, :annual_interval}} = annual_eligibility(p.account_id, anniversary)
+
+        assert {:ok, ^first_read} =
+                 Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
+
+        assert {:ok, ^second_read} =
+                 Temperament.read_delivered_answers(p.credentials, second.delivery_ref)
+
+        assert {:ok, ^second_read} =
+                 P805.independent_fixture_task(fn ->
+                   Temperament.read_delivered_answers(p.credentials, second.delivery_ref)
+                 end)
+                 |> Task.await(15_000)
+
+        assert first_row == Ash.get!(Attempt, a.id, authorize?: false)
+        assert prepared_result(second_attempt) == second_result
+        assert stored_report(second_result.id) == second_report
+        assert rights(p) == original_rights
+        assert Enum.sort_by(actual_history(p.account_id), & &1.id) == original_history
+
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+        assert @denied = Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
+
+        assert {:ok, ^second_read} =
+                 Temperament.read_delivered_answers(p.credentials, second.delivery_ref)
+
+        assert {:ok, :withdrawn} =
+                 AssessmentInterpretations.withdraw(f.publisher, item.id, item.digest)
+
+        assert @denied = Temperament.read_delivered_answers(p.credentials, second.delivery_ref)
+        assert :ok = restrict(p, :deletion)
+        assert @denied = Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
+        assert @denied = Temperament.read_delivered_answers(p.credentials, second.delivery_ref)
+        assert [] == rows(Attempt, p)
+        assert Enum.sort_by(actual_history(p.account_id), & &1.id) == original_history
+
+        assert Enum.all?(original_history, fn h ->
+                 right = Ash.get!(PlanRight, h.right_id, authorize?: false)
+                 right.consumed_delivery_id == h.id and right.consumed_at == h.successful_at
+               end)
+      after
+        Process.delete({Commerce.AssessmentAdmissions, :clock})
+        Process.delete({Temperament.Attempts, :clock})
+        Process.delete({Temperament.Deliveries, :clock})
+      end
+    end)
+  end
+
+  test "WELL-628 revoked session cannot read exact own committed labels or change history" do
+    fixture(fn p, r, f ->
+      {a, _result, _report, operation, authority} = prepare_native_delivery(p, r, f)
+
+      assert {:ok, receipt} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      assert {:ok, %{locale: "en", rows: [{"Test", "One"}]}} =
+               Temperament.read_delivered_answers(p.credentials, receipt.delivery_ref)
+
+      before = {rights(p), actual_history(p.account_id)}
+      assert :ok = restrict(p, :session)
+      assert @denied = Temperament.read_delivered_answers(p.credentials, receipt.delivery_ref)
+      assert {rights(p), actual_history(p.account_id)} == before
+    end)
+  end
+
+  test "WELL-628 natural current session expiry at late retained-label projection denies disclosure" do
+    fixture(fn p, r, f ->
+      {a, result, report, operation, authority} = prepare_native_delivery(p, r, f)
+
+      assert {:ok, receipt} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      read = fn -> Temperament.read_delivered_answers(p.credentials, receipt.delivery_ref) end
+      assert {:ok, %{locale: "en", rows: [{"Test", "One"}]}} = read.()
+      before = {rights(p), actual_history(p.account_id)}
+      deadline = DateTime.add(DateTime.utc_now(:second), 5)
+
+      assert %{num_rows: 1} =
+               NewYou.Repo.query!("UPDATE sessions SET expires_at = $1 WHERE id = $2", [
+                 DateTime.to_naive(deadline),
+                 Ecto.UUID.dump!(p.credentials.session_id)
+               ])
+
+      holder = retained_labels_holder(read)
+
+      assert @denied =
+               holder.(fn ->
+                 now = DateTime.utc_now()
+                 assert DateTime.before?(now, deadline)
+                 send(self(), :retained_projection_before_expiry)
+                 Process.sleep(DateTime.diff(deadline, now, :millisecond) + 1)
+                 refute DateTime.before?(DateTime.utc_now(), deadline)
+                 send(self(), :retained_projection_after_expiry)
+               end)
+
+      assert_receive :retained_projection_before_expiry
+      assert_receive :retained_projection_after_expiry
+      assert @denied = read.()
+      assert {rights(p), actual_history(p.account_id)} == before
+      assert prepared_result(a) == result and stored_report(result.id) == report
+    end)
+  end
+
+  defp retained_labels_holder(read) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :temperament, :retained_answers, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.retained_labels_checkpoint/4, {self(), barrier})
+
+      try do
+        read.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def retained_labels_checkpoint(_, _, %{stage: :projection_ready}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def retained_labels_checkpoint(_, _, _, _), do: :ok
+
+  for kind <- [:correction, :deletion], winner <- [:read, :restriction] do
+    @retained_kind kind
+    @retained_winner winner
+    test "WELL-628 actual independent retained answer read vs #{@retained_kind} #{@retained_winner} first" do
+      with_dispute_delivery(fn p, r, f ->
+        {a, result, _report, operation, authority} = prepare_native_delivery(p, r, f)
+
+        assert {:ok, receipt} =
+                 Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+        expected = %{locale: "en", rows: [{"Test", "One"}]}
+        consumed = credit(p)
+        history = actual_history(p.account_id)
+        read = fn -> Temperament.read_delivered_answers(p.credentials, receipt.delivery_ref) end
+        payment = Ash.get!(Commerce.VerifiedPayment, consumed.payment_id, authorize?: false)
+        provider_id = Offers.large_provider_id()
+        restriction = retained_restriction(@retained_kind, p, payment, provider_id)
+
+        outcome = retained_label_order(@retained_winner, read, restriction, expected)
+
+        assert @denied = read.()
+        assert actual_history(p.account_id) == history
+        right = Ash.get!(PlanRight, consumed.id, authorize?: false)
+
+        assert right.consumed_delivery_id == receipt.delivery_ref and
+                 right.consumed_at == receipt.successful_at
+
+        assert right.claim_id == consumed.claim_id
+
+        assert_retained_restriction(
+          @retained_kind,
+          outcome,
+          p,
+          payment,
+          provider_id,
+          result,
+          read,
+          expected
+        )
+      end)
+    end
+  end
+
+  defp retained_label_order(:read, read, restriction, expected) do
+    assert {{:ok, ^expected}, outcome} =
+             contend_at_commit(retained_labels_holder(read), restriction)
+
+    outcome
+  end
+
+  defp retained_label_order(:restriction, read, restriction, _expected) do
+    assert {outcome, @denied} = contend(restriction, read)
+    outcome
+  end
+
+  defp retained_restriction(:correction, _p, payment, provider_id),
+    do: fn -> Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id) end
+
+  defp retained_restriction(:deletion, p, _payment, _provider_id),
+    do: fn -> restrict(p, :deletion) end
+
+  defp assert_retained_restriction(
+         :correction,
+         {:ok, dispute},
+         p,
+         payment,
+         provider_id,
+         result,
+         read,
+         expected
+       ) do
+    qualify_delivery_dispute(dispute, payment, provider_id, :restored)
+    assert {:ok, ^expected} = read.()
+    assert stored_report(result.id)
+    assert credit(p).state == :consumed
+  end
+
+  defp assert_retained_restriction(
+         :deletion,
+         :ok,
+         p,
+         _payment,
+         _provider_id,
+         result,
+         read,
+         _expected
+       ) do
+    assert @denied = read.()
+    assert [] == rows(Attempt, p)
+    assert is_nil(stored_report(result.id))
+  end
+
   defp paid_attempt(seconds, run, subject \\ package()) do
     f = with_publisher(parties(seconds))
     c = approved(f, subject)
