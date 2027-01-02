@@ -7,7 +7,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "git_sha": "55b5183fd47e7dd3031ab3910b6fed81a8d4ff40",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1441,13 +1441,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "00070d2f34358e8c275e0e8012305fbab7e15b2d1f908a10a1f6cee4882ba1b0"
+      "sha256": "8fa29a4a199f89ce9b4072aa8ee275793183e1ea568222c8e1c866895d459180"
     },
     {
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "cccb5fa2f3589da636be311d13df7fa8c8c48b4000ad38a497dd1871ad77ee9e"
+      "sha256": "ace6f0d229af42a34f5b0f6f7d8a3d1c97497bed3ad98b91e55adee64d6a1b51"
     },
     {
       "id": "privacy_telemetry",
