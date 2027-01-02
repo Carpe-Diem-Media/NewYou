@@ -107,6 +107,12 @@ if Mix.env() == :test do
 
     def pinned_external_delivery(_, _), do: @denied
 
+    @doc "Separate suspended-only exact original TEST custody publication pin."
+    def pinned_external_disputed_custody(%Attempt{} = row, right),
+      do: pinned_source(row, {:external_disputed_custody, row, right})
+
+    def pinned_external_disputed_custody(_, _), do: @denied
+
     @doc "Separate terminal-only pin for the positively qualified ended original TEST claim."
     def pinned_external_terminal(%Attempt{} = row, right),
       do: pinned_source(row, {:external_terminal, row, right})
@@ -174,6 +180,9 @@ if Mix.env() == :test do
 
     defp source_allowed?(candidate, binding, {:external_delivery, row, right}),
       do: ExternalAssessmentParticipant.delivery_allowed?(candidate, binding, row, right)
+
+    defp source_allowed?(candidate, binding, {:external_disputed_custody, row, right}),
+      do: ExternalAssessmentParticipant.disputed_custody_allowed?(candidate, binding, row, right)
 
     defp source_allowed?(candidate, binding, {:external_terminal, row, right}),
       do: ExternalAssessmentParticipant.terminal_allowed?(candidate, binding, row, right)

@@ -390,6 +390,44 @@ defmodule NewYou.Entitlements do
 
     def locked_external_owed_claim(_, _, _), do: {:error, :rights_unavailable}
 
+    @doc "Custody only for the exact original suspended unconsumed claim under a positively acknowledged initial TEST dispute."
+    @spec locked_external_disputed_claim(
+            Ecto.UUID.t(),
+            {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()},
+            Ecto.UUID.t(),
+            Ecto.UUID.t()
+          ) ::
+            {:ok, PlanRight.t(), map()} | {:error, :rights_unavailable}
+    def locked_external_disputed_claim(
+          id,
+          {recipient, credit, cycle, payment},
+          case_id,
+          receipt_id
+        )
+        when is_binary(cycle) do
+      with {:ok,
+            %PlanRight{
+              state: :suspended,
+              payment_id: ^payment,
+              consumed_delivery_id: nil,
+              consumed_at: nil
+            } = right, :suspend} <-
+             locked_component(id, {recipient, credit, cycle}, [:suspended]),
+           {:ok, restriction} <-
+             NewYou.Commerce.FixtureDisputeCustody.acknowledged_assessment_locked(
+               id,
+               payment,
+               case_id,
+               receipt_id
+             ) do
+        {:ok, right, restriction}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    def locked_external_disputed_claim(_, _, _, _), do: {:error, :rights_unavailable}
+
     @doc """
     Resolve only the positively qualified terminal local TEST Assessment
     settlement for the exact original reconciled, unconsumed claim. This
