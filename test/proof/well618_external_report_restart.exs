@@ -214,73 +214,80 @@ require Ash.Query
 :test = Mix.env()
 :ok = Sandbox.checkout(Repo, sandbox: false)
 
-try do
-  input =
-    case Well618ExternalReportRestart.input(IO.gets("")) do
-      {:ok, value} -> value
-      _ -> raise "invalid external TEST restart input"
-    end
-
-  case Well618ExternalReportRestart.install(input) do
-    :ok -> :ok
-    _ -> raise "invalid external TEST registry"
-  end
-
-  %{id: id, cut: cut, credentials: credentials} = input
-  IO.puts("P815_STARTED")
-
-  recover = fn ->
-    report_id =
-      case Temperament.recover_external_report(credentials, id) do
-        {:ok, %{state: :report_prepared, id: ^id, report_ref: report_id}} -> report_id
-        _ -> raise "external TEST report recovery unavailable"
+outcome =
+  try do
+    input =
+      case Well618ExternalReportRestart.input(IO.gets("")) do
+        {:ok, value} -> value
+        _ -> raise "invalid external TEST restart input"
       end
 
-    # Verify actual persisted report on this fresh connection without its
-    # content, identifiers, source or credentials in child output.
-    true =
-      match?(
-        {:ok, [%AssessmentReport{id: ^report_id}]},
-        AssessmentReport
-        |> Ash.Query.filter(id == ^report_id)
-        |> Ash.read(authorize?: false)
-      )
-  end
+    case Well618ExternalReportRestart.install(input) do
+      :ok -> :ok
+      _ -> raise "invalid external TEST registry"
+    end
 
-  interrupt = fn ->
-    IO.puts("P815_CHECKPOINT")
-    IO.puts("P815_INTERRUPT_READY")
-    Process.sleep(:infinity)
-  end
+    %{id: id, cut: cut, credentials: credentials} = input
+    IO.puts("P815_STARTED")
 
-  IO.puts("P815_OPERATION")
+    recover = fn ->
+      report_id =
+        case Temperament.recover_external_report(credentials, id) do
+          {:ok, %{state: :report_prepared, id: ^id, report_ref: report_id}} -> report_id
+          _ -> raise "external TEST report recovery unavailable"
+        end
 
-  case cut do
-    "before" ->
-      Ash.transact(Attempt, fn ->
-        recover.()
-        interrupt.()
-      end)
-
-    "after" ->
-      recover.()
-      interrupt.()
-
-    "retry" ->
-      recover.()
-      IO.puts("S1_COMPLETED")
-
-    _ ->
+      # Verify actual persisted report on this fresh connection without its
+      # content, identifiers, source or credentials in child output.
       true =
         match?(
-          {:error, :unavailable},
-          Temperament.recover_external_report(credentials, id)
+          {:ok, [%AssessmentReport{id: ^report_id}]},
+          AssessmentReport
+          |> Ash.Query.filter(id == ^report_id)
+          |> Ash.read(authorize?: false)
         )
+    end
 
-      IO.puts("S1_COMPLETED")
+    interrupt = fn ->
+      IO.puts("P815_CHECKPOINT")
+      IO.puts("P815_INTERRUPT_READY")
+      Process.sleep(:infinity)
+    end
+
+    IO.puts("P815_OPERATION")
+
+    case cut do
+      "before" ->
+        Ash.transact(Attempt, fn ->
+          recover.()
+          interrupt.()
+        end)
+
+      "after" ->
+        recover.()
+        interrupt.()
+
+      "retry" ->
+        recover.()
+        IO.puts("S1_COMPLETED")
+
+      _ ->
+        true =
+          match?(
+            {:error, :unavailable},
+            Temperament.recover_external_report(credentials, id)
+          )
+
+        IO.puts("S1_COMPLETED")
+    end
+
+    :ok
+  rescue
+    _ -> :error
+  after
+    Sandbox.checkin(Repo)
   end
-rescue
-  _ -> raise "external TEST report restart proof failed"
-after
-  Sandbox.checkin(Repo)
-end
+
+# Keep child diagnostics fixed and bounded, never re-raise original exception
+# arguments which can contain the private fixture authentication input.
+if outcome == :error, do: raise("external TEST report restart proof failed")

@@ -214,72 +214,79 @@ require Ash.Query
 :test = Mix.env()
 :ok = Sandbox.checkout(Repo, sandbox: false)
 
-try do
-  input =
-    case Well615ExternalResultRestart.input(IO.gets("")) do
-      {:ok, value} -> value
-      _ -> raise "invalid external TEST restart input"
+outcome =
+  try do
+    input =
+      case Well615ExternalResultRestart.input(IO.gets("")) do
+        {:ok, value} -> value
+        _ -> raise "invalid external TEST restart input"
+      end
+
+    case Well615ExternalResultRestart.install(input) do
+      :ok -> :ok
+      _ -> raise "invalid external TEST registry"
     end
 
-  case Well615ExternalResultRestart.install(input) do
-    :ok -> :ok
-    _ -> raise "invalid external TEST registry"
-  end
+    %{id: id, cut: cut, credentials: credentials} = input
+    IO.puts("P815_STARTED")
 
-  %{id: id, cut: cut, credentials: credentials} = input
-  IO.puts("P815_STARTED")
-
-  recover = fn ->
-    true =
-      match?(
-        {:ok, %{state: :result_prepared, id: ^id}},
-        Temperament.recover_external_submission(credentials, id)
-      )
-
-    # Actual result on this child's own connection, never its payload in output.
-    true =
-      match?(
-        {:ok, [%AssessmentResult{}]},
-        AssessmentResult
-        |> Ash.Query.filter(attempt_id == ^id)
-        |> Ash.read(authorize?: false)
-      )
-  end
-
-  interrupt = fn ->
-    IO.puts("P815_CHECKPOINT")
-    IO.puts("P815_INTERRUPT_READY")
-    Process.sleep(:infinity)
-  end
-
-  IO.puts("P815_OPERATION")
-
-  case cut do
-    "before" ->
-      Ash.transact(Attempt, fn ->
-        recover.()
-        interrupt.()
-      end)
-
-    "after" ->
-      recover.()
-      interrupt.()
-
-    "retry" ->
-      recover.()
-      IO.puts("S1_COMPLETED")
-
-    _ ->
+    recover = fn ->
       true =
         match?(
-          {:error, :unavailable},
+          {:ok, %{state: :result_prepared, id: ^id}},
           Temperament.recover_external_submission(credentials, id)
         )
 
-      IO.puts("S1_COMPLETED")
+      # Actual result on this child's own connection, never its payload in output.
+      true =
+        match?(
+          {:ok, [%AssessmentResult{}]},
+          AssessmentResult
+          |> Ash.Query.filter(attempt_id == ^id)
+          |> Ash.read(authorize?: false)
+        )
+    end
+
+    interrupt = fn ->
+      IO.puts("P815_CHECKPOINT")
+      IO.puts("P815_INTERRUPT_READY")
+      Process.sleep(:infinity)
+    end
+
+    IO.puts("P815_OPERATION")
+
+    case cut do
+      "before" ->
+        Ash.transact(Attempt, fn ->
+          recover.()
+          interrupt.()
+        end)
+
+      "after" ->
+        recover.()
+        interrupt.()
+
+      "retry" ->
+        recover.()
+        IO.puts("S1_COMPLETED")
+
+      _ ->
+        true =
+          match?(
+            {:error, :unavailable},
+            Temperament.recover_external_submission(credentials, id)
+          )
+
+        IO.puts("S1_COMPLETED")
+    end
+
+    :ok
+  rescue
+    _ -> :error
+  after
+    Sandbox.checkin(Repo)
   end
-rescue
-  _ -> raise "external TEST result restart proof failed"
-after
-  Sandbox.checkin(Repo)
-end
+
+# Keep child diagnostics fixed and bounded, never re-raise original exception
+# arguments which can contain the private fixture authentication input.
+if outcome == :error, do: raise("external TEST result restart proof failed")
