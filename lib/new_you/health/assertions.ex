@@ -7,6 +7,7 @@ defmodule NewYou.Health.Assertions do
     require Ash.Query
     @unavailable {:error, :health_unavailable}
     @input_fields [:operation_id, :kind, :effective_at, :value, :parent_id]
+    @fixture_history_limit 64
     @history_fields [:id, :kind, :origin, :value, :parent_id, :effective_at, :known_at, :version]
 
     def record(credentials, purchase, input) do
@@ -20,8 +21,12 @@ defmodule NewYou.Health.Assertions do
         with {:ok, records} <-
                source_query(source)
                |> Ash.Query.sort(version: :asc)
-               |> Ash.read(authorize?: false) do
+               |> Ash.Query.limit(@fixture_history_limit + 1)
+               |> Ash.read(authorize?: false),
+             true <- length(records) <= @fixture_history_limit do
           Enum.map(records, &Map.take(&1, @history_fields))
+        else
+          _ -> @unavailable
         end
       end)
     end
@@ -53,16 +58,20 @@ defmodule NewYou.Health.Assertions do
     end
 
     defp validate(
-           %{operation_id: operation, kind: kind, effective_at: %DateTime{} = effective} = input
-         ) do
+           %{
+             operation_id: operation,
+             kind: kind,
+             effective_at: %DateTime{calendar: Calendar.ISO} = effective
+           } = input
+         )
+         when map_size(input) in 3..5 and not is_struct(input) do
       parent = Map.get(input, :parent_id)
       value = Map.get(input, :value)
 
       with [] <- Map.keys(input) -- @input_fields,
            true <- uuid?(operation),
            true <- valid_shape?(kind, parent, value),
-           {:ok, effective} <-
-             DateTime.from_unix(DateTime.to_unix(effective, :microsecond), :microsecond) do
+           {:ok, effective} <- canonical_effective(effective) do
         {:ok,
          %{
            operation_id: operation,
@@ -80,6 +89,33 @@ defmodule NewYou.Health.Assertions do
     end
 
     defp validate(_), do: @unavailable
+
+    defp canonical_effective(
+           %DateTime{
+             year: year,
+             month: month,
+             day: day,
+             hour: hour,
+             minute: minute,
+             second: second,
+             microsecond: microsecond,
+             utc_offset: utc,
+             std_offset: std
+           } = effective
+         )
+         when year in 1..9999 and utc in -86_400..86_400 and std in -86_400..86_400 do
+      with true <- Calendar.ISO.valid_date?(year, month, day),
+           true <- Calendar.ISO.valid_time?(hour, minute, second, microsecond),
+           {:ok, %DateTime{year: normalized_year} = normalized} <-
+             DateTime.from_unix(DateTime.to_unix(effective, :microsecond), :microsecond),
+           true <- normalized_year in 1..9999 do
+        {:ok, normalized}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp canonical_effective(_), do: @unavailable
 
     defp valid_shape?(:observation, nil, value), do: value in [:fixture_a, :fixture_b]
 
@@ -112,6 +148,8 @@ defmodule NewYou.Health.Assertions do
     # serializes subjects' acceptance versions and Identity review/apply.
     defp append(%{recipient_id: recipient} = source, attrs) do
       with :ok <- verify_lineage(source, attrs),
+           {:ok, count} <- Ash.count(source_query(source), authorize?: false),
+           true <- count < @fixture_history_limit,
            {:ok, latest} <-
              Assertion
              |> Ash.Query.filter(recipient_id == ^recipient)

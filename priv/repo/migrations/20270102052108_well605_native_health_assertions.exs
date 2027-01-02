@@ -21,7 +21,9 @@ defmodule NewYou.Repo.Migrations.Well605NativeHealthAssertions do
       add :parent_id, :uuid
     end
 
-    create unique_index(:health_assertions, [:id, :recipient_id, :purchase_id, :right_id],
+    create unique_index(
+             :health_assertions,
+             [:id, :recipient_id, :purchase_id, :right_id, :payment_id],
              name: "health_assertions_exact_owner_index"
            )
 
@@ -37,7 +39,12 @@ defmodule NewYou.Repo.Migrations.Well605NativeHealthAssertions do
       modify :parent_id,
              references(:health_assertions,
                column: :id,
-               with: [recipient_id: :recipient_id, purchase_id: :purchase_id, right_id: :right_id],
+               with: [
+                 recipient_id: :recipient_id,
+                 purchase_id: :purchase_id,
+                 payment_id: :payment_id,
+                 right_id: :right_id
+               ],
                name: "health_assertions_parent_id_fkey",
                type: :uuid,
                prefix: "public",
@@ -76,6 +83,14 @@ defmodule NewYou.Repo.Migrations.Well605NativeHealthAssertions do
     alter table(:privacy_synthetic_deletion_scopes) do
       add :health_storage_purpose, :text, null: false, default: "unset"
     end
+
+    create constraint(
+             :privacy_synthetic_deletion_scopes,
+             :privacy_synthetic_health_storage_purpose_shape,
+             check: """
+               health_storage_purpose IN ('unset', 'allowed', 'withdrawn')
+             """
+           )
   end
 
   def down do
@@ -96,6 +111,11 @@ defmodule NewYou.Repo.Migrations.Well605NativeHealthAssertions do
     END
     $$
     """)
+
+    drop_if_exists constraint(
+                     :privacy_synthetic_deletion_scopes,
+                     :privacy_synthetic_health_storage_purpose_shape
+                   )
 
     alter table(:privacy_synthetic_deletion_scopes) do
       remove :health_storage_purpose
@@ -129,7 +149,9 @@ defmodule NewYou.Repo.Migrations.Well605NativeHealthAssertions do
                      name: "health_assertions_lineage_child_index"
                    )
 
-    drop_if_exists unique_index(:health_assertions, [:id, :recipient_id, :purchase_id, :right_id],
+    drop_if_exists unique_index(
+                     :health_assertions,
+                     [:id, :recipient_id, :purchase_id, :right_id, :payment_id],
                      name: "health_assertions_exact_owner_index"
                    )
 

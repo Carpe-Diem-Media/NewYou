@@ -847,6 +847,7 @@ defmodule NewYou.Identity.ReconciliationTest do
       assert refreshed.review["domains"] == original.review["domains"]
       assert refreshed.review["domains"]["content"]["policy"] == "empty_content_scope"
       assert refreshed.review["domains"]["temperament"]["policy"] == "empty_temperament_scope"
+      assert refreshed.review["domains"]["health"]["policy"] == "empty_health_scope"
       {:ok, :ok} = P813HoldFixture.step_up(f.actor, :apply_reconciliation)
 
       assert {:ok, %{status: :applied}} =

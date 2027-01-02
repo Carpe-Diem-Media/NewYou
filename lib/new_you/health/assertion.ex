@@ -12,7 +12,12 @@ defmodule NewYou.Health.Assertion do
 
     references do
       reference :parent,
-        match_with: [recipient_id: :recipient_id, purchase_id: :purchase_id, right_id: :right_id],
+        match_with: [
+          recipient_id: :recipient_id,
+          purchase_id: :purchase_id,
+          right_id: :right_id,
+          payment_id: :payment_id
+        ],
         on_delete: :delete
     end
 
@@ -105,7 +110,7 @@ defmodule NewYou.Health.Assertion do
   identities do
     identity :operation, [:recipient_id, :operation_id]
     identity :subject_version, [:recipient_id, :version]
-    identity :exact_owner, [:id, :recipient_id, :purchase_id, :right_id]
+    identity :exact_owner, [:id, :recipient_id, :purchase_id, :right_id, :payment_id]
     identity :lineage_child, [:parent_id], nils_distinct?: true
   end
 end

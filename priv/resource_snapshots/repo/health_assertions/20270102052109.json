@@ -124,6 +124,7 @@
         "match_tenant?": false,
         "match_type": null,
         "match_with": {
+          "payment_id": "payment_id",
           "purchase_id": "purchase_id",
           "recipient_id": "recipient_id",
           "right_id": "right_id"
@@ -208,7 +209,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "329C7BC2F8B8C231193B1D24C5CECB6DE8172B48A68C05E34364428A73E9603F",
+  "hash": "85BD7F268FCCD7A109A29BD97EC2F992F4C51B10FD1AE28CC975ECF9E8D7A6D0",
   "identities": [
     {
       "all_tenants?": false,
@@ -230,6 +231,10 @@
         {
           "type": "atom",
           "value": "right_id"
+        },
+        {
+          "type": "atom",
+          "value": "payment_id"
         }
       ],
       "name": "exact_owner",

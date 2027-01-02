@@ -10,6 +10,11 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
   postgres do
     table "privacy_synthetic_deletion_scopes"
     repo NewYou.Repo
+
+    check_constraints do
+      check_constraint :health_storage_purpose, "privacy_synthetic_health_storage_purpose_shape",
+        check: "health_storage_purpose IN ('unset', 'allowed', 'withdrawn')"
+    end
   end
 
   actions do

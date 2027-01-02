@@ -94,6 +94,10 @@ defmodule NewYou.Health.AssertionsTest do
               %{input | value: "not-a-fixture-value"},
               %{input | value: nil},
               %{input | effective_at: "not-a-timestamp"},
+              %{input | effective_at: %{@effective | calendar: :arbitrary_calendar}},
+              %{input | effective_at: %{@effective | month: 99}},
+              %{input | effective_at: %{@effective | microsecond: {-1, 6}}},
+              Enum.reduce(1..100, input, &Map.put(&2, &1, nil)),
               Map.put(input, :parent_id, uuid()),
               Map.delete(input, :kind)
             ] do
@@ -126,6 +130,26 @@ defmodule NewYou.Health.AssertionsTest do
         assert {:error, _} = Ash.destroy(row, action: :erase, actor: party)
         assert [%{id: ^id}] = rows(party)
       end)
+    end)
+  end
+
+  test "the fixed TEST-only history boundary rejects overflow without truncation or changed replay" do
+    with_source(:plan, fn party, purchase ->
+      allow(party)
+      input = assertion()
+      credentials = party.credentials
+      assert {:ok, id} = Health.record_assertion(credentials, purchase, input)
+
+      for _ <- 2..64,
+          do: assert({:ok, _} = Health.record_assertion(credentials, purchase, assertion()))
+
+      assert {:ok, records} = Health.assertion_history(credentials, purchase)
+      assert length(records) == 64
+      assert hd(records).id == id
+      assert Enum.map(records, & &1.version) == Enum.to_list(1..64)
+      assert Health.record_assertion(credentials, purchase, assertion()) == @denied
+      assert {:ok, ^id} = Health.record_assertion(credentials, purchase, input)
+      assert {:ok, ^records} = Health.assertion_history(credentials, purchase)
     end)
   end
 
@@ -362,6 +386,50 @@ defmodule NewYou.Health.AssertionsTest do
 
       assert {{:ok, id}, {:review, {:error, :health_scope_unavailable}}} = contend(write, review)
       assert [%{id: ^id}] = rows(party)
+    end)
+  end
+
+  test "database rejects mismatched exact parent payment and malformed synthetic purpose" do
+    with_source(:plan, fn party, purchase ->
+      allow(party)
+      assert {:ok, parent} = Health.record_assertion(party.credentials, purchase, assertion())
+      # Explicit isolated schema probes; the only differing causal field is
+      # payment_id. These fail at the actual FK/CHECK, not an unrelated policy.
+      foreign =
+        assert_raise Postgrex.Error, fn ->
+          Repo.query!(
+            """
+            INSERT INTO health_assertions
+              (recipient_id,purchase_id,right_id,payment_id,operation_id,kind,value,parent_id,effective_at,version)
+            SELECT recipient_id,purchase_id,right_id,$2,uuid_generate_v7(),'correction','fixture_b',id,effective_at,2
+            FROM health_assertions WHERE id=$1
+            """,
+            [Ecto.UUID.dump!(parent), Ecto.UUID.dump!(uuid())]
+          )
+        end
+
+      assert %{code: :foreign_key_violation, constraint: "health_assertions_parent_id_fkey"} =
+               foreign.postgres
+
+      assert [%{id: ^parent}] = rows(party)
+
+      invalid =
+        assert_raise Postgrex.Error, fn ->
+          Repo.query!(
+            "UPDATE privacy_synthetic_deletion_scopes SET health_storage_purpose='bogus' WHERE subject_id=$1",
+            [Ecto.UUID.dump!(party.account_id)]
+          )
+        end
+
+      assert %{
+               code: :check_violation,
+               constraint: "privacy_synthetic_health_storage_purpose_shape"
+             } = invalid.postgres
+
+      assert {:ok, [%{id: ^parent}]} = Health.assertion_history(party.credentials, purchase)
+
+      assert {:ok, %{declaration_purpose: :unset, health_storage_purpose: :allowed}} =
+               Ash.get(NewYou.Privacy.SyntheticDeletionScope, party.account_id, authorize?: false)
     end)
   end
 

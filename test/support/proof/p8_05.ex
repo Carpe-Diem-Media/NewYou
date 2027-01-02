@@ -2035,12 +2035,14 @@ defmodule NewYou.Proof.P805 do
     end
 
     for table <-
-          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_attempts temperament_declarations health_assertions) do
+          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_attempts temperament_declarations) do
       Repo.query!(
         "DELETE FROM #{table} WHERE recipient_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
         [emails]
       )
     end
+
+    cleanup_health_assertions(emails)
 
     Repo.query!(
       "DELETE FROM privacy_synthetic_deletion_scopes WHERE subject_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
@@ -2048,6 +2050,15 @@ defmodule NewYou.Proof.P805 do
     )
 
     Repo.query!("DELETE FROM accounts WHERE email = ANY($1::text[])", [emails])
+  end
+
+  defp cleanup_health_assertions(emails) do
+    if scalar("SELECT to_regclass('health_assertions') IS NOT NULL") do
+      Repo.query!(
+        "DELETE FROM health_assertions WHERE recipient_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+        [emails]
+      )
+    end
   end
 
   defp cleanup_fixture_refunds([], []), do: :ok
