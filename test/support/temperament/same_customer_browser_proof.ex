@@ -61,6 +61,48 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
   def ack_allowed?(now, deadline, started), do: now < deadline and now < started + 15_000
 
+  @failure_stages %{
+    10 => :scope,
+    11 => :environment,
+    12 => :private_input,
+    13 => :profile,
+    14 => :spawn,
+    15 => :child_scope,
+    16 => :cdp_context,
+    17 => :process_inventory,
+    18 => :renderer_sandbox,
+    19 => :login,
+    20 => :checkout,
+    21 => :paid_status,
+    22 => :start,
+    23 => :save,
+    24 => :resume,
+    25 => :foreign,
+    26 => :browser_cleanup,
+    27 => :phase_ack,
+    28 => :async_protocol
+  }
+
+  @doc "Closed diagnostic classification; count and cleanup are independent of proof success."
+  def failure_category(code, count) when is_integer(code) and count in 0..8 do
+    cleanup_failed? = code >= 64
+    stage_code = if cleanup_failed?, do: code - 64, else: code
+
+    stage =
+      if code == 0, do: :premature_exit, else: Map.get(@failure_stages, stage_code, :unknown_exit)
+
+    {stage, count,
+     if(cleanup_failed?, do: :child_cleanup_unconfirmed, else: :child_cleanup_not_flagged)}
+  end
+
+  def failure_category(_, _), do: {:invalid_terminal, 0, :child_cleanup_unconfirmed}
+
+  @doc "Recognize only the stock adapter's short browser temporary directory shape."
+  def short_temp_path?(path) when is_binary(path),
+    do: Regex.match?(~r/\A\/proc\/[1-9][0-9]*\/fd\/[0-9]+\z/, path) and byte_size(path) <= 40
+
+  def short_temp_path?(_), do: false
+
   @doc "Explicitly remove ambient authority from the browser Port environment."
   def child_environment(ambient) do
     allow = ~w(PATH HOME TMPDIR USER LOGNAME LANG LC_ALL XDG_RUNTIME_DIR)
@@ -527,8 +569,41 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
     |> Ash.read!(authorize?: false)
   end
 
+  defp short_browser_temp! do
+    path = System.fetch_env!("NEWYOU_BROWSER_TMPDIR")
+    assert short_temp_path?(path), "stock short browser temp unavailable"
+    [_, _, adapter, _, _fd] = String.split(path, "/")
+    assert scoped_ancestor?(System.pid(), adapter, 32), "short browser temp custody unavailable"
+    short = File.stat!(path)
+    backing = File.stat!(System.tmp_dir!())
+    assert short.type == :directory and backing.type == :directory
+
+    assert {short.inode, short.major_device, short.minor_device} ==
+             {backing.inode, backing.major_device, backing.minor_device},
+           "short browser temp backing differs"
+
+    path
+  end
+
+  defp scoped_ancestor?(_, _, 0), do: false
+
+  defp scoped_ancestor?(pid, expected, remaining) do
+    with {:ok, membership} <- File.read("/proc/#{pid}/cgroup"),
+         true <- membership == File.read!("/proc/self/cgroup"),
+         {:ok, stat} <- File.read("/proc/#{pid}/stat") do
+      if pid == expected do
+        true
+      else
+        parent = stat |> String.split(") ") |> List.last() |> String.split() |> Enum.at(1)
+        is_binary(parent) and parent != pid and scoped_ancestor?(parent, expected, remaining - 1)
+      end
+    else
+      _ -> false
+    end
+  end
+
   defp profile_root do
-    path = Path.join(System.tmp_dir!(), "w600-" <> Ecto.UUID.generate())
+    path = Path.join(short_browser_temp!(), "w600-" <> Ecto.UUID.generate())
     File.mkdir!(path)
     File.chmod!(path, 0o700)
     path
@@ -567,7 +642,18 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
     {owner, owner_monitor} = spawn_monitor(fn -> loss_owner(parent, ref, profile) end)
 
     try do
-      assert_receive {^ref, :ready, worker, fixture_ref}, 25_000
+      {worker, fixture_ref} =
+        receive do
+          {^ref, :ready, pid, fixture} ->
+            {pid, fixture}
+
+          {^ref, :failed} ->
+            assert_receive {:DOWN, ^owner_monitor, :process, ^owner, :normal}, 10_000
+            flunk("owned Chromium startup failed after scoped cleanup")
+        after
+          25_000 -> flunk("owned Chromium did not reach ready")
+        end
+
       %{reference: ^fixture_ref, owner: ^owner, ports: ports} = P805.fixture_status()
       assert map_size(ports) == 1
       [{port, pid}] = Map.to_list(ports)
@@ -600,6 +686,10 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
   defp await_loss_marker(parent, ref, worker) do
     receive do
+      {^ref, :terminal, {:failed, diagnostic}} ->
+        record_failure(diagnostic)
+        send(parent, {ref, :failed})
+
       {^ref, :frame, "ready"} ->
         send(parent, {ref, :ready, worker, P805.fixture_status().reference})
         receive do: ({^ref, :unexpected} -> flunk("owner-loss control did not interrupt"))
@@ -717,11 +807,22 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
       {^ref, :terminal, :clean} when phase == :complete ->
         assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 2_000
 
+      {^ref, :terminal, {:failed, diagnostic}} ->
+        assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 2_000
+        record_failure(diagnostic)
+        flunk("fixed browser proof failed after scoped cleanup")
+
       {:DOWN, ^monitor, :process, ^worker, _} ->
         flunk("browser terminated before verified completion")
     after
       remaining(deadline) -> flunk("browser proof deadline")
     end
+  end
+
+  defp record_failure({category, count, cleanup}) do
+    IO.puts(
+      "W600 browser failure stage=#{category} frames=#{count} child=#{cleanup} owned_group=confirmed"
+    )
   end
 
   defp remaining(deadline), do: max(0, deadline - System.monotonic_time(:millisecond))
@@ -750,12 +851,16 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
     node = System.find_executable("node")
     script = Path.expand("test/assets/same_customer_browser.mjs")
 
+    baseline = browser_processes()
+    temp = short_browser_temp!()
+    true = Path.dirname(data.profile) == temp
+
     opts = [
       :binary,
       :exit_status,
       :stderr_to_stdout,
       {:line, @max_frame},
-      env: child_environment(System.get_env()),
+      env: child_environment(Map.put(System.get_env(), "TMPDIR", temp)),
       args: [
         "-c",
         "printf 'GROUP:%s\\n' \"$$\"; IFS= read -r go || exit 125; [ \"$go\" = GO ] || exit 125; printf 'READY\\n'; exec \"$@\"",
@@ -771,46 +876,57 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
     true = is_binary(identity)
     Process.put({__MODULE__, :owned_members}, %{Integer.to_string(pid) => identity})
 
-    try do
-      receive do
-        {^port, {:data, {:eol, "GROUP:" <> group}}} ->
-          true = group == Integer.to_string(pid)
-          {pgid, 0} = System.cmd("ps", ["-o", "pgid=", "-p", group])
-          true = String.trim(pgid) == group
-          true = File.read!("/proc/#{pid}/cgroup") == File.read!("/proc/self/cgroup")
-          Process.put({__MODULE__, :owned_group}, pid)
-          observe_group!(pid)
-          true = remaining(deadline) > 0
-          true = Port.command(port, "GO\n")
+    result =
+      try do
+        receive do
+          {^port, {:data, {:eol, "GROUP:" <> group}}} ->
+            true = group == Integer.to_string(pid)
+            {pgid, 0} = System.cmd("ps", ["-o", "pgid=", "-p", group])
+            true = String.trim(pgid) == group
+            true = File.read!("/proc/#{pid}/cgroup") == File.read!("/proc/self/cgroup")
+            Process.put({__MODULE__, :owned_group}, pid)
+            observe_group!(pid)
+            true = remaining(deadline) > 0
+            true = Port.command(port, "GO\n")
 
-          receive do
-            {^port, {:data, {:eol, "READY"}}} ->
-              true = remaining(deadline) > 0
-              true = Port.command(port, Jason.encode!(data) <> "\n")
-              relay(port, owner, monitor, ref, deadline, pid, 0)
+            receive do
+              {^port, {:data, {:eol, "READY"}}} ->
+                true = remaining(deadline) > 0
+                true = Port.command(port, Jason.encode!(data) <> "\n")
+                relay(port, owner, monitor, ref, deadline, pid, 0)
 
-            {:DOWN, ^monitor, :process, ^owner, _} ->
-              :ok
+              {:DOWN, ^monitor, :process, ^owner, _} ->
+                :ok
 
-            {^port, _} ->
-              exit(:invalid_startup)
-          after
-            remaining(deadline) -> exit(:startup_deadline)
-          end
+              {^port, _} ->
+                exit(:invalid_startup)
+            after
+              remaining(deadline) -> exit(:startup_deadline)
+            end
 
-        {:DOWN, ^monitor, :process, ^owner, _} ->
-          :ok
+          {:DOWN, ^monitor, :process, ^owner, _} ->
+            :ok
+        after
+          remaining(deadline) -> exit(:startup_deadline)
+        end
+      catch
+        _, _ ->
+          {:failed,
+           {:launcher_protocol, Process.get({__MODULE__, :frame_count}, 0),
+            :child_cleanup_not_flagged}}
       after
-        remaining(deadline) -> exit(:startup_deadline)
+        stop_owned(port, pid, Process.delete({__MODULE__, :owned_group}) == pid)
       end
-    after
-      stop_owned(port, pid, Process.delete({__MODULE__, :owned_group}) == pid)
-    end
 
-    if Process.alive?(owner), do: send(owner, {ref, :terminal, :clean})
+    unless browser_processes() == baseline and profile_absent?(data.profile),
+      do: exit(:cleanup_unconfirmed)
+
+    if Process.alive?(owner), do: send(owner, {ref, :terminal, result})
   end
 
   defp relay(port, owner, monitor, ref, deadline, pid, count) do
+    Process.put({__MODULE__, :frame_count}, count)
+
     receive do
       {^port, {:data, {:eol, frame}}} when count < 8 and byte_size(frame) <= @max_frame ->
         true = frame_allowed?(frame, count, System.monotonic_time(:millisecond), deadline)
@@ -834,17 +950,24 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
         end
 
       {^port, {:exit_status, code}} ->
-        true =
-          terminal_allowed?(:complete, count, code, System.monotonic_time(:millisecond), deadline)
+        if terminal_allowed?(
+             :complete,
+             count,
+             code,
+             System.monotonic_time(:millisecond),
+             deadline
+           ),
+           do: :clean,
+           else: {:failed, failure_category(code, count)}
 
       {^port, _} ->
         exit(:invalid_browser_protocol)
 
       {^ref, :cancel} ->
-        exit(:cancelled)
+        {:failed, {:cancelled, count, :child_cleanup_not_flagged}}
 
       {:DOWN, ^monitor, :process, ^owner, _} ->
-        :ok
+        :owner_lost
     after
       remaining(deadline) -> exit(:browser_deadline)
     end

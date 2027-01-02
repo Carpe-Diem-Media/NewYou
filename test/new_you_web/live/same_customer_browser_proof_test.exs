@@ -43,7 +43,22 @@ defmodule NewYouWeb.SameCustomerBrowserProofTest do
     refute Proof.ack_allowed?(10, 10, 0)
   end
 
+  defp assert_fixed_diagnostics do
+    assert Proof.failure_category(11, 0) == {:environment, 0, :child_cleanup_not_flagged}
+    assert Proof.failure_category(82, 2) == {:renderer_sandbox, 2, :child_cleanup_unconfirmed}
+    assert Proof.failure_category(0, 3) == {:premature_exit, 3, :child_cleanup_not_flagged}
+    assert Proof.failure_category(99, 8) == {:unknown_exit, 8, :child_cleanup_unconfirmed}
+    assert Proof.failure_category(10, 9) == {:invalid_terminal, 0, :child_cleanup_unconfirmed}
+    assert Proof.short_temp_path?("/proc/12345/fd/9")
+    refute Proof.short_temp_path?("/tmp/proof")
+    refute Proof.short_temp_path?("/proc/12345/fd/9/..")
+    refute Proof.short_temp_path?("/proc/12345/fd/9\n")
+    refute Proof.short_temp_path?(nil)
+  end
+
   test "WELL-600 browser child carries no ambient database or agent authority" do
+    assert_fixed_diagnostics()
+
     ambient = %{
       "PATH" => "/pinned/bin",
       "HOME" => "/home/proof",
