@@ -14,6 +14,9 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
     check_constraints do
       check_constraint :health_storage_purpose, "privacy_synthetic_health_storage_purpose_shape",
         check: "health_storage_purpose IN ('unset', 'allowed', 'withdrawn')"
+
+      check_constraint :safety_preparation_purpose, "privacy_synthetic_safety_preparation_shape",
+        check: "safety_preparation_purpose IN ('unset', 'allowed', 'withdrawn')"
     end
   end
 
@@ -29,6 +32,26 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
     end
 
     if Mix.env() == :test do
+      update :allow_safety_preparation do
+        public? false
+        accept []
+
+        change filter(
+                 expr(
+                   not suppressed? and safety_preparation_purpose == :unset and
+                     health_storage_purpose != :withdrawn
+                 )
+               )
+
+        change atomic_update(:safety_preparation_purpose, :allowed)
+      end
+
+      update :withdraw_safety_preparation do
+        public? false
+        accept []
+        change atomic_update(:safety_preparation_purpose, :withdrawn)
+      end
+
       update :allow_health_storage do
         public? false
         accept []
@@ -84,6 +107,11 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
 
   attributes do
     attribute :subject_id, :uuid, primary_key?: true, allow_nil?: false
+
+    attribute :safety_preparation_purpose, :atom,
+      allow_nil?: false,
+      default: :unset,
+      constraints: [one_of: [:unset, :allowed, :withdrawn]]
 
     attribute :health_storage_purpose, :atom,
       allow_nil?: false,

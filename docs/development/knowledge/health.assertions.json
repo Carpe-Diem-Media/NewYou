@@ -7,8 +7,8 @@
     "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
-    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
+    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -401,6 +401,13 @@
         "scope",
         "test"
       ]
+    },
+    {
+      "summary": "Terminal Health-purpose withdrawal and suppression erase dependent synthetic Safety evidence in the same Privacy transaction, never confer Safety permission. Independent Safety withdrawal does not erase Health.",
+      "source_ids": [
+        "privacy",
+        "safety_erase"
+      ]
     }
   ],
   "concurrency": [
@@ -548,31 +555,31 @@
       "id": "domain",
       "path": "lib/new_you/health.ex",
       "symbol": "defdelegate record_assertion",
-      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+      "sha256": "e663bb2ef854d76514d29629d1ec275e9f5f79398962be1511f561535f5131c2"
     },
     {
       "id": "review",
       "path": "lib/new_you/health.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+      "sha256": "e663bb2ef854d76514d29629d1ec275e9f5f79398962be1511f561535f5131c2"
     },
     {
       "id": "actions",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp apply_locked",
-      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+      "sha256": "6e50f063a964b975cd10d3bcbeac9e104c1930d170e5782407eac493da080bb2"
     },
     {
       "id": "lineage",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_lineage",
-      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+      "sha256": "6e50f063a964b975cd10d3bcbeac9e104c1930d170e5782407eac493da080bb2"
     },
     {
       "id": "replay",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp record_locked",
-      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
+      "sha256": "6e50f063a964b975cd10d3bcbeac9e104c1930d170e5782407eac493da080bb2"
     },
     {
       "id": "resource",
@@ -590,13 +597,13 @@
       "id": "scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :allow_health_storage",
-      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
+      "sha256": "e6524404c9528c5f3291242dd1d53c28ddf90ebdd59d5ded0beaf52af021403f"
     },
     {
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def health_storage_status_locked",
-      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
+      "sha256": "7e5f3aba1b2c5e2927232449bf419cbe8f370580352c53636127c3417862f736"
     },
     {
       "id": "rights",
@@ -614,13 +621,13 @@
       "id": "identity",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "NewYou.Health.review_identity_reconciliation",
-      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
+      "sha256": "9bf9862794d35f3ff6baee971e7565245460b13fb49323c92f2266dc97750c53"
     },
     {
       "id": "registry",
       "path": "config/config.exs",
       "symbol": "NewYou.Health",
-      "sha256": "2601f2c57cd99d060c31405365b1c55fc2c5d601f42fe3a4530aebab909fbce8"
+      "sha256": "6d8de55c905d1d7ea648d02d58b6ff6076316f9e1db49484d09caba43160dde3"
     },
     {
       "id": "test",
@@ -638,7 +645,7 @@
       "id": "identity_test",
       "path": "test/new_you/identity/reconciliation_test.exs",
       "symbol": "a snapshot without Health requires fresh review",
-      "sha256": "a049d5a7d2f3c4d28a3342aeeb85be9ea2790488f03f20b29548e47443e55edb"
+      "sha256": "2f07ab566a0ed5991fb505448678a795f430acabf994af8878f29b4984a91c59"
     },
     {
       "id": "restart",
@@ -662,13 +669,19 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "health_assertions",
-      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
+      "sha256": "00070d2f34358e8c275e0e8012305fbab7e15b2d1f908a10a1f6cee4882ba1b0"
     },
     {
       "id": "intake_constraints",
       "path": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
       "symbol": "health_assertions_activation_id_fkey",
       "sha256": "6e438fd3fe36787eae6043b3f446ebefc7c0627d4579ecfb5673acb2d5a590fb"
+    },
+    {
+      "id": "safety_erase",
+      "path": "lib/new_you/safety.ex",
+      "symbol": "def erase_bases_locked",
+      "sha256": "41e15fc53616900196d76ac1d071b60c7ab2f0f3f20a3ab8ff4278a6e0a2602e"
     }
   ]
 }

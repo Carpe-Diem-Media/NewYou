@@ -55,6 +55,18 @@ defmodule NewYou.Privacy.SyntheticSuppression do
   def withdraw_health_storage(observation),
     do: change_purpose(observation, :withdraw_health_storage)
 
+  @doc "Allow only the separate signed synthetic Safety evidence-preparation purpose."
+  @spec allow_safety_preparation(PlanPaymentObservation.t()) ::
+          :ok | {:error, :suppression_unavailable}
+  def allow_safety_preparation(observation),
+    do: change_purpose(observation, :allow_safety_preparation)
+
+  @doc "Withdraw the synthetic Safety purpose and erase its receipts, not Health facts."
+  @spec withdraw_safety_preparation(PlanPaymentObservation.t()) ::
+          :ok | {:error, :suppression_unavailable}
+  def withdraw_safety_preparation(observation),
+    do: change_purpose(observation, :withdraw_safety_preparation)
+
   defp change_purpose(observation, action) do
     with {:ok, %{scope: ^action, subject_id: id}} <- PlanPaymentObservation.verify(observation),
          {:ok, :ok} <- transact(fn -> change_purpose_locked(id, action) end) do
@@ -94,7 +106,27 @@ defmodule NewYou.Privacy.SyntheticSuppression do
 
   defp apply_purpose(scope, :withdraw_health_storage) do
     with {:ok, _} <- Ash.update(scope, %{}, action: :withdraw_health_storage, authorize?: false),
+         :ok <- NewYou.Safety.erase_bases_locked(scope.subject_id),
          do: NewYou.Health.erase_assertions_locked(scope.subject_id)
+  end
+
+  defp apply_purpose(%{health_storage_purpose: :withdrawn}, :allow_safety_preparation),
+    do: {:error, :suppression_unavailable}
+
+  defp apply_purpose(%{safety_preparation_purpose: :allowed}, :allow_safety_preparation), do: :ok
+
+  defp apply_purpose(%{safety_preparation_purpose: :withdrawn}, :allow_safety_preparation),
+    do: {:error, :suppression_unavailable}
+
+  defp apply_purpose(scope, :allow_safety_preparation) do
+    with {:ok, _} <- Ash.update(scope, %{}, action: :allow_safety_preparation, authorize?: false),
+         do: :ok
+  end
+
+  defp apply_purpose(scope, :withdraw_safety_preparation) do
+    with {:ok, _} <-
+           Ash.update(scope, %{}, action: :withdraw_safety_preparation, authorize?: false),
+         do: NewYou.Safety.erase_bases_locked(scope.subject_id)
   end
 
   defp apply_purpose(scope, :withdraw_attempts) do
@@ -135,6 +167,23 @@ defmodule NewYou.Privacy.SyntheticSuppression do
         %{suppressed?: true} -> :erase
         %{health_storage_purpose: :withdrawn} -> :erase
         %{health_storage_purpose: :allowed} -> :allowed
+        _ -> :unavailable
+      end
+    else
+      _ -> :unavailable
+    end
+  end
+
+  @doc "Read current distinct TEST Safety preparation scope under the same Privacy row lock."
+  @spec safety_preparation_status_locked(Ecto.UUID.t()) :: :allowed | :erase | :unavailable
+  def safety_preparation_status_locked(id) do
+    with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+         {:ok, scope} <- locked_scope(id) do
+      case scope do
+        %{suppressed?: true} -> :erase
+        %{health_storage_purpose: :withdrawn} -> :erase
+        %{safety_preparation_purpose: :withdrawn} -> :erase
+        %{health_storage_purpose: :allowed, safety_preparation_purpose: :allowed} -> :allowed
         _ -> :unavailable
       end
     else
@@ -199,6 +248,7 @@ defmodule NewYou.Privacy.SyntheticSuppression do
          {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false),
          :ok <- NewYou.Temperament.erase_attempts_locked(id),
          :ok <- NewYou.Temperament.erase_declarations_locked(id),
+         :ok <- NewYou.Safety.erase_bases_locked(id),
          :ok <- NewYou.Health.erase_assertions_locked(id) do
       suppressed
     else

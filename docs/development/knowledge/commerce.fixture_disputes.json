@@ -7,8 +7,8 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
-    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused."
+    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -1441,13 +1441,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
+      "sha256": "00070d2f34358e8c275e0e8012305fbab7e15b2d1f908a10a1f6cee4882ba1b0"
     },
     {
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "c6d5ab367c3bc1f020d7b8f30ff3b6666d0204bd2c360738520b0a509e95c3f5"
+      "sha256": "cccb5fa2f3589da636be311d13df7fa8c8c48b4000ad38a497dd1871ad77ee9e"
     },
     {
       "id": "privacy_telemetry",
