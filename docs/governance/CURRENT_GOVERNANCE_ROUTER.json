@@ -20,17 +20,17 @@
     },
     {
       "document_id": "PLATFORM_PRODUCT_LAW",
-      "canonical_filename": "00_PLATFORM_v1.22.0.md",
-      "repository_path": "docs/governance/product/00_PLATFORM_v1.22.0.md",
-      "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
-      "semver": "1.22.0"
+      "canonical_filename": "00_PLATFORM_v1.23.0.md",
+      "repository_path": "docs/governance/product/00_PLATFORM_v1.23.0.md",
+      "sha256": "77611277d3a79bfdddd0d789e3d0cd501389e1aa248dc3a752308fd0e98d0528",
+      "semver": "1.23.0"
     },
     {
       "document_id": "PRODUCT_DECISIONS",
-      "canonical_filename": "01_DECISIONS_v1.22.0.md",
-      "repository_path": "docs/governance/product/01_DECISIONS_v1.22.0.md",
-      "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
-      "semver": "1.22.0"
+      "canonical_filename": "01_DECISIONS_v1.23.0.md",
+      "repository_path": "docs/governance/product/01_DECISIONS_v1.23.0.md",
+      "sha256": "494e8d098ccc9a5f44e75c1788ad763768dfaa6e5edf7cdf89da8c6ea0ef9742",
+      "semver": "1.23.0"
     },
     {
       "document_id": "NUWE_JY_PRODUCT_AMENDMENT",

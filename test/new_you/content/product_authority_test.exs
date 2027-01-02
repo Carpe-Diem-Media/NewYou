@@ -4,6 +4,8 @@ defmodule NewYou.Content.ProductAuthorityTest do
   alias NewYou.Content.ProductAuthority
 
   @root Path.expand("../../..", __DIR__)
+  @platform_v1_23 "docs/governance/product/00_PLATFORM_v1.23.0.md"
+  @decisions_v1_23 "docs/governance/product/01_DECISIONS_v1.23.0.md"
   @platform_v1_22 "docs/governance/product/00_PLATFORM_v1.22.0.md"
   @decisions_v1_22 "docs/governance/product/01_DECISIONS_v1.22.0.md"
   @platform_v1_21 "docs/governance/product/00_PLATFORM_v1.21.0.md"
@@ -43,7 +45,7 @@ defmodule NewYou.Content.ProductAuthorityTest do
     end)
   end
 
-  test "accepts the current 1.22 chain and returns the verified 1.19 bindings", %{
+  test "accepts the current 1.23 chain and returns the verified 1.19 bindings", %{
     governance: governance
   } do
     assert {:ok, bindings} = ProductAuthority.historical_bindings(governance, reader())
@@ -54,6 +56,44 @@ defmodule NewYou.Content.ProductAuthorityTest do
     assert Enum.all?(bindings, &(&1["semver"] == "1.19.0"))
   end
 
+  test "denies tampered or unreadable current 1.23 Product documents", %{governance: governance} do
+    for path <- [@platform_v1_23, @decisions_v1_23] do
+      assert {:error, :content_ineligible} =
+               ProductAuthority.historical_bindings(governance, reader(%{path => tampered(path)}))
+
+      unreadable = fn candidate ->
+        if candidate == path, do: {:error, :enoent}, else: reader().(candidate)
+      end
+
+      assert {:error, :content_ineligible} =
+               ProductAuthority.historical_bindings(governance, unreadable)
+    end
+  end
+
+  test "denies intact superseded 1.22 routes rather than falling back", %{governance: governance} do
+    for {id, path} <- [
+          {"PLATFORM_PRODUCT_LAW", @platform_v1_22},
+          {"PRODUCT_DECISIONS", @decisions_v1_22}
+        ] do
+      sha =
+        :crypto.hash(:sha256, File.read!(Path.join(@root, path))) |> Base.encode16(case: :lower)
+
+      stale =
+        with_router_rows(governance, id, fn row ->
+          %{
+            row
+            | "canonical_filename" => Path.basename(path),
+              "repository_path" => path,
+              "sha256" => sha,
+              "semver" => "1.22.0"
+          }
+        end)
+
+      assert {:error, :content_ineligible} =
+               ProductAuthority.historical_bindings(stale, reader())
+    end
+  end
+
   test "denies when the 1.21 predecessor Product Law changed", %{governance: governance} do
     replacements = %{@platform_v1_21 => tampered(@platform_v1_21)}
 
@@ -61,7 +101,7 @@ defmodule NewYou.Content.ProductAuthorityTest do
              ProductAuthority.historical_bindings(governance, reader(replacements))
   end
 
-  test "denies tampered current 1.22 Product documents", %{governance: governance} do
+  test "denies tampered immutable 1.22 predecessor Product documents", %{governance: governance} do
     for path <- [@platform_v1_22, @decisions_v1_22] do
       assert {:error, :content_ineligible} =
                ProductAuthority.historical_bindings(governance, reader(%{path => tampered(path)}))
@@ -127,7 +167,7 @@ defmodule NewYou.Content.ProductAuthorityTest do
     assert {:error, :content_ineligible} = ProductAuthority.historical_bindings(stale, reader())
   end
 
-  test "denies a router row whose pinned digest is not the 1.22 digest", %{
+  test "denies a router row whose pinned digest is not the 1.23 digest", %{
     governance: governance
   } do
     stale =
