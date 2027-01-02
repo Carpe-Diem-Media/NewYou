@@ -90,6 +90,7 @@ if Mix.env() == :test do
            {:ok, current} <- history(id),
            :ok <- check_withdrawal(current),
            {:ok, candidate} <- Ash.get(Candidate, id, authorize?: false),
+           true <- candidate.subject["source"] === "neutral-test-v1",
            attrs = Map.take(event, @fields),
            true <-
              AssessmentRelease.recorded?(attrs) and Audit.publication_recorded?(attrs) and
@@ -127,6 +128,7 @@ if Mix.env() == :test do
            {:ok, ^event} <- latest_publication(author),
            {:ok, [^event]} <- history(event.candidate_id),
            {:ok, candidate} <- Ash.get(Candidate, event.candidate_id, authorize?: false),
+           true <- candidate.subject["source"] === "neutral-test-v1",
            true <- eligible?(candidate, Map.take(event, @fields), accounts) do
         %{binding: version_binding(event), locale: locale}
       else
@@ -251,7 +253,7 @@ if Mix.env() == :test do
     defp approvals?(row, attrs, accounts) do
       id = attrs.reviews["methodology"]
 
-      with {:ok, digest} <- CandidatePackage.validate(row.subject),
+      with {:ok, digest} <- CandidatePackage.validate_application(row.subject, row.author_id),
            true <-
              digest == row.digest and digest == attrs.digest and row.version == attrs.version,
            {:ok, %CandidateReview{} = review} <- Ash.get(CandidateReview, id, authorize?: false),

@@ -156,15 +156,31 @@ if Mix.env() == :test do
     defp versions(author, selection) do
       ceiling = if selection == :open, do: 2_147_483_647, else: selection.version + 1
 
-      Candidate
-      |> Ash.Query.filter(author_id == ^author and version <= ^ceiling)
-      |> Ash.Query.sort(version: :desc)
-      |> Ash.Query.limit(20)
-      |> Ash.Query.select([:id, :version, :digest])
-      |> Ash.read(authorize?: false)
-      |> case do
-        {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, [:id, :version, :digest]))}
-        _ -> @denied
+      # Generic browser review does not expose private external source metadata,
+      # even when a historical neutral version was selected before import. Fail
+      # closed for the whole mixed stream, rather than misrepresent an older
+      # neutral version as current.
+      non_neutral =
+        Ash.Query.filter(
+          Candidate,
+          author_id == ^author and fragment("? ->> 'source' <> 'neutral-test-v1'", subject)
+        )
+
+      case Ash.exists(non_neutral, authorize?: false) do
+        {:ok, false} ->
+          Candidate
+          |> Ash.Query.filter(author_id == ^author and version <= ^ceiling)
+          |> Ash.Query.sort(version: :desc)
+          |> Ash.Query.limit(20)
+          |> Ash.Query.select([:id, :version, :digest])
+          |> Ash.read(authorize?: false)
+          |> case do
+            {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, [:id, :version, :digest]))}
+            _ -> @denied
+          end
+
+        _ ->
+          @denied
       end
     end
 
