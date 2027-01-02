@@ -49,6 +49,9 @@ defmodule NewYou.Commerce.FixtureRefund do
                        (NOT dispatchable OR state IN ('owed', 'reserved', 'unresolved') OR provider_refund_id IS NOT NULL) AND
                        (acknowledged_at IS NULL OR (state = 'processed' AND allocation <> 'excess'))
                        """
+
+      check_constraint :ordinary_assessment?, "fixture_refund_ordinary_assessment",
+        check: "NOT ordinary_assessment OR allocation = 'assessment'"
     end
 
     custom_indexes do
@@ -155,7 +158,8 @@ defmodule NewYou.Commerce.FixtureRefund do
           :amount_minor,
           :currency,
           :allocation,
-          :dispatchable?
+          :dispatchable?,
+          :ordinary_assessment?
         ]
       end
 
@@ -275,6 +279,13 @@ defmodule NewYou.Commerce.FixtureRefund do
 
     attribute :state, :atom, allow_nil?: false, default: :owed
     attribute :dispatchable?, :boolean, source: :dispatchable, allow_nil?: false, default: true
+    # Immutable explicit ordinary scope. False means legacy/unknown, never
+    # proof of a statutory, technical or deficient-service remedy.
+    attribute :ordinary_assessment?, :boolean,
+      source: :ordinary_assessment,
+      allow_nil?: false,
+      default: false
+
     attribute :claim_id, :uuid
     attribute :verify_after, AshPostgres.TimestamptzUsec
     attribute :verify_round, :integer, default: 0, allow_nil?: false

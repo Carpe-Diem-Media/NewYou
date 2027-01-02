@@ -1,0 +1,260 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"uuid_generate_v7()\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "submission_operation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "candidate_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "candidate_version",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "candidate_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "method_id",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "method_version",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "method_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "source_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "locale",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_revision",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "accepted_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "projection",
+      "type": "map"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_assessment_results_attempt_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_attempts"
+      },
+      "scale": null,
+      "size": null,
+      "source": "attempt_id",
+      "type": "uuid"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "candidate_digest",
+        "method_digest",
+        "source_digest",
+        "projection"
+      ],
+      "base_filter": null,
+      "check": "(candidate_version > 0 AND method_version > 0 AND frozen_revision >= 0\n  AND locale IN ('en','af') AND candidate_digest ~ '^[a-f0-9]{64}$'\n  AND method_digest ~ '^[a-f0-9]{64}$' AND source_digest ~ '^[a-f0-9]{64}$'\n  AND jsonb_typeof(projection) = 'object' AND jsonb_typeof(projection->'raw') = 'object'\n  AND jsonb_typeof(projection->'fractions') = 'object'\n  AND jsonb_typeof(projection->'rank_groups') = 'array') IS TRUE\n",
+      "name": "assessment_result_provenance"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_attempts",
+        "temperament_candidates"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_assessment_result_guard();",
+      "global?": false,
+      "name": "assessment_result_guard_function",
+      "up": "CREATE FUNCTION temperament_assessment_result_guard() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  IF TG_OP = 'UPDATE' THEN\n    RAISE EXCEPTION 'assessment result is immutable' USING ERRCODE = '23514';\n  END IF;\n  IF NOT EXISTS (\n    SELECT 1 FROM temperament_attempts a JOIN temperament_candidates c\n      ON c.id=a.candidate_id AND c.author_id=a.author_id AND c.digest=a.frozen_candidate_digest\n    WHERE a.id=NEW.attempt_id AND a.accepted_at=NEW.accepted_at\n      AND a.submission_operation_id=NEW.submission_operation_id\n      AND a.candidate_id=NEW.candidate_id AND c.version=NEW.candidate_version\n      AND a.frozen_candidate_digest=NEW.candidate_digest\n      AND a.frozen_method_id=NEW.method_id AND a.frozen_method_version=NEW.method_version\n      AND a.frozen_method_digest=NEW.method_digest AND a.frozen_source_digest=NEW.source_digest\n      AND a.locale=NEW.locale AND a.frozen_revision=NEW.frozen_revision\n  ) THEN\n    RAISE EXCEPTION 'assessment result provenance does not match accepted input' USING ERRCODE = '23514';\n  END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_attempts",
+        "temperament_candidates"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_assessment_result_guard ON temperament_assessment_results;",
+      "global?": false,
+      "name": "assessment_result_guard_trigger",
+      "up": "CREATE TRIGGER temperament_assessment_result_guard BEFORE INSERT OR UPDATE ON temperament_assessment_results FOR EACH ROW EXECUTE FUNCTION temperament_assessment_result_guard();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "2C2814645EA737362514FCDF36DD8AF1E57EE4FA3877CA28B475876B55F745DA",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_assessment_results_attempt_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "attempt_id"
+        }
+      ],
+      "name": "attempt",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_assessment_results",
+  "temporal": null
+}

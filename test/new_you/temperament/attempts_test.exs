@@ -1866,6 +1866,661 @@ defmodule NewYou.Temperament.AttemptsTest do
     end
   end
 
+  defp submission_request(a, revision) do
+    %{
+      binding: a.binding,
+      locale: a.locale,
+      revision: revision,
+      operation_id: Ecto.UUID.generate()
+    }
+  end
+
+  defp refund_fields(f, scope, component) do
+    paid = f.paid
+
+    %{
+      scope: scope,
+      purchase_id: paid.accepted.purchase_id,
+      quote_id: paid.accepted.terms.quote_id,
+      payment_id: paid.payment.id,
+      transaction_id: paid.payment.fixture_transaction_id,
+      payer_id: paid.payer.account_id,
+      recipient_id: paid.recipient.account_id,
+      amount_minor:
+        Commerce.OfferAdmission.accepted_component_minor(paid.accepted.terms, component),
+      currency: "ZAR",
+      allocation: component
+    }
+  end
+
+  defp ordinary_refund(
+         f,
+         scope \\ :ordinary_assessment_refund_authorization,
+         component \\ :assessment
+       ) do
+    assert {:ok, refund} =
+             Commerce.authorize_fixture_refund(
+               f.payer.credentials,
+               proof(refund_fields(f, scope, component))
+             )
+
+    assert {:ok, reserved} = Commerce.reserve_fixture_refund(f.payer.credentials, refund.id)
+    reserved
+  end
+
+  defp cutoff(purchase_id) do
+    Ash.get!(Commerce.AssessmentAdmission, purchase_id, authorize?: false).ordinary_refund_cutoff_at
+  end
+
+  defp prepared_result(a) do
+    require Ash.Query
+
+    NewYou.Temperament.AssessmentResult
+    |> Ash.Query.filter(attempt_id == ^a.id)
+    |> Ash.read_one!(authorize?: false)
+  end
+
+  defp sql_rejected(statement, params) do
+    assert {:error, %Postgrex.Error{postgres: %{code: :check_violation}}} =
+             NewYou.Repo.query(statement, params, log: false)
+  end
+
+  test "WELL-609 inert storage alone cannot establish a financial cutoff or result" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      assert [row] = rows(Attempt, p)
+      assert {:ok, frozen} = freeze_storage(row, r.binding)
+      assert is_nil(frozen.frozen_method_id)
+      assert @denied = Temperament.recover_submission(p.credentials, a.id)
+
+      assert {:error, _} =
+               Ash.transact(Commerce.Purchase, fn ->
+                 Commerce.AssessmentAdmissions.record_ordinary_cutoff_locked(
+                   row.purchase_id,
+                   row.right_id,
+                   row.claim_id
+                 )
+               end)
+
+      assert is_nil(cutoff(row.purchase_id))
+      assert is_nil(prepared_result(a))
+    end)
+  end
+
+  test "WELL-609 ordinary request alone permits exact owner submit and immutable recoverable result" do
+    fixture(fn p, r, f ->
+      refund = ordinary_refund(f)
+      assert refund.ordinary_assessment? and refund.state == :reserved and is_nil(refund.claim_id)
+
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      incomplete = submission_request(a, 0)
+      assert @denied = Temperament.submit_attempt(p.credentials, a.id, incomplete)
+      assert is_nil(cutoff(r.purchase_id))
+      assert is_nil(prepared_result(a))
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      right = credit(p)
+      history = Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+      request = submission_request(a, 1)
+      assert @denied = Temperament.submit_attempt(f.payer.credentials, a.id, request)
+      assert @denied = Temperament.submit_attempt(p.credentials, a.id, %{request | revision: 0})
+      assert @denied = Temperament.submit_attempt(p.credentials, a.id, %{request | locale: "af"})
+      assert {:ok, receipt} = Temperament.submit_attempt(p.credentials, a.id, request)
+      assert receipt.state == :accepted_pending and receipt.operation_id == request.operation_id
+      assert cutoff(r.purchase_id) == receipt.accepted_at
+      assert right == credit(p)
+      assert is_nil(prepared_result(a))
+      assert {:ok, ^receipt} = Temperament.submit_attempt(p.credentials, a.id, request)
+
+      assert @denied =
+               Temperament.submit_attempt(p.credentials, a.id, %{
+                 request
+                 | operation_id: Ecto.UUID.generate()
+               })
+
+      assert @denied = Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o2"}))
+
+      assert @denied =
+               Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+      assert {:error, :refund_unavailable} =
+               Commerce.dispatch_fixture_refund(f.payer.credentials, refund.id)
+
+      assert %{state: :reserved, claim_id: nil} =
+               Ash.get!(Commerce.FixtureRefund, refund.id, authorize?: false)
+
+      tag = f.paid.tag
+      refute_receive {^tag, "POST", "/refund", _, _}
+
+      Process.put({Temperament.Attempts, :clock}, a.deadline)
+      assert {:ok, ^receipt} = Temperament.submit_attempt(p.credentials, a.id, request)
+      assert @denied = Temperament.Attempts.expire(a.id)
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, %{state: :result_prepared}} =
+                          Temperament.recover_submission(p.credentials, a.id)
+
+                 assert prepared_result(a)
+                 send(self(), :result_rollback_requested)
+                 Ash.DataLayer.rollback(Attempt, :result_abort)
+               end)
+
+      assert_receive :result_rollback_requested
+      assert is_nil(prepared_result(a))
+      assert cutoff(r.purchase_id) == receipt.accepted_at
+
+      recover = fn -> Temperament.recover_submission(p.credentials, a.id) end
+
+      assert {first_result, second_result} =
+               contend(recover, recover, fn -> assert is_nil(prepared_result(a)) end)
+
+      assert {:ok, %{state: :result_prepared, id: id}} = first_result
+      assert id == a.id and second_result == first_result
+      result = prepared_result(a)
+      assert result.submission_operation_id == request.operation_id
+      assert result.frozen_revision == request.revision
+      candidate = Ash.get!(NewYou.Temperament.Candidate, r.binding.id, authorize?: false)
+      assert result.locale == a.locale and result.candidate_id == candidate.id
+
+      assert result.candidate_digest == candidate.digest and
+               result.candidate_version == candidate.version
+
+      assert result.method_id == "neutral-test-v1" and result.method_version == candidate.version
+
+      digest = fn term ->
+        Base.encode16(:crypto.hash(:sha256, :erlang.term_to_binary(term, [:deterministic])),
+          case: :lower
+        )
+      end
+
+      exact_method = %{
+        id: "neutral-test-v1",
+        version: candidate.version,
+        policy: :equal_unit,
+        axes: ~w(a b c d),
+        locale_digests: %{
+          "en" => digest.(candidate.subject["en"]),
+          "af" => digest.(candidate.subject["af"])
+        },
+        questions: %{"q1" => %{"o1" => "a", "o2" => "b", "o3" => "c", "o4" => "d"}}
+      }
+
+      assert result.method_digest == digest.(exact_method)
+      assert result.source_digest == exact_method.locale_digests["en"]
+      assert result.projection["raw"] == %{"a" => 1, "b" => 0, "c" => 0, "d" => 0}
+
+      assert result.projection["fractions"] == %{
+               "a" => [1, 1],
+               "b" => [0, 1],
+               "c" => [0, 1],
+               "d" => [0, 1]
+             }
+
+      assert result.projection["rank_groups"] == [["a"], ["b", "c", "d"]]
+
+      # The real database must reject incorrect provenance even beneath the
+      # private Ash actions, and permit neither score mutation nor cutoff reset.
+      attempt_id = Ecto.UUID.dump!(a.id)
+      purchase_id = Ecto.UUID.dump!(r.purchase_id)
+
+      for {column, wrong} <- [
+            {"submission_operation_id", "uuid_generate_v7()"},
+            {"candidate_version", "candidate_version + 1"},
+            {"method_digest", "repeat('f', 64)"},
+            {"source_digest", "repeat('e', 64)"}
+          ] do
+        columns =
+          ~w(attempt_id submission_operation_id candidate_id candidate_version candidate_digest method_id method_version method_digest source_digest locale frozen_revision accepted_at projection)
+
+        select = Enum.map_join(columns, ",", fn c -> if c == column, do: wrong, else: c end)
+
+        sql_rejected(
+          "INSERT INTO temperament_assessment_results (" <>
+            Enum.join(columns, ",") <>
+            ") SELECT " <> select <> " FROM temperament_assessment_results WHERE attempt_id=$1",
+          [attempt_id]
+        )
+      end
+
+      sql_rejected(
+        "UPDATE temperament_assessment_results SET projection=projection WHERE attempt_id=$1",
+        [attempt_id]
+      )
+
+      sql_rejected(
+        "UPDATE temperament_attempts SET frozen_method_digest=repeat('f',64) WHERE id=$1",
+        [attempt_id]
+      )
+
+      sql_rejected("UPDATE temperament_attempts SET answers='{}'::jsonb WHERE id=$1", [attempt_id])
+
+      sql_rejected(
+        "UPDATE commerce_assessment_admissions SET ordinary_refund_cutoff_at=NULL WHERE purchase_id=$1",
+        [purchase_id]
+      )
+
+      sql_rejected(
+        "UPDATE commerce_assessment_admissions SET ordinary_refund_cutoff_at=ordinary_refund_cutoff_at+interval '1 second' WHERE purchase_id=$1",
+        [purchase_id]
+      )
+
+      task =
+        P805.independent_fixture_task(fn ->
+          Temperament.recover_submission(p.credentials, a.id)
+        end)
+
+      assert {:ok, %{state: :result_prepared, id: ^id}} = Task.await(task)
+      assert prepared_result(a).id == result.id
+      assert prepared_result(a).projection == result.projection
+      assert right == credit(p)
+      assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+      assert @denied = Temperament.recover_submission(f.payer.credentials, a.id)
+
+      assert {:error, :temperament_scope_unavailable} =
+               Temperament.review_identity_reconciliation(p.account_id, f.payer.account_id)
+
+      restrict(p, :deletion)
+      assert [] = rows(Attempt, p)
+      assert is_nil(prepared_result(a))
+      assert @denied = Temperament.submit_attempt(p.credentials, a.id, request)
+      assert @denied = Temperament.recover_submission(p.credentials, a.id)
+      assert cutoff(r.purchase_id) == receipt.accepted_at
+
+      assert {:error, _} =
+               Ash.transact(Commerce.Purchase, fn ->
+                 Commerce.AssessmentAdmissions.ordinary_refund_open_locked(r.purchase_id)
+               end)
+    end)
+  end
+
+  # Reuse the existing physically fresh Mix/BEAM harness and its verified
+  # process-group cleanup, writing only TEST fixture credentials over stdin.
+  defp restart_result(p, a, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well609_result_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: a.id,
+        cut: cut,
+        credentials: p.credentials,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+      })
+
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp accepted_for_restart(p, r) do
+    assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+    assert {:ok, _} = Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+    assert {:ok, accepted} =
+             Temperament.submit_attempt(p.credentials, a.id, submission_request(a, 1))
+
+    assert accepted.state == :accepted_pending
+    assert [row] = rows(Attempt, p)
+    assert is_nil(prepared_result(a))
+    assert cutoff(r.purchase_id) == accepted.accepted_at
+
+    {a, accepted, row, credit(p),
+     Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)}
+  end
+
+  defp assert_restart_result_receipt(p, a, r, accepted, row, right, history, result) do
+    assert result.attempt_id == a.id and result.submission_operation_id == accepted.operation_id
+
+    assert result.frozen_revision == accepted.revision and
+             result.accepted_at == accepted.accepted_at
+
+    assert result.method_digest == row.frozen_method_digest
+    assert result.source_digest == row.frozen_source_digest
+    assert result.candidate_digest == row.frozen_candidate_digest
+    assert result.projection["raw"] == %{"a" => 1, "b" => 0, "c" => 0, "d" => 0}
+
+    assert result.projection["fractions"] == %{
+             "a" => [1, 1],
+             "b" => [0, 1],
+             "c" => [0, 1],
+             "d" => [0, 1]
+           }
+
+    assert result.projection["rank_groups"] == [["a"], ["b", "c", "d"]]
+    assert history.status == :none
+    assert storage_fields(Ash.get!(Attempt, a.id, authorize?: false)) == storage_fields(row)
+    assert cutoff(r.purchase_id) == accepted.accepted_at
+    assert credit(p) == right
+    assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+    assert @denied =
+             Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+  end
+
+  @tag timeout: 180_000
+  test "WELL-609 actual BEAM loss before result commit preserves accepted obligation and fresh recovery" do
+    fixture(fn p, r, _ ->
+      {a, accepted, row, right, history} = accepted_for_restart(p, r)
+      assert %{status: :interrupted, cleanup: :confirmed} = restart_result(p, a, "before")
+      assert is_nil(prepared_result(a))
+      assert storage_fields(Ash.get!(Attempt, a.id, authorize?: false)) == storage_fields(row)
+      assert credit(p) == right and cutoff(r.purchase_id) == accepted.accepted_at
+
+      assert @denied =
+               Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "retry")
+
+      result = prepared_result(a)
+      assert_restart_result_receipt(p, a, r, accepted, row, right, history, result)
+    end)
+  end
+
+  @tag timeout: 240_000
+  test "WELL-609 actual BEAM lost acknowledgement after result commit reuses exact result and current authority" do
+    fixture(fn p, r, f ->
+      {a, accepted, row, right, history} = accepted_for_restart(p, r)
+      assert %{status: :interrupted, cleanup: :confirmed} = restart_result(p, a, "after")
+      result = prepared_result(a)
+      assert_restart_result_receipt(p, a, r, accepted, row, right, history, result)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "retry")
+
+      assert prepared_result(a) == result
+
+      suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "denied")
+
+      assert prepared_result(a) == result
+      assert credit(p).claim_id == right.claim_id
+      Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      assert credit(p) == right
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "retry")
+
+      assert prepared_result(a) == result
+      assert_restart_result_receipt(p, a, r, accepted, row, right, history, result)
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "denied")
+
+      assert prepared_result(a) == result
+      restrict(p, :deletion)
+      assert [] == rows(Attempt, p)
+      assert is_nil(prepared_result(a))
+      assert cutoff(r.purchase_id) == accepted.accepted_at
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_result(p, a, "denied")
+
+      assert is_nil(prepared_result(a))
+      assert cutoff(r.purchase_id) == accepted.accepted_at
+      assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+      assert history.status == :none
+    end)
+  end
+
+  test "WELL-609 exact same published method and revision do not authorize another attempt" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      first_right = credit(p)
+
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        other = paid.recipient
+
+        assert :ok =
+                 SyntheticSuppression.allow_attempts(
+                   proof(%{scope: :allow_attempts, subject_id: other.account_id})
+                 )
+
+        other_request = %{
+          r
+          | purchase_id: paid.accepted.purchase_id,
+            operation_id: Ecto.UUID.generate()
+        }
+
+        assert {:ok, b} = Temperament.start_attempt(other.credentials, other_request)
+        assert b.id != a.id and b.binding == a.binding and b.locale == a.locale
+
+        assert {:ok, _} =
+                 Temperament.save_progress(other.credentials, b.id, edit(b, 0, %{"q1" => "o1"}))
+
+        second_right = credit(other)
+        same = submission_request(a, 1)
+
+        assert @denied = Temperament.submit_attempt(p.credentials, b.id, same)
+        assert @denied = Temperament.submit_attempt(other.credentials, a.id, same)
+        assert @denied = Temperament.recover_submission(p.credentials, b.id)
+        assert @denied = Temperament.recover_submission(other.credentials, a.id)
+        assert is_nil(cutoff(r.purchase_id)) and is_nil(cutoff(other_request.purchase_id))
+        assert is_nil(prepared_result(a)) and is_nil(prepared_result(b))
+        assert [%{accepted_at: nil, revision: 1}] = rows(Attempt, p)
+        assert [%{accepted_at: nil, revision: 1}] = rows(Attempt, other)
+        assert first_right == credit(p) and second_right == credit(other)
+
+        assert {:ok, receipt} = Temperament.submit_attempt(p.credentials, a.id, same)
+        assert cutoff(r.purchase_id) == receipt.accepted_at
+        assert is_nil(cutoff(other_request.purchase_id))
+        assert @denied = Temperament.submit_attempt(p.credentials, b.id, same)
+        assert @denied = Temperament.submit_attempt(other.credentials, a.id, same)
+        assert [%{accepted_at: nil, revision: 1}] = rows(Attempt, other)
+        assert first_right == credit(p) and second_right == credit(other)
+      end)
+    end)
+  end
+
+  test "WELL-609 accepted cutoff rolls back with frozen input and does not authorize generic bypass" do
+    fixture(fn p, r, f ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      assert [original] = rows(Attempt, p)
+      request = submission_request(a, 1)
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, receipt} = Temperament.submit_attempt(p.credentials, a.id, request)
+                 assert cutoff(r.purchase_id) == receipt.accepted_at
+                 send(self(), :submission_rollback_requested)
+                 Ash.DataLayer.rollback(Attempt, :submission_abort)
+               end)
+
+      assert_receive :submission_rollback_requested
+      assert_storage_row(p, original)
+      assert is_nil(cutoff(r.purchase_id))
+      assert @denied = Temperament.recover_submission(p.credentials, a.id)
+      assert {:ok, _} = Temperament.submit_attempt(p.credentials, a.id, request)
+
+      for scope <- [:hosted_refund_authorization, :ordinary_assessment_refund_authorization] do
+        assert {:error, :refund_unavailable} =
+                 Commerce.authorize_fixture_refund(
+                   f.payer.credentials,
+                   proof(refund_fields(f, scope, :assessment))
+                 )
+      end
+
+      require Ash.Query
+      amount_id = f.paid.payment.id
+
+      assert [] =
+               Commerce.FixtureRefund
+               |> Ash.Query.filter(payment_id == ^amount_id and allocation == :assessment)
+               |> Ash.read!(authorize?: false)
+
+      tag = f.paid.tag
+      refute_receive {^tag, "POST", "/refund", _, _}
+
+      sibling = ordinary_refund(f, :hosted_refund_authorization, :plan)
+
+      assert {:ok, %{claim_id: claim}} =
+               Commerce.dispatch_fixture_refund(f.payer.credentials, sibling.id)
+
+      assert claim
+      assert cutoff(r.purchase_id)
+    end)
+  end
+
+  test "WELL-609 approved unused-assessment staff obligation cannot bypass accepted cutoff" do
+    P813HoldFixture.with_fixture(fn finance ->
+      paid_attempt(3600, fn p, r, f ->
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        apply_refund = approved_refund(finance, f.paid)
+
+        assert {:ok, receipt} =
+                 Temperament.submit_attempt(p.credentials, a.id, submission_request(a, 1))
+
+        assert {:error, :commercial_correction_unavailable} = apply_refund.()
+        assert cutoff(r.purchase_id) == receipt.accepted_at
+        require Ash.Query
+        payment_id = f.paid.payment.id
+
+        assert [] =
+                 Commerce.FixtureRefund
+                 |> Ash.Query.filter(payment_id == ^payment_id and allocation == :assessment)
+                 |> Ash.read!(authorize?: false)
+
+        assert {:ok, %{state: :result_prepared}} =
+                 Temperament.recover_submission(p.credentials, a.id)
+      end)
+    end)
+  end
+
+  for winner <- [:submit, :ordinary] do
+    @ordinary_winner winner
+    test "WELL-609 independent original purchase commitment #{@ordinary_winner} wins DEC-331" do
+      fixture(fn p, r, f ->
+        refund = ordinary_refund(f)
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        request = submission_request(a, 1)
+        submit = fn -> Temperament.submit_attempt(p.credentials, a.id, request) end
+        dispatch = fn -> Commerce.dispatch_fixture_refund(f.payer.credentials, refund.id) end
+
+        case @ordinary_winner do
+          :submit ->
+            assert {{:ok, receipt}, {:error, :refund_unavailable}} = contend(submit, dispatch)
+            assert cutoff(r.purchase_id) == receipt.accepted_at
+
+            assert %{claim_id: nil} =
+                     Ash.get!(Commerce.FixtureRefund, refund.id, authorize?: false)
+
+          :ordinary ->
+            assert {{:ok, %{claim_id: claim}}, @denied} =
+                     contend_at_commit(ordinary_claim_holder(dispatch), submit)
+
+            assert claim
+            assert is_nil(cutoff(r.purchase_id))
+            assert [%{accepted_at: nil}] = rows(Attempt, p)
+            assert @denied = Temperament.recover_submission(p.credentials, a.id)
+        end
+      end)
+    end
+  end
+
+  defp ordinary_claim_holder(dispatch) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :commerce, :fixture_refund, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.ordinary_claim_checkpoint/4, {self(), barrier})
+
+      try do
+        dispatch.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def ordinary_claim_checkpoint(_, _, %{stage: :claim_written}, {owner, barrier})
+      when owner == self(),
+      do: barrier.()
+
+  def ordinary_claim_checkpoint(_, _, _, _), do: :ok
+
+  for winner <- [:submit, :edit, :expire, :submit_before_expiry] do
+    @submission_race winner
+    test "WELL-609 independent actual owner submission ordering #{@submission_race}" do
+      fixture(fn p, r, _ ->
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        request = submission_request(a, 1)
+        submit = fn -> Temperament.submit_attempt(p.credentials, a.id, request) end
+
+        save = fn ->
+          Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o2"}))
+        end
+
+        expire = fn ->
+          Process.put({Temperament.Attempts, :clock}, a.deadline)
+          Temperament.Attempts.expire(a.id)
+        end
+
+        timely_submit = fn ->
+          Process.put({Temperament.Attempts, :clock}, DateTime.add(a.deadline, -1, :microsecond))
+          submit.()
+        end
+
+        case @submission_race do
+          :submit ->
+            assert {{:ok, receipt}, @denied} = contend(submit, save)
+            assert cutoff(r.purchase_id) == receipt.accepted_at
+            assert [%{answers: %{"q1" => "o1"}, frozen_revision: 1}] = rows(Attempt, p)
+
+          :edit ->
+            assert {{:ok, _}, @denied} = contend(save, submit)
+            assert is_nil(cutoff(r.purchase_id))
+            assert [%{answers: %{"q1" => "o2"}, revision: 2, accepted_at: nil}] = rows(Attempt, p)
+
+          :expire ->
+            assert {{:ok, :expired}, @denied} = contend(expire, timely_submit)
+            assert is_nil(cutoff(r.purchase_id))
+            assert [%{state: :expired, accepted_at: nil}] = rows(Attempt, p)
+
+          :submit_before_expiry ->
+            assert {{:ok, receipt}, @denied} = contend(timely_submit, expire)
+            assert cutoff(r.purchase_id) == receipt.accepted_at
+            assert [%{state: :active, accepted_at: accepted}] = rows(Attempt, p)
+            assert accepted == receipt.accepted_at
+        end
+      end)
+    end
+  end
+
   defp paid_attempt(seconds, run, subject \\ package()) do
     f = with_publisher(parties(seconds))
     c = approved(f, subject)

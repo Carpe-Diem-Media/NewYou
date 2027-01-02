@@ -166,6 +166,32 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
         assert (id == attempt.id and right_id == right.id and claim) && started
         assert reload(right) == %{right | claim_id: claim}
 
+        # WELL-609's generic neutral acceptance and recovery cannot be used
+        # through a valid W610 external progress receipt, even when complete.
+        require Ash.Query
+        external_before = Ash.get!(Attempt, attempt.id, authorize?: false)
+
+        assert %{accepted_at: nil, submission_operation_id: nil, frozen_method_id: nil} =
+                 external_before
+
+        submission = %{binding: binding, locale: locale, revision: 1, operation_id: uuid()}
+        assert @denied = Temperament.submit_attempt(credentials, attempt.id, submission)
+        assert @denied = Temperament.recover_submission(credentials, attempt.id)
+        assert external_before == Ash.get!(Attempt, attempt.id, authorize?: false)
+
+        assert %{ordinary_refund_cutoff_at: nil} =
+                 Ash.get!(NewYou.Commerce.AssessmentAdmission, entry.purchase_id,
+                   authorize?: false
+                 )
+
+        assert [] ==
+                 NewYou.Temperament.AssessmentResult
+                 |> Ash.Query.filter(attempt_id == ^attempt.id)
+                 |> Ash.read!(authorize?: false)
+
+        assert reload(right) == %{right | claim_id: claim}
+        assert {:ok, ^saved} = Temperament.resume_external_attempt(credentials, attempt.id)
+
         proof_of_failure =
           proof(%{scope: :assessment_technical_failure, attempt_id: attempt.id, claim_id: claim})
 

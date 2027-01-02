@@ -253,7 +253,7 @@ defmodule NewYou.Entitlements do
       with {:ok, %{state: :held_unconsumed, payment_id: payment} = right, effect}
            when effect in [:available, :restore] <- locked_component(id, nil),
            {:ok, %{status: status}} when status in [:none, :processed] <-
-             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
+             NewYou.Commerce.FixtureRefunds.assessment_exercise_correction(payment),
            {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment) do
         {:ok, right}
       else

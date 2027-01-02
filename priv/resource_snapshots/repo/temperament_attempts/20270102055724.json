@@ -1,0 +1,564 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"uuid_generate_v7()\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "purchase_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "right_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "operation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "author_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "candidate_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "locale",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "started_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "warning_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "deadline",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "%{}",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "answers",
+      "type": "map"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "feedback",
+      "type": "boolean"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "last_edit",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "0",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "revision",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "claim_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "started_scoring_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "false",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recovery_required",
+      "type": "boolean"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "accepted_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "submission_operation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_revision",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_candidate_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_method_id",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_method_version",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_method_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "frozen_source_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"active\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "state",
+      "type": "text"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "started_at",
+        "deadline",
+        "warning_at"
+      ],
+      "base_filter": null,
+      "check": "deadline = started_at + interval '720 hours' AND warning_at = deadline - interval '48 hours'",
+      "name": "attempt_elapsed_clock"
+    },
+    {
+      "attribute": [
+        "claim_id",
+        "started_scoring_at",
+        "answers"
+      ],
+      "base_filter": null,
+      "check": "jsonb_typeof(answers) = 'object' AND ((claim_id IS NULL AND started_scoring_at IS NULL AND answers = '{}'::jsonb) OR (claim_id IS NOT NULL AND started_scoring_at IS NOT NULL AND answers <> '{}'::jsonb))",
+      "name": "attempt_starter"
+    },
+    {
+      "attribute": [
+        "state",
+        "locale"
+      ],
+      "base_filter": null,
+      "check": "state IN ('active','expired','closed') AND locale IN ('en','af')",
+      "name": "attempt_unclaimed"
+    },
+    {
+      "attribute": [
+        "accepted_at",
+        "frozen_revision",
+        "submission_operation_id",
+        "frozen_candidate_digest"
+      ],
+      "base_filter": null,
+      "check": "((accepted_at IS NULL AND frozen_revision IS NULL AND submission_operation_id IS NULL\n  AND frozen_candidate_digest IS NULL) OR\n (accepted_at IS NOT NULL AND frozen_revision IS NOT NULL AND submission_operation_id IS NOT NULL\n  AND frozen_candidate_digest IS NOT NULL AND frozen_candidate_digest ~ '^[a-f0-9]{64}$'\n  AND state = 'active' AND NOT recovery_required AND claim_id IS NOT NULL\n  AND frozen_revision >= 0 AND frozen_revision = revision AND accepted_at >= started_scoring_at AND accepted_at < deadline)) IS TRUE\n",
+      "name": "attempt_frozen_submission"
+    },
+    {
+      "attribute": [
+        "frozen_method_id",
+        "frozen_method_version",
+        "frozen_method_digest",
+        "frozen_source_digest"
+      ],
+      "base_filter": null,
+      "check": "((frozen_method_id IS NULL AND frozen_method_version IS NULL AND frozen_method_digest IS NULL\n  AND frozen_source_digest IS NULL) OR\n (accepted_at IS NOT NULL AND frozen_method_id IS NOT NULL AND length(frozen_method_id) BETWEEN 1 AND 48\n  AND frozen_method_version IS NOT NULL AND frozen_method_version > 0\n  AND frozen_method_digest IS NOT NULL AND frozen_method_digest ~ '^[a-f0-9]{64}$'\n  AND frozen_source_digest IS NOT NULL AND frozen_source_digest ~ '^[a-f0-9]{64}$')) IS TRUE\n",
+      "name": "attempt_frozen_method"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "recipient_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": true,
+      "using": null,
+      "where": "state = 'active'"
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "warning_at",
+        "id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "warning_at"
+        },
+        {
+          "type": "atom",
+          "value": "id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": "state = 'active'"
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "deadline",
+        "id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "deadline"
+        },
+        {
+          "type": "atom",
+          "value": "id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": "state = 'active'"
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "recipient_id",
+        "submission_operation_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "submission_operation_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": true,
+      "using": null,
+      "where": "submission_operation_id IS NOT NULL"
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "claim_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "claim_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": true,
+      "using": null,
+      "where": "accepted_at IS NOT NULL"
+    }
+  ],
+  "custom_statements": [
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_attempt_frozen_immutable();",
+      "global?": false,
+      "name": "attempt_frozen_immutable_function",
+      "up": "CREATE FUNCTION temperament_attempt_frozen_immutable() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  IF OLD.accepted_at IS NOT NULL AND\n    ROW(NEW.recipient_id,NEW.purchase_id,NEW.right_id,NEW.claim_id,NEW.operation_id,\n        NEW.author_id,NEW.candidate_id,NEW.locale,NEW.answers,NEW.feedback,NEW.last_edit,\n        NEW.revision,NEW.started_at,NEW.started_scoring_at,NEW.deadline,NEW.warning_at,\n        NEW.accepted_at,NEW.submission_operation_id,NEW.frozen_revision,NEW.frozen_candidate_digest,\n        NEW.frozen_method_id,NEW.frozen_method_version,NEW.frozen_method_digest,NEW.frozen_source_digest)\n    IS DISTINCT FROM\n    ROW(OLD.recipient_id,OLD.purchase_id,OLD.right_id,OLD.claim_id,OLD.operation_id,\n        OLD.author_id,OLD.candidate_id,OLD.locale,OLD.answers,OLD.feedback,OLD.last_edit,\n        OLD.revision,OLD.started_at,OLD.started_scoring_at,OLD.deadline,OLD.warning_at,\n        OLD.accepted_at,OLD.submission_operation_id,OLD.frozen_revision,OLD.frozen_candidate_digest,\n        OLD.frozen_method_id,OLD.frozen_method_version,OLD.frozen_method_digest,OLD.frozen_source_digest)\n  THEN RAISE EXCEPTION 'accepted assessment input is immutable' USING ERRCODE = '23514'; END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_attempt_frozen_immutable ON temperament_attempts;",
+      "global?": false,
+      "name": "attempt_frozen_immutable_trigger",
+      "up": "CREATE TRIGGER temperament_attempt_frozen_immutable BEFORE UPDATE ON temperament_attempts FOR EACH ROW EXECUTE FUNCTION temperament_attempt_frozen_immutable();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "36076B34AD4E81C3B38146D7C0EF6E4378B484EC5FB6D663E9A846FC8595D891",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_attempts_operation_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "operation_id"
+        }
+      ],
+      "name": "operation",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_attempts",
+  "temporal": null
+}
