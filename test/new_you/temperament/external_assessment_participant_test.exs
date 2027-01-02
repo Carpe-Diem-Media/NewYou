@@ -1430,6 +1430,14 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
         assert @denied = Temperament.read_delivered_report(p.credentials, id)
         assert @denied = Temperament.read_delivered_answers(p.credentials, id)
 
+        # WELL-630 neutral-only metadata cannot silently turn a genuinely
+        # committed external delivery inventory into an authorized empty page.
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: nil
+                 })
+
         assert @denied =
                  Temperament.read_external_delivered_report(verified_party().credentials, id)
 
