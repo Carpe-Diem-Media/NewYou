@@ -27,6 +27,38 @@ defmodule NewYou.Temperament do
     @spec start_attempt(map(), map()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate start_attempt(credentials, request), to: NewYou.Temperament.Attempts
 
+    @doc "Start the exact locally registered external TEST source for this synthetic recipient only."
+    @spec start_external_attempt(map(), String.t(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate start_external_attempt(credentials, locale, operation),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Read the dedicated external TEST attempt under live source and original-right authority."
+    @spec external_attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate external_attempt_status(credentials, id),
+      to: NewYou.Temperament.Attempts,
+      as: :external_status
+
+    @doc "Resume the dedicated external TEST attempt under the same current authority."
+    @spec resume_external_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate resume_external_attempt(credentials, id),
+      to: NewYou.Temperament.Attempts,
+      as: :external_resume
+
+    @doc "Save only the exact external TEST revision, preserving the original right."
+    @spec save_external_progress(map(), Ecto.UUID.t(), map()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate save_external_progress(credentials, id, input),
+      to: NewYou.Temperament.Attempts,
+      as: :external_save
+
+    @doc "Project the dedicated locally registered external TEST locale; no generic browser route."
+    @spec external_assessment_screen(map(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate external_assessment_screen(credentials, id),
+      to: NewYou.Temperament.Attempts,
+      as: :external_screen
+
     @doc "Read the caller's current TEST attempt with its original publication pin."
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts

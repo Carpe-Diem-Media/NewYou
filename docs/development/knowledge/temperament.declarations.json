@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
+      "sha256": "750f5a6002ecf22f005e3832c80b5f51cc02983fb5f19d1f0f5beb9b6d5de0ba"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
+      "sha256": "750f5a6002ecf22f005e3832c80b5f51cc02983fb5f19d1f0f5beb9b6d5de0ba"
     },
     {
       "id": "actions",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
+      "sha256": "750f5a6002ecf22f005e3832c80b5f51cc02983fb5f19d1f0f5beb9b6d5de0ba"
     },
     {
       "id": "browser",

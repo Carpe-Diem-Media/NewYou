@@ -7,7 +7,7 @@ if Mix.env() == :test do
     locale; this module does not authorize a read. A complete selection is only
     a structural precondition, never a submission, score or delivery receipt.
     """
-    alias NewYou.Temperament.CandidatePackage
+    alias NewYou.Temperament.{CandidatePackage, ExternalAssessmentParticipant}
 
     @unavailable {:error, :unavailable}
 
@@ -31,6 +31,27 @@ if Mix.env() == :test do
     end
 
     def render(_, _, _), do: @unavailable
+
+    @doc "Project only the exact receipt-bound isolated external TEST attempt's approved locale."
+    def render_external(
+          candidate,
+          %{id: id, version: version, digest: digest} = binding,
+          row,
+          right
+        ) do
+      with true <-
+             candidate.id == id and candidate.version == version and candidate.digest == digest,
+           true <- candidate.author_id == row.author_id and candidate.id == row.candidate_id,
+           true <- ExternalAssessmentParticipant.same_attempt_right?(row, right),
+           true <- ExternalAssessmentParticipant.allowed?(candidate, binding, right, row.locale) do
+        labels = Map.fetch!(candidate.subject, row.locale)
+        {:ok, Enum.map(candidate.subject["scored"], &question(labels, &1))}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def render_external(_, _, _, _), do: @unavailable
 
     @doc """
     Match a server-read progress projection to its presentation. Answers are

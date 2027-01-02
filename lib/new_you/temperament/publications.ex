@@ -8,7 +8,9 @@ if Mix.env() == :test do
       Candidate,
       CandidateApproval,
       CandidatePackage,
-      CandidateReview
+      CandidateReview,
+      Attempt,
+      ExternalAssessmentParticipant
     }
 
     alias NewYou.Identity.PrivilegedAccess
@@ -29,7 +31,7 @@ if Mix.env() == :test do
 
     def eligible_version(author, locale) when is_binary(author) and locale in ["en", "af"] do
       if Ecto.UUID.cast(author) == {:ok, author} do
-        resolve(author, locale)
+        resolve(author, locale, :neutral)
       else
         @denied
       end
@@ -81,16 +83,27 @@ if Mix.env() == :test do
     end
 
     # Retiring a version only closes new starts. Exceptional withdrawal closes existing pins.
-    def pinned(%{candidate_id: id, author_id: author}) do
+    def pinned(%{candidate_id: _, author_id: _} = source), do: pinned_source(source, :neutral)
+
+    @doc "Resolve only the current owner-approved external source for an exact registered TEST attempt."
+    def pinned_external_attempt(%Attempt{} = row, right) do
+      if ExternalAssessmentParticipant.same_attempt_right?(row, right),
+        do: pinned_source(row, {:external, right, row.locale}),
+        else: @denied
+    end
+
+    def pinned_external_attempt(_, _), do: @denied
+
+    defp pinned_source(%{candidate_id: id, author_id: author}, source_scope) do
       with {:ok, events} <- history(id),
            %{author_id: ^author} = event <- Enum.find(events, &(&1.stage == :published)),
            {:ok, ids} <- reviewer_ids(version_binding(event), :published),
            {:ok, accounts} <-
              PrivilegedAccess.lock_assessment_stream([author, event.actor_id | ids]),
            {:ok, current} <- history(id),
-           :ok <- check_withdrawal(current),
            {:ok, candidate} <- Ash.get(Candidate, id, authorize?: false),
-           true <- candidate.subject["source"] === "neutral-test-v1",
+           true <- source_allowed?(candidate, version_binding(event), source_scope),
+           :ok <- check_withdrawal(current),
            attrs = Map.take(event, @fields),
            true <-
              AssessmentRelease.recorded?(attrs) and Audit.publication_recorded?(attrs) and
@@ -106,10 +119,25 @@ if Mix.env() == :test do
       if Enum.any?(events, &(&1.stage == :withdrawn)), do: :withdrawn, else: :ok
     end
 
-    defp resolve(author, locale) do
+    @doc "Resolve an external current source only for the exact locked TEST right and receipt."
+    def eligible_external_for_attempt(author, locale, right)
+        when is_binary(author) and locale in ["en", "af"] do
+      if uuid?(author), do: resolve(author, locale, {:external, right, locale}), else: @denied
+    end
+
+    def eligible_external_for_attempt(_, _, _), do: @denied
+
+    defp source_allowed?(%{subject: %{"source" => "neutral-test-v1"}}, _, :neutral), do: true
+
+    defp source_allowed?(candidate, binding, {:external, right, locale}),
+      do: ExternalAssessmentParticipant.allowed?(candidate, binding, right, locale)
+
+    defp source_allowed?(_, _, _), do: false
+
+    defp resolve(author, locale, source_scope) do
       result =
         NewYou.Repo.without_query_telemetry(fn ->
-          Ash.transact(Candidate, fn -> resolve_locked(author, locale) end)
+          Ash.transact(Candidate, fn -> resolve_locked(author, locale, source_scope) end)
         end)
 
       case result do
@@ -118,7 +146,7 @@ if Mix.env() == :test do
       end
     end
 
-    defp resolve_locked(author, locale) do
+    defp resolve_locked(author, locale, source_scope) do
       # Discover only the lock set first. Re-read the current version after
       # locking and reject a changed selection instead of switching bindings.
       with {:ok, %AssessmentPublication{} = event} <- latest_publication(author),
@@ -128,7 +156,7 @@ if Mix.env() == :test do
            {:ok, ^event} <- latest_publication(author),
            {:ok, [^event]} <- history(event.candidate_id),
            {:ok, candidate} <- Ash.get(Candidate, event.candidate_id, authorize?: false),
-           true <- candidate.subject["source"] === "neutral-test-v1",
+           true <- source_allowed?(candidate, version_binding(event), source_scope),
            true <- eligible?(candidate, Map.take(event, @fields), accounts) do
         %{binding: version_binding(event), locale: locale}
       else

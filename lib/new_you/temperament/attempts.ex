@@ -2,7 +2,15 @@ if Mix.env() == :test do
   defmodule NewYou.Temperament.Attempts do
     @moduledoc false
     alias NewYou.{Identity, Entitlements, Temperament, Repo}
-    alias NewYou.Temperament.{Attempt, Progress, Publications}
+
+    alias NewYou.Temperament.{
+      Attempt,
+      Candidate,
+      ExternalAssessmentParticipant,
+      Progress,
+      Publications
+    }
+
     alias NewYou.Privacy.SyntheticSuppression
     require Ash.Query
     @denied {:error, :unavailable}
@@ -21,13 +29,39 @@ if Mix.env() == :test do
                map_size(binding) == 4 do
       with true <- bounded?(credentials, binding),
            true <- Enum.all?([purchase, op, author], &uuid?/1) do
-        transaction(fn -> start_locked(credentials, request) end)
+        transaction(fn -> start_locked(credentials, request, :neutral) end)
       else
         _ -> @denied
       end
     end
 
     def start_attempt(_, _), do: @denied
+
+    @doc "Start only the exact server-derived external TEST source for an independently registered recipient."
+    def start_external_attempt(credentials, locale, operation) when locale in ["en", "af"] do
+      with true <- credentials?(credentials) and uuid?(operation),
+           {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, purchase} <- Entitlements.assessment_purchase(credentials),
+           {:ok, source} <- ExternalAssessmentParticipant.request(recipient, purchase, locale) do
+        request = Map.put(source, :operation_id, operation)
+        transaction(fn -> start_locked(credentials, request, :external) end)
+      else
+        _ -> @denied
+      end
+    end
+
+    def start_external_attempt(_, _, _), do: @denied
+
+    def external_status(credentials, id), do: current(id, {:external, {:status, credentials}})
+    def external_resume(credentials, id), do: current(id, {:external, {:resume, credentials}})
+    def external_screen(credentials, id), do: current(id, {:external, {:screen, credentials}})
+
+    def external_save(credentials, id, input) do
+      if Progress.valid?(input) and bounded?(credentials, input.binding),
+        do: current(id, {:external, {{:save, input}, credentials}}),
+        else: @denied
+    end
+
     def attempt_status(credentials, id), do: current(id, {:status, credentials})
 
     def resume_attempt(credentials, id), do: current(id, {:resume, credentials})
@@ -125,7 +159,7 @@ if Mix.env() == :test do
     defp locked_start_projection(credentials, request) do
       with {:ok, %{claim_id: nil} = right} <-
              Entitlements.locked_attempt_source(request.purchase_id),
-           {:ok, nil, _} <- start_admission(credentials, request, right) do
+           {:ok, nil, _} <- start_admission(credentials, request, right, :neutral) do
         %{state: :start}
       else
         _ -> %{state: :unavailable}
@@ -155,6 +189,10 @@ if Mix.env() == :test do
         Attempt
         |> Ash.Query.filter(
           state == :active and is_nil(accepted_at) and
+            fragment(
+              "NOT EXISTS (SELECT 1 FROM temperament_candidates c WHERE c.id = ? AND c.subject ->> 'source' IS DISTINCT FROM 'neutral-test-v1')",
+              candidate_id
+            ) and
             (recovery_required or deadline <= ^now or
                (not exists(reminder, true) and warning_at <= ^now))
         )
@@ -183,6 +221,7 @@ if Mix.env() == :test do
 
     defp preserve_locked(id, cycle) do
       with {:ok, %{claim_id: ^cycle} = source} <- Ash.get(Attempt, id, authorize?: false),
+           true <- neutral_candidate?(source),
            {:ok, :outstanding} <- claim_source(source),
            {:ok, %{state: :active, claim_id: ^cycle, accepted_at: nil} = row} <-
              Ash.get(Attempt, id, lock: :for_update, authorize?: false),
@@ -206,6 +245,7 @@ if Mix.env() == :test do
       transaction(fn ->
         with {:ok, %Attempt{claim_id: cycle} = source} when not is_nil(cycle) <-
                Ash.get(Attempt, id, authorize?: false),
+             true <- neutral_candidate?(source),
              {:error, :obsolete} <- claim_source(source),
              {:ok, %{claim_id: ^cycle, accepted_at: nil} = row} <-
                Ash.get(Attempt, id, lock: :for_update, authorize?: false) do
@@ -228,6 +268,7 @@ if Mix.env() == :test do
     def expire(id) do
       transaction(fn ->
         with {:ok, %Attempt{} = source} <- Ash.get(Attempt, id, authorize?: false),
+             true <- neutral_candidate?(source),
              {:ok, _} <- NewYou.Commerce.FixtureCorrectionSource.lock_purchase(source.purchase_id),
              {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
              false <- DateTime.before?(now(), row.deadline),
@@ -237,6 +278,16 @@ if Mix.env() == :test do
           _ -> @denied
         end
       end)
+    end
+
+    # The isolated external journey has no generic sweep or scheduled expiry entry.
+    # Read only the immutable candidate discriminator; never depend on a mutable
+    # local registry for safety after the receipt has been removed.
+    defp neutral_candidate?(row) do
+      case Ash.get(Candidate, row.candidate_id, authorize?: false) do
+        {:ok, %{subject: %{"source" => "neutral-test-v1"}}} -> true
+        _ -> false
+      end
     end
 
     defp settle(%{accepted_at: accepted}) when not is_nil(accepted), do: @denied
@@ -256,35 +307,37 @@ if Mix.env() == :test do
 
     defp now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
 
-    defp start_locked(credentials, request) do
+    defp start_locked(credentials, request, source_scope) do
       with {:ok, right} <- Entitlements.locked_attempt_source(request.purchase_id),
            query = Ash.Query.filter(Attempt, recipient_id == ^right.recipient_id),
            {:ok, previous} <-
              Ash.read_one(Ash.Query.filter(query, operation_id == ^request.operation_id),
                authorize?: false
              ) do
-        recover_or_start(previous, credentials, request, right)
+        recover_or_start(previous, credentials, request, right, source_scope)
       else
         _ -> @denied
       end
     end
 
     # Only the exact committed operation may use a retired pin.
-    defp recover_or_start(%Attempt{} = row, credentials, request, right) do
+    defp recover_or_start(%Attempt{} = row, credentials, request, right, source_scope) do
       with true <-
              row.right_id == right.id and row.purchase_id == request.purchase_id and
                row.author_id == request.author_id and row.locale == request.locale,
-           {:ok, current, binding, at} <- authorized_row(row, {:status, credentials}),
-           true <- binding == request.binding and open?(current, at) do
+           {:ok, current, binding, at} <-
+             authorized_row(row, start_operation(source_scope, credentials), right),
+           true <- binding == request.binding and open?(current, at),
+           true <- source_scope == :neutral or right.claim_id == current.claim_id do
         view(current, binding)
       else
         _ -> @denied
       end
     end
 
-    defp recover_or_start(nil, credentials, request, right) do
-      with {:ok, active, at} <- start_admission(credentials, request, right),
-           :ok <- vacant(active, request.purchase_id, at),
+    defp recover_or_start(nil, credentials, request, right, source_scope) do
+      with {:ok, active, at} <- start_admission(credentials, request, right, source_scope),
+           :ok <- vacant(active, request.purchase_id, at, source_scope),
            true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
            {:ok, row} <- insert_attempt(right, request, at) do
         view(row, request.binding)
@@ -293,10 +346,11 @@ if Mix.env() == :test do
       end
     end
 
-    defp start_admission(credentials, request, right) do
+    defp start_admission(credentials, request, right, source_scope) do
       %{author_id: author, locale: locale, binding: binding} = request
 
-      with {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
+      with {:ok, %{binding: ^binding}} <-
+             eligible_publication(source_scope, author, locale, right),
            :ok <- authorize(credentials, right.recipient_id),
            {:ok, active} <-
              Attempt
@@ -305,7 +359,8 @@ if Mix.env() == :test do
              |> Ash.read_one(authorize?: false),
            {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
            :ok <- authorize(credentials, right.recipient_id),
-           {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
+           {:ok, %{binding: ^binding}} <-
+             eligible_publication(source_scope, author, locale, right),
            at = now(),
            true <- eligible?(history, at) do
         {:ok, active, at}
@@ -313,6 +368,15 @@ if Mix.env() == :test do
         _ -> @denied
       end
     end
+
+    defp start_operation(:neutral, credentials), do: {:status, credentials}
+    defp start_operation(:external, credentials), do: {:external, {:status, credentials}}
+
+    defp eligible_publication(:neutral, author, locale, _right),
+      do: Publications.eligible_version(author, locale)
+
+    defp eligible_publication(:external, author, locale, right),
+      do: Publications.eligible_external_for_attempt(author, locale, right)
 
     defp credentials?(%{session_id: id, token: token})
          when is_binary(token) and byte_size(token) <= 8192, do: uuid?(id)
@@ -340,7 +404,9 @@ if Mix.env() == :test do
         else: @denied
     end
 
-    defp valid_access?(:post), do: true
+    # Current participant operations always carry credentials. The :post
+    # worker is admitted only by its separate warning_access?/1 boundary.
+    defp valid_access?({:external, {_, credentials}}), do: credentials?(credentials)
     defp valid_access?({_, credentials}), do: credentials?(credentials)
 
     defp current_locked(id, operation) do
@@ -354,7 +420,9 @@ if Mix.env() == :test do
     # terminal owner decision can close the pending reminder.
     def warning_source_locked(id, operation) do
       with true <-
-             Ash.DataLayer.in_transaction?(Attempt) and uuid?(id) and valid_access?(operation),
+             Ash.DataLayer.in_transaction?(Attempt) and uuid?(id) and warning_access?(operation),
+           {:ok, %Attempt{} = source} <- Ash.get(Attempt, id, authorize?: false),
+           true <- neutral_candidate?(source),
            {:ok, row, _, at, _} <- locked_source(id, operation),
            true <- open?(row, at) and not DateTime.before?(at, row.warning_at) do
         {:ok, Map.take(row, [:locale, :deadline])}
@@ -363,6 +431,10 @@ if Mix.env() == :test do
         _ -> @denied
       end
     end
+
+    defp warning_access?(:post), do: true
+    defp warning_access?({:inbox, credentials}), do: credentials?(credentials)
+    defp warning_access?(_), do: false
 
     defp locked_source(id, operation) do
       with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false) do
@@ -389,27 +461,34 @@ if Mix.env() == :test do
       with {:ok, %{id: credit, recipient_id: recipient} = right} <-
              Entitlements.locked_attempt_source(original.purchase_id),
            true <- credit == original.right_id and recipient == original.recipient_id,
-           {:ok, row, binding, at} <- authorized_row(original, operation) do
+           {:ok, row, binding, at} <- authorized_row(original, operation, right) do
         {:ok, row, binding, at, right}
       end
     end
 
-    defp authorized_row(original, operation) do
+    defp authorized_row(original, operation, right) do
       recipient = original.recipient_id
       # Acquire publication locks before participant and Privacy locks. Recheck
       # natural expiry after the last potentially blocking row lock.
-      with {:ok, binding} <- Publications.pinned(original),
+      with {:ok, binding} <- operation_pin(original, operation, right),
            :ok <- access(operation, recipient),
            {:ok, %Attempt{} = row} <-
              Ash.get(Attempt, original.id, lock: :for_update, authorize?: false),
            {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
            :ok <- access(operation, recipient),
-           {:ok, ^binding} <- Publications.pinned(row),
+           {:ok, ^binding} <- operation_pin(row, operation, right),
            at = now(),
            true <- eligible?(history, at) do
         {:ok, row, binding, at}
       end
     end
+
+    defp operation_pin(row, {:external, _}, right),
+      do: Publications.pinned_external_attempt(row, right)
+
+    defp operation_pin(row, _, _right), do: Publications.pinned(row)
+
+    defp access({:external, operation}, id), do: access(operation, id)
 
     defp access(:post, id) do
       with {:ok, :allowed} <- Identity.locked_fixture_recipient(id),
@@ -418,6 +497,24 @@ if Mix.env() == :test do
     end
 
     defp access({_, credentials}, id), do: authorize(credentials, id)
+
+    defp perform({:external, {:screen, _}}, row, binding, at, right) do
+      with true <- open?(row, at) and right.claim_id == row.claim_id,
+           {:ok, questions} <- Progress.external_presentation(row, binding, right) do
+        row |> Progress.view(binding) |> Map.merge(%{state: :editing, questions: questions})
+      else
+        _ -> @denied
+      end
+    end
+
+    # Expiry/recovery and accepted-result effects are separate scoped work.
+    # A dedicated external status read is never a settlement command.
+    defp perform({:external, {:status, _}}, row, binding, at, right) do
+      if open?(row, at) and right.claim_id == row.claim_id, do: view(row, binding), else: @denied
+    end
+
+    defp perform({:external, operation}, row, binding, at, right),
+      do: perform(operation, row, binding, at, right)
 
     defp perform({{:participant, locale, _}, _}, %{locale: original}, _, _, _)
          when locale != original,
@@ -543,16 +640,17 @@ if Mix.env() == :test do
       Ash.create(Attempt, attrs, action: :start, authorize?: false)
     end
 
-    defp vacant(nil, _, _), do: :ok
+    defp vacant(nil, _, _, _), do: :ok
 
     # Only the locked purchase may settle its own due attempt here. Another
     # purchase's attempt settles through expire/1 under its original purchase
     # lock; settling it here would invert the purchase, right and attempt order.
-    defp vacant(%{purchase_id: purchase} = row, purchase, now) do
-      with false <- DateTime.before?(now, row.deadline),
+    defp vacant(%{purchase_id: purchase} = row, purchase, now, :neutral) do
+      with true <- neutral_candidate?(row),
+           false <- DateTime.before?(now, row.deadline),
            do: settle(row)
     end
 
-    defp vacant(_, _, _), do: @denied
+    defp vacant(_, _, _, _), do: @denied
   end
 end

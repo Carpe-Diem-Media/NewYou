@@ -38,6 +38,15 @@ if Mix.env() == :test do
       end
     end
 
+    def external_presentation(row, binding, right) do
+      with {:ok, candidate} <- Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- candidate.id == binding.id and candidate.digest == binding.digest do
+        PresentedQuestions.render_external(candidate, binding, row, right)
+      else
+        _ -> @denied
+      end
+    end
+
     def save(row, right, binding, input, at) do
       with true <- input.binding == binding and input.locale == row.locale,
            {:ok, attrs} <- attributes(row, input.change) do
