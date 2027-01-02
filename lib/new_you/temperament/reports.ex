@@ -11,10 +11,23 @@ if Mix.env() == :test do
     @denied {:error, :unavailable}
 
     @doc false
-    def prepare(%AssessmentResult{} = result, reauthorize) do
+    def prepare(%AssessmentResult{} = result, reauthorize),
+      do:
+        prepare_source(result, reauthorize, fn ->
+          AssessmentInterpretations.current_locked(result)
+        end)
+
+    @doc "Internal owner-only complete exact fictional report for the external receipt-bound result."
+    def prepare_external(%AssessmentResult{} = result, row, binding, right, reauthorize),
+      do:
+        prepare_source(result, reauthorize, fn ->
+          AssessmentInterpretations.current_external_locked(result, row, binding, right)
+        end)
+
+    defp prepare_source(result, reauthorize, interpretation_lookup) do
       with true <- Ash.DataLayer.in_transaction?(AssessmentResult),
            :ok <- reauthorize.(),
-           {:ok, interpretation} <- AssessmentInterpretations.current_locked(result),
+           {:ok, interpretation} <- interpretation_lookup.(),
            {:ok, old} <-
              AssessmentReport
              |> Ash.Query.filter(result_id == ^result.id)
@@ -22,18 +35,18 @@ if Mix.env() == :test do
            date = if(old, do: old.generated_on, else: Date.utc_today()),
            {:ok, attrs} <- materialize(result, interpretation, date),
            :ok <- reauthorize.(),
-           :ok <- same_current_interpretation(result, interpretation),
+           :ok <- same_current_interpretation(interpretation_lookup, interpretation),
            {:ok, report} <- create_or_ack(old, attrs),
            :ok <- reauthorize.(),
-           :ok <- same_current_interpretation(result, interpretation) do
+           :ok <- same_current_interpretation(interpretation_lookup, interpretation) do
         %{state: :report_prepared, id: result.attempt_id, report_ref: report.id}
       else
         _ -> @denied
       end
     end
 
-    defp same_current_interpretation(result, original) do
-      case AssessmentInterpretations.current_locked(result) do
+    defp same_current_interpretation(interpretation_lookup, original) do
+      case interpretation_lookup.() do
         {:ok, current} when current.id == original.id and current.digest == original.digest ->
           if current.package == original.package, do: :ok, else: @denied
 
