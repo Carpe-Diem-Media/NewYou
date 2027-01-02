@@ -40,10 +40,12 @@ if Mix.env() == :test do
     This is discovery, not current owner authority or report access.
     """
     def journey_reference(recipient, locale) do
-      with {:ok, %{locale: ^locale} = entry} <- receipt(recipient) do
-        {:ok, Map.take(entry, [:recipient_id, :purchase_id, :right_id, :binding])}
-      else
-        _ -> @denied
+      case receipt(recipient) do
+        {:ok, %{locale: ^locale} = entry} ->
+          {:ok, Map.take(entry, [:recipient_id, :purchase_id, :right_id, :binding])}
+
+        _ ->
+          @denied
       end
     end
 

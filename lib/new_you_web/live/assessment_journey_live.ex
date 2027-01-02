@@ -689,40 +689,57 @@ if Mix.env() == :test do
       view = if assigns.page == "home", do: :home, else: anchored_view(credentials, assigns)
       current = assessment_projection(credentials, assigns.locale, view, :external)
 
-      case {assigns.state, current} do
-        {:editing, %{state: :editing, id: id, revision: revision, binding: binding} = screen} ->
-          case Transport.read_screen(assigns.sealed, :external) do
-            %{id: ^id, revision: ^revision, binding: ^binding} ->
-              {assign(assigns, :sealed, Transport.screen(screen, :external)), nil}
+      render_external_current(assigns, credentials, assigns.state, current)
+    end
 
-            _ ->
-              {denied_render(assigns), nil}
-          end
-
-        {:review, %{state: :editing, id: id, revision: revision, binding: binding}} ->
-          with %{state: :review, id: ^id, revision: ^revision, binding: ^binding} <-
-                 Transport.read_screen(assigns.sealed, :external),
-               {:ok, %{state: :review, binding: ^binding} = review} <-
-                 owner_review(:external, credentials, assigns.locale, id, revision) do
-            {assign(assigns, :sealed, Transport.screen(review, :external)), nil}
-          else
-            _ -> {denied_render(assigns), nil}
-          end
-
-        {_, %{state: :available} = report} ->
-          {assign(denied_render(assigns), :state, :available), report}
-
-        {_, %{state: :accepted_pending}} ->
-          {assign(denied_render(assigns), :state, :accepted_pending), nil}
-
-        {state, %{state: state}}
-        when state in [:start, :continue, :reload_required, :unavailable] ->
-          {assigns, nil}
+    defp render_external_current(
+           assigns,
+           _credentials,
+           :editing,
+           %{
+             state: :editing,
+             id: id,
+             revision: revision,
+             binding: binding
+           } = screen
+         ) do
+      case Transport.read_screen(assigns.sealed, :external) do
+        %{id: ^id, revision: ^revision, binding: ^binding} ->
+          {assign(assigns, :sealed, Transport.screen(screen, :external)), nil}
 
         _ ->
           {denied_render(assigns), nil}
       end
     end
+
+    defp render_external_current(assigns, credentials, :review, %{
+           state: :editing,
+           id: id,
+           revision: revision,
+           binding: binding
+         }) do
+      with %{state: :review, id: ^id, revision: ^revision, binding: ^binding} <-
+             Transport.read_screen(assigns.sealed, :external),
+           {:ok, %{state: :review, binding: ^binding} = review} <-
+             owner_review(:external, credentials, assigns.locale, id, revision) do
+        {assign(assigns, :sealed, Transport.screen(review, :external)), nil}
+      else
+        _ -> {denied_render(assigns), nil}
+      end
+    end
+
+    defp render_external_current(assigns, _credentials, _state, %{state: :available} = report),
+      do: {assign(denied_render(assigns), :state, :available), report}
+
+    defp render_external_current(assigns, _credentials, _state, %{state: :accepted_pending}),
+      do: {assign(denied_render(assigns), :state, :accepted_pending), nil}
+
+    defp render_external_current(assigns, _credentials, state, %{state: state})
+         when state in [:start, :continue, :reload_required, :unavailable],
+         do: {assigns, nil}
+
+    defp render_external_current(assigns, _credentials, _state, _current),
+      do: {denied_render(assigns), nil}
 
     defp anchored_view(credentials, assigns) do
       case Transport.attempt(credentials, assigns.locale, assigns.anchor, :external) do

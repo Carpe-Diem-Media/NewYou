@@ -349,22 +349,22 @@ if Mix.env() == :test do
            delivery_id: delivery
          })
          when view in [:home, :screen] or view == {:screen, id} do
-      with {:ok,
-            %{state: :available, locale: ^locale, sections: sections, generated_on: generated}} <-
-             read_external_delivered_report(credentials, delivery) do
-        if view == :home,
-          do: {:ok, %{state: :available, id: id}},
-          else:
-            {:ok,
-             %{
-               state: :available,
-               id: id,
-               locale: locale,
-               sections: sections,
-               generated_on: generated
-             }}
-      else
-        _ -> @denied
+      case read_external_delivered_report(credentials, delivery) do
+        {:ok, %{state: :available, locale: ^locale, sections: sections, generated_on: generated}} ->
+          if view == :home,
+            do: {:ok, %{state: :available, id: id}},
+            else:
+              {:ok,
+               %{
+                 state: :available,
+                 id: id,
+                 locale: locale,
+                 sections: sections,
+                 generated_on: generated
+               }}
+
+        _ ->
+          @denied
       end
     end
 
