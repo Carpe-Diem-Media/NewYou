@@ -38,7 +38,14 @@ if Mix.env() == :test do
     def owner_clock, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
 
     @doc false
-    def deliver(row, right, operation, authority, reauthorize) do
+    def deliver(row, right, operation, authority, reauthorize),
+      do: deliver_source(row, right, operation, authority, reauthorize, :neutral)
+
+    @doc "Dedicated receipt-bound external fictional TEST availability through the same atomic owner."
+    def deliver_external(row, right, binding, operation, authority, reauthorize),
+      do: deliver_source(row, right, operation, authority, reauthorize, {:external, binding})
+
+    defp deliver_source(row, right, operation, authority, reauthorize, source_scope) do
       with true <- Ash.DataLayer.in_transaction?(Attempt),
            :ok <- reauthorize.(),
            :ok <-
@@ -48,12 +55,18 @@ if Mix.env() == :test do
                row.claim_id
              ),
            {:ok, result, report} <- prepared(row),
-           :ok <- Reports.verify_candidate(result, report),
-           {:ok, digest} <- delivery_authority(row, right, result, report, operation, authority) do
+           :ok <- verify_report(source_scope, row, right, result, report),
+           {:ok, digest} <-
+             delivery_authority(row, right, result, report, operation, authority, source_scope) do
         case row.state do
-          :active -> establish(row, right, result, report, operation, digest, reauthorize)
-          :delivered -> replay(row, right, result, report, operation, digest, reauthorize)
-          _ -> @denied
+          :active ->
+            establish(row, right, result, report, operation, digest, reauthorize, source_scope)
+
+          :delivered ->
+            replay(row, right, result, report, operation, digest, reauthorize, source_scope)
+
+          _ ->
+            @denied
         end
       else
         _ -> @denied
@@ -67,7 +80,8 @@ if Mix.env() == :test do
            report,
            operation,
            digest,
-           reauthorize
+           reauthorize,
+           source_scope
          ) do
       with true <- is_nil(row.delivery_id) and not is_nil(row.frozen_method_id),
            :ok <- reauthorize.(),
@@ -88,7 +102,15 @@ if Mix.env() == :test do
            # Qualify the actual owner retrieval contract while the original
            # held right is still valid. No user visit/read event is necessary.
            {:ok, _projection} <-
-             authorized_projection(available, row, right, result, report, reauthorize),
+             authorized_projection(
+               available,
+               row,
+               right,
+               result,
+               report,
+               reauthorize,
+               source_scope
+             ),
            {:ok, _history} <-
              Ash.create(AssessmentDeliveryHistory, Map.take(available, @history_fields),
                action: :record,
@@ -102,21 +124,38 @@ if Mix.env() == :test do
              ),
            :ok <- reauthorize.(),
            {:ok, _} <-
-             authorized_projection(available, delivered, consumed, result, report, reauthorize) do
+             authorized_projection(
+               available,
+               delivered,
+               consumed,
+               result,
+               report,
+               reauthorize,
+               source_scope
+             ) do
         acknowledgement(available)
       else
         _ -> @denied
       end
     end
 
-    defp establish(_, _, _, _, _, _, _), do: @denied
+    defp establish(_, _, _, _, _, _, _, _), do: @denied
 
-    defp replay(row, right, result, report, operation, digest, reauthorize) do
+    defp replay(row, right, result, report, operation, digest, reauthorize, source_scope) do
       with {:ok, %AssessmentAvailability{} = available} <-
              Ash.get(AssessmentAvailability, row.delivery_id, authorize?: false),
            true <-
              available.operation_id == operation and available.authority_receipt_digest == digest,
-           {:ok, _} <- authorized_projection(available, row, right, result, report, reauthorize) do
+           {:ok, _} <-
+             authorized_projection(
+               available,
+               row,
+               right,
+               result,
+               report,
+               reauthorize,
+               source_scope
+             ) do
         acknowledgement(available)
       else
         _ -> @denied
@@ -124,7 +163,14 @@ if Mix.env() == :test do
     end
 
     @doc false
-    def read(row, right, delivery_id, reauthorize) do
+    def read(row, right, delivery_id, reauthorize),
+      do: read_source(row, right, delivery_id, reauthorize, :neutral)
+
+    @doc "Exact historical external report read only after original delivery and consumption."
+    def read_external(row, right, binding, delivery_id, reauthorize),
+      do: read_source(row, right, delivery_id, reauthorize, {:external, binding})
+
+    defp read_source(row, right, delivery_id, reauthorize, source_scope) do
       with true <-
              Ash.DataLayer.in_transaction?(Attempt) and row.state == :delivered and
                row.delivery_id == delivery_id,
@@ -138,7 +184,15 @@ if Mix.env() == :test do
            {:ok, %AssessmentAvailability{} = available} <-
              Ash.get(AssessmentAvailability, delivery_id, authorize?: false),
            {:ok, projection} <-
-             authorized_projection(available, row, right, result, report, reauthorize) do
+             authorized_projection(
+               available,
+               row,
+               right,
+               result,
+               report,
+               reauthorize,
+               source_scope
+             ) do
         projection
       else
         _ -> @denied
@@ -179,10 +233,10 @@ if Mix.env() == :test do
       end
     end
 
-    defp authorized_projection(available, row, right, result, report, reauthorize) do
+    defp authorized_projection(available, row, right, result, report, reauthorize, source_scope) do
       with true <- exact_availability?(available, row, right, report),
            :ok <- reauthorize.(),
-           :ok <- Reports.verify_candidate(result, report),
+           :ok <- verify_report(source_scope, row, right, result, report),
            :ok <- right_matches(available, row, right),
            :ok <- reauthorize.() do
         {:ok,
@@ -199,6 +253,12 @@ if Mix.env() == :test do
         _ -> @denied
       end
     end
+
+    defp verify_report(:neutral, _row, _right, result, report),
+      do: Reports.verify_candidate(result, report)
+
+    defp verify_report({:external, binding}, row, right, result, report),
+      do: Reports.verify_external_delivery_candidate(result, report, row, binding, right)
 
     defp right_matches(_, %{state: :active, delivery_id: nil}, %{
            state: :held_unconsumed,
@@ -238,7 +298,7 @@ if Mix.env() == :test do
       end
     end
 
-    defp delivery_authority(row, right, result, report, operation, proof) do
+    defp delivery_authority(row, right, result, report, operation, proof, source_scope) do
       expected = %{
         scope: :assessment_native_delivery_initial,
         retention_class: :synthetic_minimum_history,
@@ -256,6 +316,8 @@ if Mix.env() == :test do
         language_digest: report.language_digest
       }
 
+      expected = authority_scope(expected, source_scope, row, right, result, report)
+
       case PlanPaymentObservation.verify(proof) do
         {:ok, ^expected} ->
           {:ok,
@@ -267,6 +329,24 @@ if Mix.env() == :test do
         _ ->
           @denied
       end
+    end
+
+    defp authority_scope(expected, :neutral, _row, _right, _result, _report), do: expected
+
+    defp authority_scope(expected, {:external, binding}, _row, right, result, report) do
+      Map.merge(expected, %{
+        scope: :assessment_external_native_delivery_initial,
+        payment_id: right.payment_id,
+        candidate_id: result.candidate_id,
+        candidate_version: result.candidate_version,
+        candidate_digest: result.candidate_digest,
+        candidate_reviews: binding.reviews,
+        method_id: result.method_id,
+        method_version: result.method_version,
+        locale: result.locale,
+        interpretation_id: report.interpretation_id,
+        language_version: report.language_version
+      })
     end
 
     defp acknowledgement(available),

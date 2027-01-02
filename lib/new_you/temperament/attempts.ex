@@ -116,62 +116,124 @@ if Mix.env() == :test do
     def recover_external_submission(credentials, id),
       do: current(id, {:external, {:recover_submission, credentials}})
 
-    def deliver_report(credentials, id, operation, authority) do
+    def deliver_report(credentials, id, operation, authority),
+      do: deliver_source(credentials, id, operation, authority, :neutral)
+
+    @doc "Dedicated external receipt-bound TEST fictional availability; no generic route."
+    def deliver_external_report(credentials, id, operation, authority),
+      do: deliver_source(credentials, id, operation, authority, :external)
+
+    defp deliver_source(credentials, id, operation, authority, scope) do
       if credentials?(credentials) and uuid?(id) and uuid?(operation),
-        do: transaction(fn -> deliver_locked(credentials, id, operation, authority) end),
+        do: transaction(fn -> deliver_locked(credentials, id, operation, authority, scope) end),
         else: @denied
     end
 
-    def read_delivered_report(credentials, delivery_id) do
-      # An availability created inside an enclosing transaction is not yet
-      # durable: rollback or a deferred database guard can still reject it.
+    def read_delivered_report(credentials, delivery_id),
+      do: read_delivery_source(credentials, delivery_id, :neutral)
+
+    @doc "Dedicated committed external consumed-original TEST report read under current exact receipt."
+    def read_external_delivered_report(credentials, delivery_id),
+      do: read_delivery_source(credentials, delivery_id, :external)
+
+    defp read_delivery_source(credentials, delivery_id, scope) do
+      # A nested availability acknowledgement is not a durable fact in either
+      # owner scope: rollback or a deferred database guard can still reject it.
       if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and
            uuid?(delivery_id),
-         do: transaction(fn -> read_delivery_locked(credentials, delivery_id) end),
+         do: transaction(fn -> read_delivery_locked(credentials, delivery_id, scope) end),
          else: @denied
     end
 
-    defp deliver_locked(credentials, id, operation, authority) do
-      with {:ok, row, right, binding} <- delivery_authority(credentials, id),
+    defp deliver_locked(credentials, id, operation, authority, scope) do
+      with {:ok, row, right, binding} <- delivery_authority(credentials, id, scope),
            :ok <- eligible_delivery_state(row, right) do
+        deliver_owner(scope, credentials, row, right, binding, operation, authority)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp deliver_owner(:neutral, credentials, row, right, binding, operation, authority),
+      do:
         NewYou.Temperament.Deliveries.deliver(row, right, operation, authority, fn ->
           submission_authority(credentials, row, binding)
         end)
+
+    defp deliver_owner(:external, credentials, row, right, binding, operation, authority),
+      do:
+        NewYou.Temperament.Deliveries.deliver_external(
+          row,
+          right,
+          binding,
+          operation,
+          authority,
+          fn ->
+            external_delivery_reauthorize(credentials, row.id, binding)
+          end
+        )
+
+    defp read_delivery_locked(credentials, delivery_id, scope) do
+      with {:ok, %NewYou.Temperament.AssessmentAvailability{attempt_id: id}} <-
+             Ash.get(NewYou.Temperament.AssessmentAvailability, delivery_id, authorize?: false),
+           {:ok, row, right, binding} <- delivery_authority(credentials, id, scope) do
+        read_delivery_owner(scope, credentials, row, right, binding, delivery_id)
       else
         _ -> @denied
       end
     end
 
-    defp read_delivery_locked(credentials, delivery_id) do
-      with {:ok, %NewYou.Temperament.AssessmentAvailability{attempt_id: id}} <-
-             Ash.get(NewYou.Temperament.AssessmentAvailability, delivery_id, authorize?: false),
-           {:ok, row, right, binding} <- delivery_authority(credentials, id) do
+    defp read_delivery_owner(:neutral, credentials, row, right, binding, delivery_id),
+      do:
         NewYou.Temperament.Deliveries.read(row, right, delivery_id, fn ->
           submission_authority(credentials, row, binding)
         end)
-      else
-        _ -> @denied
-      end
-    end
 
-    defp delivery_authority(credentials, id) do
+    defp read_delivery_owner(:external, credentials, row, right, binding, delivery_id),
+      do:
+        NewYou.Temperament.Deliveries.read_external(row, right, binding, delivery_id, fn ->
+          external_delivery_reauthorize(credentials, row.id, binding)
+        end)
+
+    defp delivery_authority(credentials, id, scope) do
       with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false),
            {:ok, right} <-
              Entitlements.locked_delivery_source(
                original.purchase_id,
                {original.recipient_id, original.right_id, original.claim_id}
              ),
-           {:ok, binding} <- Publications.pinned(original),
+           {:ok, binding} <- delivery_pin(scope, original, right),
            :ok <- authorize(credentials, original.recipient_id),
            {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
            true <-
              row.claim_id == right.claim_id and row.recipient_id == right.recipient_id and
                row.right_id == right.id,
-           :ok <- submission_authority(credentials, row, binding) do
+           :ok <- delivery_current(scope, credentials, row, right, binding) do
         {:ok, row, right, binding}
       else
         _ -> @denied
       end
+    end
+
+    defp delivery_pin(:neutral, row, _right), do: Publications.pinned(row)
+
+    defp delivery_pin(:external, row, right),
+      do: Publications.pinned_external_delivery(row, right)
+
+    defp delivery_current(:neutral, credentials, row, _right, binding),
+      do: submission_authority(credentials, row, binding)
+
+    defp delivery_current(:external, credentials, row, right, binding) do
+      with :ok <- authorize(credentials, row.recipient_id),
+           {:ok, ^binding} <- Publications.pinned_external_delivery(row, right),
+           do: :ok
+    end
+
+    # Re-read the actual locked attempt and right on every external effect,
+    # including after original consumption and mark-delivered. The original
+    # held receipt must never be reused as proof of a consumed right.
+    defp external_delivery_reauthorize(credentials, id, binding) do
+      with {:ok, _, _, ^binding} <- delivery_authority(credentials, id, :external), do: :ok
     end
 
     defp eligible_delivery_state(%{state: :delivered}, %{state: :consumed}), do: :ok

@@ -41,19 +41,57 @@ if Mix.env() == :test do
     authority locks and recheck Identity/Privacy before any effect.
     """
     @spec allowed?(term(), term(), term(), term()) :: boolean()
-    def allowed?(
-          %{id: id, author_id: author, version: version, digest: digest, subject: subject},
-          %{id: id, version: version, digest: digest} = binding,
-          %{
-            id: right,
-            recipient_id: recipient,
-            purchase_id: purchase,
-            payment_id: payment,
-            component: :assessment,
-            state: :held_unconsumed
-          },
-          locale
+    def allowed?(candidate, binding, %{state: :held_unconsumed} = right, locale),
+      do: matching_receipt?(candidate, binding, right, locale)
+
+    def allowed?(_, _, _, _), do: false
+
+    @doc """
+    Distinct dedicated delivery-only receipt guard. An accepted active row
+    requires its original held claim. Only an actually delivered row whose
+    exact right retains the same consumption marker and claim may qualify
+    historical delivery acknowledgement/read. Ordinary start/save/submit/
+    preparation continue to require held-unconsumed in allowed?/4.
+    """
+    @spec delivery_allowed?(term(), term(), term(), term()) :: boolean()
+    def delivery_allowed?(
+          candidate,
+          binding,
+          %{claim_id: claim, locale: locale} = row,
+          %{claim_id: claim} = right
         ) do
+      same_attempt_right?(row, right) and is_binary(claim) and
+        delivery_state?(row, right) and matching_receipt?(candidate, binding, right, locale)
+    end
+
+    def delivery_allowed?(_, _, _, _), do: false
+
+    defp delivery_state?(
+           %{state: :active, accepted_at: %DateTime{}, delivery_id: nil},
+           %{state: :held_unconsumed, consumed_delivery_id: nil}
+         ),
+         do: true
+
+    defp delivery_state?(
+           %{state: :delivered, accepted_at: %DateTime{}, delivery_id: delivered},
+           %{state: :consumed, consumed_delivery_id: delivered, consumed_at: %DateTime{}}
+         )
+         when is_binary(delivered), do: true
+
+    defp delivery_state?(_, _), do: false
+
+    defp matching_receipt?(
+           %{id: id, author_id: author, version: version, digest: digest, subject: subject},
+           %{id: id, version: version, digest: digest} = binding,
+           %{
+             id: right,
+             recipient_id: recipient,
+             purchase_id: purchase,
+             payment_id: payment,
+             component: :assessment
+           },
+           locale
+         ) do
       with {:ok, entry} <- receipt(recipient),
            true <-
              entry.right_id === right and entry.purchase_id === purchase and
@@ -69,7 +107,7 @@ if Mix.env() == :test do
       end
     end
 
-    def allowed?(_, _, _, _), do: false
+    defp matching_receipt?(_, _, _, _), do: false
 
     @doc "Check an actual persisted attempt and locked right refer to the identical original source."
     @spec same_attempt_right?(term(), term()) :: boolean()

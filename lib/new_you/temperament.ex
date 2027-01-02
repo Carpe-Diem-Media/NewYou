@@ -86,6 +86,18 @@ defmodule NewYou.Temperament do
     @spec recover_external_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate recover_external_report(credentials, id), to: NewYou.Temperament.Attempts
 
+    @doc "Establish or exactly replay the original receipt-bound external fictional TEST availability."
+    @spec deliver_external_report(map(), Ecto.UUID.t(), Ecto.UUID.t(), term()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate deliver_external_report(credentials, id, operation, authority),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Read only the exact delivered external TEST report under current receipt authority."
+    @spec read_external_delivered_report(map(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate read_external_delivered_report(credentials, delivery_id),
+      to: NewYou.Temperament.Attempts
+
     @doc "Read the caller's current TEST attempt with its original publication pin."
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts
