@@ -3155,6 +3155,17 @@ defmodule NewYou.Temperament.AttemptsTest do
       held = credit(p)
       plan = Enum.find(rows(PlanRight, p), &(&1.component == :plan))
       assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+      # Report preparation does not imply availability: the existing neutral
+      # browser owner may report only committed accepted-pending while held.
+      assert {:ok, %{state: :accepted_pending}} =
+               Temperament.participant_pending(p.credentials, a.locale, :home)
+
+      assert {:ok, %{state: :accepted_pending, id: pending_id}} =
+               Temperament.participant_pending(p.credentials, a.locale, {:screen, a.id})
+
+      assert pending_id == a.id
+      assert @denied = Temperament.participant_review(p.credentials, a.locale, a.id, 1)
+      assert @denied = Temperament.participant_pending(f.payer.credentials, a.locale, :home)
       assert [] == actual_history(p.account_id)
       assert latest_history(p.account_id) == :none
       assert @denied = Temperament.read_delivered_report(p.credentials, Ecto.UUID.generate())
@@ -3226,6 +3237,15 @@ defmodule NewYou.Temperament.AttemptsTest do
                consumed.state == :consumed
 
       assert consumed.consumed_delivery_id == id and consumed.consumed_at == at
+      # Once truly consumed, generic pending/review must not misrepresent
+      # actual committed report availability or reopen the accepted attempt.
+      assert @denied = Temperament.participant_pending(p.credentials, a.locale, :home)
+
+      assert @denied =
+               Temperament.participant_pending(p.credentials, a.locale, {:screen, a.id})
+
+      assert @denied = Temperament.participant_review(p.credentials, a.locale, a.id, 1)
+
       assert [%{id: ^id, successful_at: ^at, right_id: right_id}] = actual_history(p.account_id)
       assert right_id == held.id
       assert [%{state: :delivered, delivery_id: ^id, answers: %{"q1" => "o1"}}] = rows(Attempt, p)

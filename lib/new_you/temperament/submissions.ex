@@ -47,6 +47,46 @@ if Mix.env() == :test do
       end
     end
 
+    @doc "Read only the complete saved neutral selection labels at the exact current revision."
+    def review(row, binding, right, revision, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt),
+           true <- owns_claim?(row, right) and row.revision == revision,
+           {:ok, candidate, _, _} <- method_context(row, binding, :neutral),
+           true <- candidate.subject["source"] == "neutral-test-v1",
+           {:ok, rows} <-
+             NewYou.Temperament.SubmissionInput.review(
+               candidate.subject,
+               binding,
+               row.locale,
+               revision,
+               Progress.view(row, binding)
+             ),
+           :ok <- reauthorize.() do
+        %{
+          state: :review,
+          id: row.id,
+          binding: binding,
+          locale: row.locale,
+          revision: revision,
+          rows: rows
+        }
+      else
+        _ -> @denied
+      end
+    end
+
+    @doc "Read only the existing accepted freeze and current original Commerce cutoff; no result preparation."
+    def pending(row, binding, right, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt) and owns_claim?(row, right),
+           true <- method_pinned?(row),
+           %{state: :accepted_pending} <-
+             replay(row, binding, row.submission_operation_id, reauthorize, :neutral) do
+        %{state: :accepted_pending, id: row.id}
+      else
+        _ -> @denied
+      end
+    end
+
     defp freeze(row, binding, operation, clock, reauthorize, source_scope) do
       with true <- NewYou.Temperament.Attempts.open?(row, clock.()),
            {:ok, candidate, method, expected} <- method_context(row, binding, source_scope),

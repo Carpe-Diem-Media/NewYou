@@ -1340,6 +1340,13 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
         end
 
         assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+        # External source acceptance never authorizes the generic neutral UI.
+        assert @denied = Temperament.participant_pending(p.credentials, locale, :home)
+
+        assert @denied =
+                 Temperament.participant_pending(p.credentials, locale, {:screen, attempt.id})
+
+        assert @denied = Temperament.participant_review(p.credentials, locale, attempt.id, 2)
         assert [] == delivery_history(p.account_id)
 
         assert @denied =
@@ -1403,6 +1410,13 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
         consumed = reload(right)
         assert consumed.state == :consumed and consumed.claim_id == held.claim_id
         assert consumed.consumed_delivery_id == id and consumed.consumed_at == at
+        assert @denied = Temperament.participant_pending(p.credentials, locale, :home)
+
+        assert @denied =
+                 Temperament.participant_pending(p.credentials, locale, {:screen, attempt.id})
+
+        assert @denied = Temperament.participant_review(p.credentials, locale, attempt.id, 2)
+
         assert [%{id: ^id, successful_at: ^at}] = delivery_history(p.account_id)
         assert {:ok, ^receipt} = P805.independent_fixture_task(deliver) |> Task.await(15_000)
 
