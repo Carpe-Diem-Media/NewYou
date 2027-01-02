@@ -9,7 +9,8 @@ import NewYou.Proof.DeclarationFixtures, only: [with_source: 2]
 :test = Mix.env()
 System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 :ok = NewYou.LocalConfig.verify_disposable_test!(NewYou.LocalConfig.repo(:test))
-version = 20_270_102_052_108
+[target] = Path.wildcard("priv/repo/migrations/*_well605_native_health_assertions.exs")
+version = target |> Path.basename() |> String.split("_", parts: 2) |> hd() |> String.to_integer()
 
 versions =
   Path.wildcard("priv/repo/migrations/*.exs")
@@ -24,6 +25,7 @@ prefix = Enum.filter(versions, &(&1 < version))
 predecessor = List.last(prefix)
 true = is_integer(predecessor)
 expected = prefix ++ [version]
+^expected = versions
 
 Mix.Task.run("ecto.migrate", ["--to", Integer.to_string(predecessor), "--quiet"])
 Mix.Task.run("app.start")

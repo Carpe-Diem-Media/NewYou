@@ -11,11 +11,12 @@
     "WELL-397",
     "WELL-402",
     "WELL-599",
-    "WELL-603"
+    "WELL-603",
+    "WELL-607"
   ],
   "implementation_revision": {
     "git_sha": "4f22e3c4939f2ce10729c5595b78ad1c6729fe09",
-    "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface."
+    "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface. WELL-607 retains the generic TEST attempt publication pin/eligibility boundary as neutral-only even after a controlled external TEST owner publication. No external participant start, resume, score or source exposure is added."
   },
   "sources": [
     {
@@ -40,7 +41,7 @@
       "id": "pin",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "def pinned",
-      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
+      "sha256": "544e5394041b7db6340bfafe1021528bfa025ec516b83b354530648736f0926f"
     },
     {
       "id": "proof",
@@ -1432,6 +1433,7 @@
     "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled.",
     "WELL-402 consumes only explicitly supplied fictional progress; no staff or participant surface, new read, action, submission, scoring, report or proof of authority is mounted.",
     "WELL-599 is additional linked TEST-only composition evidence; it does not reopen the original Done scopes, establish participant consent beyond the existing synthetic purpose fixture, prove human/browser or staff UI acceptance, or authorize official methodology, report, release or real paid delivery.",
-    "WELL-603 is TEST-only storage substrate and migration proof, not WELL-363 native accepted submit, authority, complete report or delivery. Current participant and worker routes cannot invoke freeze_storage. Scoring pin and complete required selections, current purpose/correction/authority, durable fulfilment processing and actual acceptance clock require the later W363 owner composition."
+    "WELL-603 is TEST-only storage substrate and migration proof, not WELL-363 native accepted submit, authority, complete report or delivery. Current participant and worker routes cannot invoke freeze_storage. Scoring pin and complete required selections, current purpose/correction/authority, durable fulfilment processing and actual acceptance clock require the later W363 owner composition.",
+    "WELL-607 external source direct owner publication is not participant admission: generic eligible_version and pinned pathways intentionally reject externally sourced candidates."
   ]
 }

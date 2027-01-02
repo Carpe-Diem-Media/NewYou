@@ -9,7 +9,7 @@ if Mix.env() == :test do
 
     def create(access, subject, id) do
       with true <- uuid?(id),
-           {:ok, digest} <- CandidatePackage.validate(subject) do
+           {:ok, digest} <- CandidatePackage.validate_application(subject, author_id(access)) do
         protected(access, :author, fn authority ->
           submit(authority, id, subject, digest)
         end)
@@ -37,7 +37,7 @@ if Mix.env() == :test do
     def with_review_subject(access, scope, id, subject, request, record) do
       with false <- Ash.DataLayer.in_transaction?(Candidate),
            true <- uuid?(id) and uuid?(request),
-           {:ok, digest} <- CandidatePackage.validate(subject) do
+           {:ok, digest} <- CandidatePackage.validate_application(subject, author_id(access)) do
         protected(access, scope, &review_locked(&1, id, subject, digest, request, record))
       else
         _ -> @denied
@@ -48,6 +48,7 @@ if Mix.env() == :test do
       with true <- authority.actor_id != authority.author_id,
            {:ok, %{id: ^id, digest: ^digest, subject: ^subject} = row} <-
              latest(authority.author_id),
+           {:ok, ^digest} <- CandidatePackage.validate_application(row.subject, row.author_id),
            {:ok, review} <- record.(authority, id, digest, request),
            true <- current?(row) do
         {:ok, receipt(review)}
@@ -68,7 +69,7 @@ if Mix.env() == :test do
       with {:ok, %{digest: ^digest, candidate_id: id} = review} <- load.(request),
            true <- Map.take(review, Map.keys(authority)) == authority,
            {:ok, %{id: ^id, digest: ^digest} = row} <- latest(authority.author_id),
-           {:ok, ^digest} <- CandidatePackage.validate(row.subject),
+           {:ok, ^digest} <- CandidatePackage.validate_application(row.subject, row.author_id),
            :ok <- NewYou.Audit.require_candidate_event(review, :reviewed),
            :ok <- approve.(review),
            true <- current?(row) do
@@ -95,8 +96,10 @@ if Mix.env() == :test do
           digest: digest
         })
 
-      with {:ok, last} <- latest(auth.author_id),
-           {:ok, row} <- next_version(last, attrs) do
+      with {:ok, ^digest} <- CandidatePackage.validate_application(subject, auth.author_id),
+           {:ok, last} <- latest(auth.author_id),
+           {:ok, row} <- next_version(last, attrs),
+           {:ok, ^digest} <- CandidatePackage.validate_application(row.subject, row.author_id) do
         {:ok, Map.take(row, [:id, :version, :digest])}
       else
         _ -> @denied
@@ -127,7 +130,12 @@ if Mix.env() == :test do
     end
 
     defp current?(row),
-      do: PrivilegedAccess.current_authorship?(row.grant_id, row.grant_version, row.author_id)
+      do:
+        CandidatePackage.validate_application(row.subject, row.author_id) == {:ok, row.digest} and
+          PrivilegedAccess.current_authorship?(row.grant_id, row.grant_version, row.author_id)
+
+    defp author_id(%{author_id: author}), do: author
+    defp author_id(_), do: nil
 
     defp record_review(auth, id, digest, request) do
       attrs = Map.merge(auth, %{candidate_id: id, digest: digest, id: request})

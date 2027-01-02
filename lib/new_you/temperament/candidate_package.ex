@@ -58,6 +58,63 @@ defmodule NewYou.Temperament.CandidatePackage do
       }
     end
 
+    @doc "Validate a supported TEST owner package without changing the closed neutral validator."
+    @spec validate_application(term(), term()) :: {:ok, String.t()} | {:error, :invalid_candidate}
+    def validate_application(%{"source" => "external-test-v1"} = subject, author_id) do
+      with {:ok, %{digest: digest}} <-
+             NewYou.Temperament.ExternalAssessmentSource.validate(subject, author_id),
+           do: {:ok, digest}
+    end
+
+    def validate_application(subject, _author_id), do: validate(subject)
+
+    @doc """
+    Project the exact validated TEST pure scoring method and pin without reading
+    or authorizing an attempt. An owning caller must establish source,
+    publication and saved-input authority separately.
+    """
+    @spec scoring_method(term(), term()) :: {:ok, map()} | {:error, :invalid_candidate}
+    def scoring_method(%{"source" => "external-test-v1"} = subject, author_id) do
+      with {:ok, result} <-
+             NewYou.Temperament.ExternalAssessmentSource.validate(subject, author_id),
+           do: {:ok, Map.take(result, [:method, :method_pin])}
+    end
+
+    def scoring_method(subject, _author_id) do
+      with {:ok, _} <- validate(subject) do
+        questions = Map.new(subject["questions"], &neutral_scoring_question/1)
+
+        method = %{
+          id: subject["source"],
+          version: subject["version"],
+          policy: :equal_unit,
+          axes: @axes,
+          locale_digests: Map.new(~w(en af), &{&1, hash(subject[&1])}),
+          questions: questions
+        }
+
+        {:ok,
+         %{
+           method: method,
+           method_pin: %{id: method.id, version: method.version, digest: hash(method)}
+         }}
+      end
+    end
+
+    defp neutral_scoring_question({id, question}) do
+      {id, Map.new(question["options"], &neutral_scoring_option/1)}
+    end
+
+    defp neutral_scoring_option({option, %{"contributions" => contribution}}) do
+      [{axis, 1}] = Map.to_list(contribution)
+      {option, axis}
+    end
+
+    defp hash(value),
+      do:
+        :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))
+        |> Base.encode16(case: :lower)
+
     defp locale(text, labels) do
       options =
         for {label, n} <- Enum.with_index(labels, 1), into: %{} do

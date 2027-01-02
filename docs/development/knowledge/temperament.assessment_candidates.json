@@ -16,11 +16,12 @@
     "WELL-437",
     "WELL-395",
     "WELL-580",
-    "WELL-362"
+    "WELL-362",
+    "WELL-607"
   ],
   "implementation_revision": {
-    "git_sha": "3688fba5cdc934db2ea6687521d17b1b3f200d3a",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed. WELL-403 also adds synthetic TEST regression proof for version-bound 25- and 37-question denominators, all four exact unreduced shares and unresolved ties; the historical version is not reinterpreted by a later larger version. No native method, participant or runtime behavior is added. WELL-362 introduces a distinct internal pure semantic-input score_pinned/3, present in ordinary source but with no participant caller, method content, activation or persistence. It validates exact closed bounded equal-unit mapping and both expected/supplied owner bindings before calculation; shares the neutral count, rank and fraction mechanics without changing the neutral validator. Exact 25/37 mathematical fixtures remain fictional. Partial VS-04-T01 source preparation, not AC076 full approved-method proof or WELL-363 authority."
+    "git_sha": "419afba2cfed885d906374625e7960152c406ce2",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed. WELL-403 also adds synthetic TEST regression proof for version-bound 25- and 37-question denominators, all four exact unreduced shares and unresolved ties; the historical version is not reinterpreted by a later larger version. No native method, participant or runtime behavior is added. WELL-362 introduces a distinct internal pure semantic-input score_pinned/3, present in ordinary source but with no participant caller, method content, activation or persistence. It validates exact closed bounded equal-unit mapping and both expected/supplied owner bindings before calculation; shares the neutral count, rank and fraction mechanics without changing the neutral validator. Exact 25/37 mathematical fixtures remain fictional. Partial VS-04-T01 source preparation, not AC076 full approved-method proof or WELL-363 authority. WELL-607 adds isolated TEST owner-only external assessment source registration, exact immutable receipt and direct role-bound candidate review/publication/restriction through existing Temperament/Content/Audit. The neutral validator and vocabulary remain closed. Generic browser operator streams containing external candidates and ordinary participant eligibility/pins are denied. No production source, actual participant processing or qualified-method publication is established. Pure method projection preserves candidate/source/method identity without authority."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -34,19 +35,19 @@
       "id": "actions",
       "path": "lib/new_you/temperament/candidates.ex",
       "symbol": "defp locked(",
-      "sha256": "6d9aaa3b7eb3944fb103645549b56bab9d5d276c9e47001d3079f3ff3114d7af"
+      "sha256": "a5aa5f9087f1c76a563292e7d23a0bb548f8dd59a43aedf696434fd126e09150"
     },
     {
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "895800c751c25e11777a8af2e41cf860dce3e64e5e7cbade2e692174e5b5b268"
+      "sha256": "970fb04d25ee59a18630ed5974b1c6dc0bf7214e2967b0602a3b7288ffb72374"
     },
     {
       "id": "candidate",
       "path": "lib/new_you/temperament/candidate.ex",
       "symbol": "create :submit",
-      "sha256": "c3b71585c768be86ea23b1df244832628f62c21b130055ad11542252cde02989"
+      "sha256": "4199ccfa3f9ee3e908515840c2f39e33677e773624f8509f2e0bb88db69ea4db"
     },
     {
       "id": "review",
@@ -130,7 +131,7 @@
       "id": "content_domain",
       "path": "lib/new_you/content.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "966cb8dfd917834e5705dcec3ae388078b12ae57effd8f275ad8a7be7d343e03"
+      "sha256": "a311616f5215d7bb598edc926f83597c47f11609b771e4fca77fe74c665cbfec"
     },
     {
       "id": "content_review",
@@ -154,13 +155,13 @@
       "id": "publication",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "defp resolve_locked",
-      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
+      "sha256": "544e5394041b7db6340bfafe1021528bfa025ec516b83b354530648736f0926f"
     },
     {
       "id": "release",
       "path": "lib/new_you/content/assessment_release.ex",
       "symbol": "def approvals",
-      "sha256": "f42f6d0bc00751fa561f86e57c684dbd96cc3a646ebb6f28a5e7bcd70036d2c7"
+      "sha256": "2220ed7a5c89dfef1613d02e4b7d8792a6f674fa53ebf33747912a86857c8251"
     },
     {
       "id": "publication_ddl",
@@ -214,7 +215,7 @@
       "id": "operator",
       "path": "lib/new_you/temperament/operator.ex",
       "symbol": "def read(",
-      "sha256": "679fb3d473d0362fcfd990fc509f08d1b31ad72936c6d5e6d96190d4b38a57f8"
+      "sha256": "a82f6be80b6868db12d28319acddb1df7b018a706a467c2df0259c3e3f9a89d9"
     },
     {
       "id": "transport",
@@ -413,6 +414,60 @@
       "path": "test/new_you/temperament/pinned_unit_scoring_test.exs",
       "symbol": "versioned equal units produce exact mathematical shares",
       "sha256": "02630f38609a6ed0c1283bdd531ebc42557f74dfef7deafe871b5e731fb96275"
+    },
+    {
+      "id": "external_source",
+      "path": "lib/new_you/temperament/external_assessment_source.ex",
+      "symbol": "def validate(",
+      "sha256": "a0e593cec2cb9e769799ea0f95934f43f126f0cc2fd42ca7cc24a6c8849d30fb"
+    },
+    {
+      "id": "external_source_loader",
+      "path": "test/support/private_assessment_source_fixture.ex",
+      "symbol": "def prepare(",
+      "sha256": "66ca32b4b2c41f055352fd80127a0a9911b69363b9954ddb0423b2937432a229"
+    },
+    {
+      "id": "external_source_tests",
+      "path": "test/new_you/temperament/external_assessment_source_test.exs",
+      "symbol": "only independently registered exact external source",
+      "sha256": "9d951190e1f26245615e6d44e3652d882399ba6fab48c2e05da1af41f5922842"
+    },
+    {
+      "id": "external_loader_tests",
+      "path": "test/new_you/temperament/private_assessment_source_fixture_test.exs",
+      "symbol": "fixed private input",
+      "sha256": "480525c9564722995e74b2160c82466cf071e57c70422787f83434859ff9e775"
+    },
+    {
+      "id": "external_source_migration",
+      "path": "priv/repo/migrations/20270102053500_well607_external_assessment_source.exs",
+      "symbol": "retained external Assessment source requires forward recovery",
+      "sha256": "bab83c833ba3a787616d47a2e96eba9892f2ff4ca651f893b271d935b057918c"
+    },
+    {
+      "id": "external_source_snapshot",
+      "path": "priv/resource_snapshots/repo/temperament_candidates/20270102053500.json",
+      "symbol": "candidate_subject",
+      "sha256": "33ec339552acb1ce0d67d99d026a8ffc57507eb885500eb41036b1e448dfca9c"
+    },
+    {
+      "id": "external_source_migration_proof",
+      "path": "test/proof/well607_external_assessment_migration.exs",
+      "symbol": "populated forward migration",
+      "sha256": "088334d1755eccb9c7635be9d26ce86a8c4caceb764e08ae522f96a140a44dc6"
+    },
+    {
+      "id": "external_source_discovery_filter",
+      "path": "mix.exs",
+      "symbol": "well607_external_assessment_migration",
+      "sha256": "3263d953cfc57d6639b908bf950a4a79073aaf5f89338597302d06cc3d5c5066"
+    },
+    {
+      "id": "external_source_discovery_test",
+      "path": "test/new_you/proof/runner_test.exs",
+      "symbol": "proof support scripts are not rediscovered as ExUnit test files",
+      "sha256": "a994beff79f0672ea1f3b963fcf370cc94607e4952afeb8715b63022c8ea24d7"
     }
   ],
   "collaborating_domains": [
@@ -1053,6 +1108,102 @@
       "source_ids": [
         "pinned_unit_scoring"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.CandidatePackage",
+      "function": "validate_application",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Closed TEST package (neutral or external-test-v1)",
+        "Expected synthetic author ID"
+      ],
+      "returns": [
+        "{:ok, exact candidate digest}",
+        "{:error, :invalid_candidate}"
+      ],
+      "side_effects": [
+        "None; reads immutable isolated TEST registry for external source only."
+      ],
+      "caller_constraints": [
+        "No request or matching caller-supplied hash alone registers authority. External package requires independently configured exact author/version/candidate/private-packet/method/locale-source receipt. Existing owner authorization remains independent."
+      ],
+      "source_ids": [
+        "package",
+        "external_source"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.CandidatePackage",
+      "function": "scoring_method",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Exact validated TEST package",
+        "Expected synthetic author ID"
+      ],
+      "returns": [
+        "{:ok, %{method: semantic_package, method_pin: exact_method_pin}}",
+        "{:error, :invalid_candidate}"
+      ],
+      "side_effects": [
+        "None; pure data projection after exact validation."
+      ],
+      "caller_constraints": [
+        "Owner must independently establish current publication, exact attempt and source authorization before use. No generic external participant caller."
+      ],
+      "source_ids": [
+        "package",
+        "external_source"
+      ]
+    },
+    {
+      "module": "NewYou.PrivateAssessmentSourceFixture",
+      "function": "prepare",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Explicit owner-private isolated local directory",
+        "Independent expected exact packet/method and EN/AF DOCX digests"
+      ],
+      "returns": [
+        "{:ok, opaque prepared candidate}",
+        "{:error, :invalid_private_source}"
+      ],
+      "side_effects": [
+        "Reads fixed bounded owner-private regular files, verifies exact hashes and derives candidate; no owner write or registration."
+      ],
+      "caller_constraints": [
+        "TEST support only. Requires independently verified source; no raw file path from browser, no file IO under owner locks or actual private data in repository/hosted CI."
+      ],
+      "source_ids": [
+        "external_source_loader"
+      ]
+    },
+    {
+      "module": "NewYou.PrivateAssessmentSourceFixture",
+      "function": "with_registration",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Prepared opaque candidate",
+        "Synthetic author ID",
+        "Trusted local callback"
+      ],
+      "returns": [
+        "Callback result",
+        "{:error, :invalid_private_source} if candidate validation fails"
+      ],
+      "side_effects": [
+        "Temporarily installs exact isolated TEST registry receipt, restores prior configuration even on failure."
+      ],
+      "caller_constraints": [
+        "Only privileged local fixture setup; not runtime authority. Do not run competing registry fixtures in one BEAM; register before owner transaction. Domain create/review/approve/publish remain actual role-bound operations."
+      ],
+      "source_ids": [
+        "external_source_loader",
+        "external_source"
+      ]
     }
   ],
   "persistence": [
@@ -1143,6 +1294,20 @@
       "source_ids": [
         "outcome_ddl"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20270102053500_well607_external_assessment_source.exs",
+      "tables": [
+        "temperament_candidates"
+      ],
+      "constraints": [
+        "candidate_subject"
+      ],
+      "source_ids": [
+        "external_source_migration",
+        "external_source_snapshot",
+        "candidate"
+      ]
     }
   ],
   "request_flow": [
@@ -1181,6 +1346,17 @@
         "pinned_unit_scoring",
         "unit_scoring",
         "pinned_unit_scoring_tests"
+      ]
+    },
+    {
+      "summary": "The owner-private TEST fixture independently verifies fixed source packet, both original document digests and immutable semantic method digest, derives the external subject, and installs exact local owner receipt. Candidate create/review/approve and Content release revalidate that registered source along existing role/audit procedures. Actual exact publication and withdrawal may be exercised by direct owner operations, but mixed external streams cannot enter the generic operator metadata/payload route and participant eligibility and pinned read remain neutral-only.",
+      "source_ids": [
+        "external_source_loader",
+        "external_source",
+        "actions",
+        "publication",
+        "release",
+        "operator"
       ]
     }
   ],
@@ -1223,6 +1399,17 @@
       "source_ids": [
         "pinned_unit_scoring",
         "pinned_unit_scoring_tests"
+      ]
+    },
+    {
+      "summary": "No external source is admitted by the neutral validator or generic browser route; external source requires exact immutable receipt bound to synthetic author, version and complete candidate/packet/method/locale-source digests, revalidated on protected owner operations and independently at Content release. A missing or changed registered receipt blocks new review, approval or publication; ordinary narrowing restrictions remain available. No external participant eligibility or ordinary resume; no live registry mutation protocol or real authority.",
+      "source_ids": [
+        "external_source",
+        "actions",
+        "release",
+        "publication",
+        "operator",
+        "external_source_tests"
       ]
     }
   ],
@@ -1885,6 +2072,69 @@
         "pinned_unit_scoring_tests",
         "unit_scoring"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/external_assessment_source_test.exs",
+      "cases": [
+        "only independently registered exact external source",
+        "matching configured digest cannot authorize malformed source",
+        "existing role-bound owners require all five external approvals",
+        "revoked registration blocks review and approval",
+        "mixed source stream never leaks external metadata"
+      ],
+      "proves": "Exact fictional external candidate registration and method pin, rejected unsupported/malformed/mismatched source, retained neutral behavior, actual scoped owner and all five approval/audit operations, committed direct publication and narrowing restrictions, denied ordinary participant and generic mixed-stream metadata.",
+      "limits": "No actual private content in hosted cases, no real participant data, external participant start/pin, production or qualified-method approval.",
+      "source_ids": [
+        "external_source_tests",
+        "external_source",
+        "actions",
+        "release",
+        "operator",
+        "publication"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/private_assessment_source_fixture_test.exs",
+      "cases": [
+        "fixed private input",
+        "symlink and oversized source"
+      ],
+      "proves": "Fictional local source digests, owner-private file custody and bounded reads, trusted setup scoped to synthetic author, malformed/missing/mismatched/oversized/permissive/symlink source rejection.",
+      "limits": "Fictional document bytes are not a licensed assessment or psychometric proof; actual private source witness retained privately with ticket.",
+      "source_ids": [
+        "external_source_loader",
+        "external_loader_tests"
+      ]
+    },
+    {
+      "path": "test/proof/well607_external_assessment_migration.exs",
+      "cases": [
+        "populated forward migration",
+        "malformed receipt constraint",
+        "retained external rollback",
+        "exact owner replay"
+      ],
+      "proves": "Actual disposable PostgreSQL prior neutral row survives forward migration and exact replay, malformed source receipt is structurally rejected, external owner row persists and downgrade refuses to erase history.",
+      "limits": "Explicit local disposable proof; no production migration or claimed release.",
+      "source_ids": [
+        "external_source_migration_proof",
+        "external_source_migration",
+        "external_source_snapshot"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/runner_test.exs",
+      "cases": [
+        "Standalone W607 populated migration helper exact anchored ignore classification",
+        "Every ordinary ExUnit test file remains selected and not ignored"
+      ],
+      "proves": "The standalone migration witness is not accidentally rediscovered or silently substituted as an ExUnit test; actual configured load/ignore filters separately retain all ordinary ExUnit tests.",
+      "limits": "Explicit standalone disposable migration execution remains required; filter is not a passing native migration or acceptance receipt.",
+      "source_ids": [
+        "external_source_discovery_filter",
+        "external_source_discovery_test",
+        "external_source_migration_proof"
+      ]
     }
   ],
   "proof_limitations": [
@@ -1896,7 +2146,8 @@
     "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0–4, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
     "WELL-369 has no runtime caller. Its workflow is tested via a fictional dashboard test host; real role, durable change history, error recovery and publication remain WELL-364 concerns. Displayed option order is by stable ID for comparison only.",
     "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt.",
-    "WELL-362 scoped source preparation only. Owner-confirmed development permission does not turn a structural pin into qualified methodology authority; no proprietary questions/mappings enter Git. Actual private version and specialist approval, scoped purpose/Privacy/Locale/E02/P01, owner commit/recovery/report acceptance and release remain distinct. No output is wired into production or any participant route."
+    "WELL-362 scoped source preparation only. Owner-confirmed development permission does not turn a structural pin into qualified methodology authority; no proprietary questions/mappings enter Git. Actual private version and specialist approval, scoped purpose/Privacy/Locale/E02/P01, owner commit/recovery/report acceptance and release remain distinct. No output is wired into production or any participant route.",
+    "WELL-607 external source direct TEST owner operations only. Actual private source is supplied outside Git and hosted CI, verified from independently expected hashes in local isolated proof. No exposure through generic browser metadata or participant eligibility/pin; no real participant consent, clinical meaning, qualified-method approval, native report, production activation or cross-OTP archive guarantee."
   ],
   "follow_up_tickets": []
 }
