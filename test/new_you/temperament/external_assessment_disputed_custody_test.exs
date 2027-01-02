@@ -18,7 +18,7 @@ defmodule NewYou.Temperament.ExternalAssessmentDisputedCustodyTest do
   import NewYou.ExternalAssessmentFixtures, only: [external_fixture: 1, register: 2]
 
   import NewYou.Proof.DeclarationFixtures,
-    only: [rows: 2, contend: 2, contend_at_commit: 2, contend_at_commit: 3]
+    only: [rows: 2, contend: 2, contend_at_commit: 3]
 
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0, uuid: 0]
   require Ash.Query
@@ -304,10 +304,16 @@ defmodule NewYou.Temperament.ExternalAssessmentDisputedCustodyTest do
       assert {:ok, suspended} =
                Ash.update(context.held, %{}, action: :suspend_component, authorize?: false)
 
+      assert suspended.state == :suspended
+      expected = %{context.held | state: :suspended}
+      assert reload(context.right) == expected
+      xmin = right_revision(context.right)
+
       signed = proof(fields(context, %{id: uuid(), last_receipt_id: uuid()}))
       assert @denied = preserve(context, signed)
       assert [context.active] == rows(Attempt, context.p)
-      assert reload(context.right) == suspended
+      assert reload(context.right) == expected
+      assert xmin == right_revision(context.right)
       assert_no_delivery(context.p, context.entry)
     end)
   end
