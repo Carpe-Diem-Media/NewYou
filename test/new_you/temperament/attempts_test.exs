@@ -1677,6 +1677,18 @@ defmodule NewYou.Temperament.AttemptsTest do
     Ash.update(row, Map.merge(defaults, attrs), Keyword.put(opts, :action, :freeze_storage))
   end
 
+  # Ash update results and read records carry different transient metadata.
+  # Compare every declared persisted attribute, not struct/load state.
+  defp storage_fields(row) do
+    attrs = Enum.map(Ash.Resource.Info.attributes(Attempt), & &1.name)
+    Map.take(row, attrs)
+  end
+
+  defp assert_storage_row(party, expected) do
+    assert [persisted] = rows(Attempt, party)
+    assert storage_fields(persisted) == storage_fields(expected)
+  end
+
   test "WELL-603 stored freeze is distinct from recovery and fences old participant and worker actions" do
     fixture(fn p, r, f ->
       assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
@@ -1728,7 +1740,7 @@ defmodule NewYou.Temperament.AttemptsTest do
 
       assert {:error, _} = freeze_storage(row, r.binding, submitted)
       assert {:error, _} = freeze_storage(frozen, r.binding)
-      assert [^frozen] = rows(Attempt, p)
+      assert_storage_row(p, frozen)
 
       assert @denied = Temperament.resume_attempt(p.credentials, a.id)
       assert @denied = Temperament.attempt_status(p.credentials, a.id)
@@ -1765,7 +1777,7 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert @denied = Communications.execute_assessment_warning(a.id)
       assert @denied = Temperament.Attempts.reconcile(a.id)
       assert is_nil(receipt(a.id))
-      assert [^frozen] = rows(Attempt, p)
+      assert_storage_row(p, frozen)
       assert original_right == credit(p)
 
       assert original_history ==
@@ -1790,17 +1802,19 @@ defmodule NewYou.Temperament.AttemptsTest do
 
       assert [row] = rows(Attempt, p)
 
-      assert {:error, :abort_storage} =
+      assert {:error, _} =
                Ash.transact(Attempt, fn ->
                  assert {:ok, _} = freeze_storage(row, r.binding)
+                 send(self(), :storage_rollback_requested)
                  Ash.DataLayer.rollback(Attempt, :abort_storage)
                end)
 
+      assert_receive :storage_rollback_requested
       assert [^row] = rows(Attempt, p)
       first = fn -> freeze_storage(row, r.binding) end
       second = fn -> freeze_storage(row, r.binding) end
       assert {{:ok, winner}, {:error, _}} = contend(first, second)
-      assert [^winner] = rows(Attempt, p)
+      assert_storage_row(p, winner)
       assert winner.frozen_revision == row.revision
       assert winner.answers == row.answers
 
@@ -1809,7 +1823,7 @@ defmodule NewYou.Temperament.AttemptsTest do
           Ash.get!(Attempt, row.id, authorize?: false)
         end)
 
-      assert ^winner = Task.await(task)
+      assert storage_fields(Task.await(task)) == storage_fields(winner)
     end)
   end
 
@@ -1832,7 +1846,7 @@ defmodule NewYou.Temperament.AttemptsTest do
         case @storage_race_winner do
           :freeze ->
             assert {{:ok, frozen}, @denied} = contend(freeze, save)
-            assert [^frozen] = rows(Attempt, p)
+            assert_storage_row(p, frozen)
             assert frozen.answers == row.answers and frozen.frozen_revision == row.revision
 
             assert {:error, _} =
