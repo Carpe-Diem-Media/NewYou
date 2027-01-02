@@ -5,12 +5,12 @@ defmodule NewYou.Temperament.ExternalAssessmentSourceTest do
   alias NewYou.Proof.P805
   alias NewYou.Temperament.{Candidate, CandidatePackage, CandidateReview, PresentedQuestions}
   import NewYou.CandidateFixtures
+  import NewYou.ExternalAssessmentFixtures
   require Ash.Query
 
   @registry :external_assessment_source_receipts
   @invalid {:error, :invalid_candidate}
   @denied {:error, :unavailable}
-  @axes ~w(axis_w axis_x axis_y axis_z)
 
   setup do
     previous = Application.fetch_env(:new_you, @registry)
@@ -185,82 +185,6 @@ defmodule NewYou.Temperament.ExternalAssessmentSourceTest do
 
   defp fixture(fun),
     do: P805.with_credential_fixture(fn -> fun.(with_publisher(parties())) end)
-
-  defp register(subject, author_id) do
-    receipt = subject["receipt"]
-
-    registration = %{
-      author_id: author_id,
-      ticket: "WELL-607",
-      version: subject["version"],
-      candidate_digest: hash(subject),
-      packet_digest: receipt["packet_digest"],
-      method_id: receipt["method_id"],
-      method_version: receipt["method_version"],
-      method_digest: receipt["method_digest"],
-      locale_digests: receipt["locale_digests"]
-    }
-
-    Application.put_env(:new_you, @registry, %{receipt["id"] => registration})
-  end
-
-  defp external_fixture do
-    semantic = Map.new(Enum.zip(~w(o1 o2 o3 o4), @axes))
-    locales = %{"en" => String.duplicate("a", 64), "af" => String.duplicate("b", 64)}
-
-    method = %{
-      id: "fictional_package",
-      version: 1,
-      policy: :equal_unit,
-      axes: @axes,
-      locale_digests: locales,
-      questions: %{"q1" => semantic}
-    }
-
-    question = %{
-      "weight" => 1,
-      "options" =>
-        Map.new(semantic, fn {id, axis} ->
-          {id, %{"weight" => 1, "meaning" => id, "contributions" => %{axis => 1}}}
-        end)
-    }
-
-    localized = fn label ->
-      %{
-        "q1" => %{
-          "text" => label,
-          "options" =>
-            Map.new(semantic, fn {id, _axis} ->
-              {id, %{"text" => label <> " " <> id, "meaning" => id}}
-            end)
-        }
-      }
-    end
-
-    subject = %{
-      "source" => "external-test-v1",
-      "requirements" => ~w(methodology content en af editorial),
-      "version" => 1,
-      "policy" => %{"kind" => "equal-unit-v1", "axes" => @axes},
-      "scored" => ["q1"],
-      "questions" => %{"q1" => question},
-      "en" => localized.("Fictional external prompt EN"),
-      "af" => localized.("Fictional external prompt AF"),
-      "tie_breaks" => [],
-      "distance_thresholds" => [],
-      "receipt" => %{
-        "id" => "fictional_source_receipt",
-        "ticket" => "WELL-607",
-        "packet_digest" => String.duplicate("c", 64),
-        "method_id" => method.id,
-        "method_version" => method.version,
-        "method_digest" => hash(method),
-        "locale_digests" => locales
-      }
-    }
-
-    {subject, method}
-  end
 
   defp stages(binding) do
     results =
