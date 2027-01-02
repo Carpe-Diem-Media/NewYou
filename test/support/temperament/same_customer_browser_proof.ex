@@ -649,6 +649,8 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
           {^ref, :failed} ->
             assert_receive {:DOWN, ^owner_monitor, :process, ^owner, :normal}, 10_000
+            assert wait_fixture(System.monotonic_time(:millisecond) + 8_000)
+            cleanup_profile(profile, baseline)
             flunk("owned Chromium startup failed after scoped cleanup")
         after
           25_000 -> flunk("owned Chromium did not reach ready")
@@ -821,7 +823,7 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
   defp record_failure({category, count, cleanup}) do
     IO.puts(
-      "W600 browser failure stage=#{category} frames=#{count} child=#{cleanup} owned_group=confirmed"
+      "W600 browser failure stage=#{category} frames=#{count} child=#{cleanup} owned_cleanup=confirmed"
     )
   end
 
