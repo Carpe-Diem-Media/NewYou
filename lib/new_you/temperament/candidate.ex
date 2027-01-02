@@ -16,8 +16,21 @@ defmodule NewYou.Temperament.Candidate do
       check_constraint :subject, "candidate_subject",
         check: """
         digest ~ '^[a-f0-9]{64}$' AND
-        (subject->>'source' = 'neutral-test-v1' AND subject->'version' = to_jsonb(version)
-         AND jsonb_typeof(subject->'en') = 'object' AND jsonb_typeof(subject->'af') = 'object') IS TRUE
+        (subject->'version' = to_jsonb(version)
+         AND jsonb_typeof(subject->'en') = 'object' AND jsonb_typeof(subject->'af') = 'object'
+         AND (subject->>'source' = 'neutral-test-v1'
+              OR (subject->>'source' = 'external-test-v1'
+                  AND jsonb_typeof(subject->'receipt') = 'object'
+                  AND subject->'receipt'->>'ticket' = 'WELL-607'
+                  AND subject->'receipt'->>'id' ~ '^[a-z][a-z0-9_-]{0,47}$'
+                  AND subject->'receipt'->>'method_id' ~ '^[a-z][a-z0-9_-]{0,47}$'
+                  AND jsonb_typeof(subject->'receipt'->'method_version') = 'number'
+                  AND subject->'receipt'->>'method_version' ~ '^[1-9][0-9]{0,9}$'
+                  AND jsonb_typeof(subject->'receipt'->'locale_digests') = 'object'
+                  AND subject->'receipt'->'locale_digests'->>'en' ~ '^[a-f0-9]{64}$'
+                  AND subject->'receipt'->'locale_digests'->>'af' ~ '^[a-f0-9]{64}$'
+                  AND subject->'receipt'->>'packet_digest' ~ '^[a-f0-9]{64}$'
+                  AND subject->'receipt'->>'method_digest' ~ '^[a-f0-9]{64}$'))) IS TRUE
         """
     end
   end
