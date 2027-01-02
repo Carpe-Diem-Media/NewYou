@@ -583,6 +583,60 @@ if Mix.env() == :test do
       end
     end
 
+    # Separate external technical authority, never the generic neutral
+    # certificate or a participant selected flag. Initial preserve is a
+    # one-way marker for a live current claimed saved attempt only.
+    @doc false
+    def preserve_external_attempt(evidence) do
+      case ExternalAssessmentParticipant.technical_authority(evidence) do
+        {:ok, _} -> transaction(fn -> preserve_external_locked(evidence) end)
+        _ -> @denied
+      end
+    end
+
+    defp preserve_external_locked(evidence) do
+      with {:ok, fields} <- ExternalAssessmentParticipant.technical_authority(evidence),
+           {:ok, row, binding, at, right} <- locked_source(fields.attempt_id, {:external, :post}),
+           true <- ExternalAssessmentParticipant.technical_matches?(fields, row, binding, right),
+           :ok <- mark_external_preserved(row, at),
+           :ok <- preserved_external_authority(evidence, fields, row, binding, right) do
+        %{state: :recovery_required}
+      else
+        _ -> @denied
+      end
+    end
+
+    # Existing exact stable tuple is the replay identity. The marker is not a
+    # new event ledger or remedy. A previously preserved row never writes again.
+    defp mark_external_preserved(%{recovery_required: true}, _), do: :ok
+
+    defp mark_external_preserved(%{recovery_required: false} = row, at) do
+      with true <- DateTime.before?(at, row.deadline),
+           {:ok, _} <- Ash.update(row, %{}, action: :preserve, authorize?: false) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    # Re-read the actual locked post-effect row and original held claim. A
+    # failed current receipt/source/purpose check or elapsed initial deadline
+    # aborts the owner transaction; a historical current replay is read-only.
+    defp preserved_external_authority(evidence, fields, row, binding, original_right) do
+      with {:ok, %{recovery_required: true} = preserved, ^binding, _, right} <-
+             locked_source(row.id, {:external, :post}),
+           true <-
+             ExternalAssessmentParticipant.technical_matches?(fields, preserved, binding, right),
+           true <- expiry_identity(preserved) == expiry_identity(row),
+           true <- right_identity(right) == right_identity(original_right),
+           {:ok, ^fields} <- ExternalAssessmentParticipant.technical_authority(evidence),
+           true <- row.recovery_required or DateTime.before?(now(), row.deadline) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
     defp claim_source(row) do
       Entitlements.locked_attempt_claim(
         row.purchase_id,

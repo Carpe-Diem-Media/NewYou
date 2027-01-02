@@ -52,6 +52,15 @@ defmodule NewYou.Temperament do
             {:ok, :expired} | {:error, :unavailable}
     defdelegate expire_external_attempt(credentials, id), to: NewYou.Temperament.Attempts
 
+    @doc """
+    Preserve the exact claimed external TEST attempt on independently signed
+    synthetic technical failure while current and unfinished. This scoped
+    hold cannot extend its deadline, release its right, reopen an attempt or
+    authorize a remedy. A current exact preserved replay is read-only.
+    """
+    @spec preserve_external_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate preserve_external_attempt(evidence), to: NewYou.Temperament.Attempts
+
     @doc "Resume the dedicated external TEST attempt under the same current authority."
     @spec resume_external_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate resume_external_attempt(credentials, id),
