@@ -81,6 +81,18 @@ if Mix.env() == :test do
       end
     end
 
+    @doc "Read exact chosen external labels only within the already authorized owning attempt."
+    def review_external(candidate, binding, row, right) do
+      with true <- is_map(row.answers) and map_size(row.answers) in 1..128,
+           {:ok, questions} <- render_external(candidate, binding, row, right),
+           true <- length(questions) == map_size(row.answers),
+           {:ok, rows} <- selection(questions, row.answers) do
+        {:ok, Enum.reverse(rows)}
+      else
+        _ -> @unavailable
+      end
+    end
+
     @doc "Project only the ordered fictional question and selected choice labels."
     @spec review(term(), term(), term(), term()) ::
             {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}

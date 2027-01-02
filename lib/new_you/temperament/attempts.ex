@@ -265,6 +265,133 @@ if Mix.env() == :test do
 
     defp eligible_delivery_state(_, _), do: @denied
 
+    @doc "Fixed external TEST journey discovery. No caller-selected source or delivery ID."
+    def external_participant_assessment(credentials, locale, view) when locale in ["en", "af"] do
+      if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) do
+        Repo.without_query_telemetry(fn -> external_discover(credentials, locale, view) end)
+      else
+        @denied
+      end
+    end
+
+    def external_participant_assessment(_, _, _), do: @denied
+
+    @doc "Read the current complete saved external revision for explicit final confirmation."
+    def external_participant_review(credentials, locale, id, revision)
+        when locale in ["en", "af"] and is_integer(revision) and revision >= 0 do
+      if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and uuid?(id) do
+        current(id, {:external, {{:journey_review, locale, revision}, credentials}})
+      else
+        @denied
+      end
+    end
+
+    def external_participant_review(_, _, _, _), do: @denied
+
+    @doc "Re-read committed external accepted-pending with the exact original cutoff."
+    def external_participant_pending(credentials, locale, {:screen, id})
+        when locale in ["en", "af"] do
+      if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and uuid?(id) do
+        current(id, {:external, {{:journey_pending, locale}, credentials}})
+      else
+        @denied
+      end
+    end
+
+    def external_participant_pending(_, _, _), do: @denied
+
+    defp external_discover(credentials, locale, view) do
+      with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, reference} <- ExternalAssessmentParticipant.journey_reference(recipient, locale),
+           {:ok, selected} <- external_journey_id(reference, locale) do
+        external_journey_view(credentials, locale, view, reference, selected)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_journey_id(
+           %{
+             recipient_id: recipient,
+             purchase_id: purchase,
+             right_id: right,
+             binding: %{id: candidate}
+           },
+           locale
+         ) do
+      Attempt
+      |> Ash.Query.filter(
+        recipient_id == ^recipient and purchase_id == ^purchase and right_id == ^right and
+          candidate_id == ^candidate and locale == ^locale and state in [:active, :delivered]
+      )
+      |> Ash.Query.select([:id, :state, :delivery_id])
+      |> Ash.Query.limit(2)
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp external_journey_view(credentials, locale, view, _, %{id: id, state: :active})
+         when view in [:home, :screen] or view == {:screen, id} do
+      case external_screen(credentials, id) do
+        {:ok, %{locale: ^locale, state: :editing}} when view == :home ->
+          {:ok, %{state: :continue}}
+
+        {:ok, %{locale: ^locale, state: :editing} = screen} ->
+          {:ok, screen}
+
+        _ ->
+          external_participant_pending(credentials, locale, {:screen, id})
+      end
+    end
+
+    defp external_journey_view(credentials, locale, view, _, %{
+           id: id,
+           state: :delivered,
+           delivery_id: delivery
+         })
+         when view in [:home, :screen] or view == {:screen, id} do
+      case read_external_delivered_report(credentials, delivery) do
+        {:ok, %{state: :available, locale: ^locale, sections: sections, generated_on: generated}} ->
+          if view == :home,
+            do: {:ok, %{state: :available, id: id}},
+            else:
+              {:ok,
+               %{
+                 state: :available,
+                 id: id,
+                 locale: locale,
+                 sections: sections,
+                 generated_on: generated
+               }}
+
+        _ ->
+          @denied
+      end
+    end
+
+    defp external_journey_view(credentials, locale, :home, %{purchase_id: purchase}, nil) do
+      # The receipt is only selection. Check the actual current unclaimed
+      # original right and source in the normal owning lock order, no writes.
+      with {:ok, ^purchase} <- Entitlements.assessment_purchase(credentials),
+           {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, request} <- ExternalAssessmentParticipant.request(recipient, purchase, locale) do
+        transaction(fn -> external_start_projection(credentials, request) end)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_journey_view(_, _, _, _, _), do: @denied
+
+    defp external_start_projection(credentials, request) do
+      with {:ok, %{claim_id: nil} = right} <-
+             Entitlements.locked_attempt_source(request.purchase_id),
+           {:ok, nil, _} <- start_admission(credentials, request, right, :external) do
+        %{state: :start}
+      else
+        _ -> @denied
+      end
+    end
+
     def participant_assessment(credentials, locale, view)
         when locale in ["en", "af"] and view in [:home, :screen] do
       if credentials?(credentials),
@@ -772,6 +899,35 @@ if Mix.env() == :test do
     defp perform({:external, {:status, _}}, row, binding, at, right) do
       if open?(row, at) and right.claim_id == row.claim_id, do: view(row, binding), else: @denied
     end
+
+    defp perform(
+           {:external, {{:journey_review, locale, revision}, credentials}},
+           row,
+           binding,
+           at,
+           right
+         ) do
+      if row.locale == locale and open?(row, at),
+        do:
+          Submissions.review_external(row, binding, right, revision, fn ->
+            external_submission_authority(credentials, row, binding)
+          end),
+        else: @denied
+    end
+
+    defp perform(
+           {:external, {{:journey_pending, locale}, credentials}},
+           %{locale: locale} = row,
+           binding,
+           _,
+           right
+         ),
+         do:
+           Submissions.pending_external(row, binding, right, fn ->
+             external_submission_authority(credentials, row, binding)
+           end)
+
+    defp perform({:external, {{:journey_pending, _}, _}}, _, _, _, _), do: @denied
 
     defp perform({:external, {{:submit, input}, credentials}}, row, binding, _, right),
       do:

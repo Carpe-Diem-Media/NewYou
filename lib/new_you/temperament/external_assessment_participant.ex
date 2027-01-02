@@ -36,6 +36,20 @@ if Mix.env() == :test do
     end
 
     @doc """
+    Resolve only the minimal original reference for the fixed TEST journey.
+    This is discovery, not current owner authority or report access.
+    """
+    def journey_reference(recipient, locale) do
+      case receipt(recipient) do
+        {:ok, %{locale: ^locale} = entry} ->
+          {:ok, Map.take(entry, [:recipient_id, :purchase_id, :right_id, :binding])}
+
+        _ ->
+          @denied
+      end
+    end
+
+    @doc """
     Match the actual owning right and published candidate to the exact local
     recipient receipt. The caller must hold original purchase and publication
     authority locks and recheck Identity/Privacy before any effect.

@@ -35,6 +35,9 @@ if Mix.env() == :test do
       }
     }
 
+    @doc "Exact existing approved report wording, reused without introducing new advice."
+    def wording(locale, key), do: get_in(@copy, [locale, key])
+
     @notices [:pending, :ready, :unavailable]
     @readouts [:readout, :ambiguous_readout]
 

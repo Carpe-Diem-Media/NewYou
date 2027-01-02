@@ -102,6 +102,18 @@ defmodule NewYou.Temperament do
     defdelegate read_external_delivered_report(credentials, delivery_id),
       to: NewYou.Temperament.Attempts
 
+    @doc "Discover the fixed external TEST journey using only its registered current original source."
+    defdelegate external_participant_assessment(credentials, locale, view),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Read only the current complete saved external revision under the exact owning receipt."
+    defdelegate external_participant_review(credentials, locale, id, revision),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Observe actual committed external accepted-pending without generating any result."
+    defdelegate external_participant_pending(credentials, locale, view),
+      to: NewYou.Temperament.Attempts
+
     @doc "Read the caller's current TEST attempt with its original publication pin."
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts
