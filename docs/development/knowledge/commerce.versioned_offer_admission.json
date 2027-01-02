@@ -12,7 +12,7 @@
     "WELL-623"
   ],
   "implementation_revision": {
-    "git_sha": "55b5183fd47e7dd3031ab3910b6fed81a8d4ff40",
+    "git_sha": "5f4832e99e00de993afbae4d2f9cb3170134bcc0",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-617 distinguishes verify-only proof of an already delivered full-pin accepted cutoff from new active-only cutoff recording. No ordinary refund bypass or new acceptance on a historic delivered row. WELL-623 exercises actual native-origin completed fictional TEST delivery and original consumption on the existing Commerce owner annual purchase boundary, exact Johannesburg leap clamp, independent Plan-only and unused ordinary credit cap, unavailable native history failure-closed and both real competing payable product orders. No new runtime path, actual provider/Premium or completed parent W378 acceptance. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1406,7 +1406,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "credit_resource",
@@ -1424,7 +1424,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "delivery_resource",

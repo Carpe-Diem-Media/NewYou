@@ -6,7 +6,7 @@
     "WELL-611"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "git_sha": "5f4832e99e00de993afbae4d2f9cb3170134bcc0",
     "semantics": "Scoped FP-004 VS-01-T03/WELL-348 native browser preparation on W608 Health owner. Pre-admitted synthetic exact source only, encrypted intent, neutral EN/AF fixture labels, authenticated current save/resume. No actual approved notice/legal wording, consent, real Health activation or full WELL-348. Add actual HTTP Bandit stop detector with unsanitized control; no claim about pre-Plug request-start metadata. Chrome empty denied document may use internal page URL; proof checks exact HTTP response URL and no protected DOM while asserting successful document path. Browser proof uses actual native self-form navigation and exact resubmission under restrictive CSP; blocked script connect negative control and previously authorized independent-device back after withdrawal. W611 strict TEST route inventory retains all prior exact endpoint tuples and adds only reviewed Health fixture GET/show and POST/submit; no change to runtime routes or authority. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "Health",
@@ -619,7 +619,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "session",
@@ -691,7 +691,7 @@
       "id": "selector",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def health_fixture_purchase",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "controller",

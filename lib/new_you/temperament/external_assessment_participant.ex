@@ -250,56 +250,71 @@ if Mix.env() == :test do
 
     @doc "Match the exact saved claim/operation/revision/deadline and live external source."
     @spec technical_matches?(term(), term(), term(), term()) :: boolean()
-    def technical_matches?(
-          %{
-            attempt_id: id,
-            claim_id: claim,
-            attempt_operation_id: operation,
-            revision: revision,
-            deadline_us: deadline,
-            recipient_receipt: %{
-              recipient_id: recipient,
-              purchase_id: purchase,
-              payment_id: payment,
-              right_id: credit,
-              author_id: author,
-              binding: binding,
-              locale: locale
-            }
-          },
-          %{
-            id: id,
-            claim_id: claim,
-            operation_id: operation,
-            revision: revision,
-            recipient_id: recipient,
-            purchase_id: purchase,
-            right_id: credit,
-            author_id: author,
-            candidate_id: candidate,
-            locale: locale,
-            state: :active,
-            accepted_at: nil,
-            delivery_id: nil,
-            started_scoring_at: %DateTime{},
-            deadline: %DateTime{} = deadline_at,
-            answers: answers
-          },
-          %{id: candidate} = binding,
-          %{
-            id: credit,
-            recipient_id: recipient,
-            purchase_id: purchase,
-            payment_id: payment,
-            claim_id: claim,
-            state: :held_unconsumed,
-            consumed_delivery_id: nil
-          }
-        )
-        when is_binary(claim) and is_map(answers) and map_size(answers) > 0,
-        do: DateTime.to_unix(deadline_at, :microsecond) == deadline
+    def technical_matches?(fields, row, binding, %{state: :held_unconsumed} = right),
+      do: technical_tuple_matches?(fields, row, binding, right)
 
     def technical_matches?(_, _, _, _), do: false
+
+    @doc "Separate suspended-only exact original technical custody matcher."
+    def disputed_technical_matches?(
+          fields,
+          row,
+          binding,
+          %{state: :suspended, consumed_at: nil} = right
+        ),
+        do: technical_tuple_matches?(fields, row, binding, right)
+
+    def disputed_technical_matches?(_, _, _, _), do: false
+
+    defp technical_tuple_matches?(
+           %{
+             attempt_id: id,
+             claim_id: claim,
+             attempt_operation_id: operation,
+             revision: revision,
+             deadline_us: deadline,
+             recipient_receipt: %{
+               recipient_id: recipient,
+               purchase_id: purchase,
+               payment_id: payment,
+               right_id: credit,
+               author_id: author,
+               binding: binding,
+               locale: locale
+             }
+           },
+           %{
+             id: id,
+             claim_id: claim,
+             operation_id: operation,
+             revision: revision,
+             recipient_id: recipient,
+             purchase_id: purchase,
+             right_id: credit,
+             author_id: author,
+             candidate_id: candidate,
+             locale: locale,
+             state: :active,
+             accepted_at: nil,
+             delivery_id: nil,
+             started_scoring_at: %DateTime{},
+             deadline: %DateTime{} = deadline_at,
+             answers: answers
+           },
+           %{id: candidate} = binding,
+           %{
+             id: credit,
+             recipient_id: recipient,
+             purchase_id: purchase,
+             payment_id: payment,
+             claim_id: claim,
+             consumed_delivery_id: nil
+           }
+         )
+         when is_binary(claim) and is_map(answers) and map_size(answers) > 0,
+         do: DateTime.to_unix(deadline_at, :microsecond) == deadline
+
+    defp technical_tuple_matches?(_, _, _, _), do: false
 
     @doc "Verify only the distinct bounded signed technical custody evidence for one exact owed refund."
     @spec owed_technical_authority(term()) :: {:ok, map()} | {:error, :unavailable}
@@ -332,6 +347,63 @@ if Mix.env() == :test do
     end
 
     def owed_technical_authority(_), do: @denied
+
+    @doc "Verify distinct bounded synthetic custody evidence pinned to the sole initial acknowledged contested dispute."
+    @spec disputed_technical_authority(term()) :: {:ok, map()} | {:error, :unavailable}
+    def disputed_technical_authority(
+          %NewYou.Proof.PlanPaymentObservation{
+            fields:
+              %{
+                scope: :external_assessment_disputed_technical_failure,
+                failure_operation: :external_progress_unavailable,
+                attempt_id: id,
+                claim_id: claim,
+                attempt_operation_id: operation,
+                revision: revision,
+                deadline_us: deadline,
+                recipient_receipt: %{recipient_id: recipient} = entry,
+                dispute_case_id: case_id,
+                dispute_receipt_id: receipt_id,
+                reconcile_version: 1,
+                effect_version: 1
+              } = fields
+          } = evidence
+        )
+        when map_size(fields) == 12 do
+      with true <- valid_technical_pin?(id, claim, operation, revision, deadline),
+           true <- uuid?(case_id) and uuid?(receipt_id),
+           true <- valid?(entry, recipient),
+           {:ok, ^entry} <- receipt(recipient),
+           {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
+        {:ok, fields}
+      else
+        _ -> @denied
+      end
+    end
+
+    def disputed_technical_authority(_), do: @denied
+
+    @doc "Separate suspended original source pin: no ordinary exercise or delivery eligibility."
+    def disputed_custody_allowed?(
+          candidate,
+          binding,
+          %{
+            state: :active,
+            accepted_at: nil,
+            delivery_id: nil,
+            claim_id: claim,
+            locale: locale,
+            started_scoring_at: %DateTime{},
+            answers: answers
+          } = row,
+          %{state: :suspended, claim_id: claim, consumed_delivery_id: nil, consumed_at: nil} =
+            right
+        )
+        when is_binary(claim) and is_map(answers) and map_size(answers) > 0 do
+      same_attempt_right?(row, right) and matching_receipt?(candidate, binding, right, locale)
+    end
+
+    def disputed_custody_allowed?(_, _, _, _), do: false
 
     @doc "Verify the exact bounded signed local terminal-reconciliation worker fixture."
     @spec terminal_authority(term()) :: {:ok, map()} | {:error, :unavailable}

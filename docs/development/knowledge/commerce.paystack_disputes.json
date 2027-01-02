@@ -6,11 +6,12 @@
     "WELL-195",
     "WELL-262",
     "WELL-259",
-    "WELL-617"
+    "WELL-617",
+    "WELL-637"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
-    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit. WELL-617 preserves the same original immutable consumed receipt when exact provider-qualified synthetic dispute suspends, restores or ends the right. No restoration to unused or new delivery anchor. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
+    "git_sha": "e3ff5a336235b8634a7da58c28c41eaa1b6202f2",
+    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit. WELL-617 preserves the same original immutable consumed receipt when exact provider-qualified synthetic dispute suspends, restores or ends the right. No restoration to unused or new delivery anchor. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure. WELL-637 adds separate bounded unmounted TEST external technical custody during one positively acknowledged initial contested original TEST Assessment-only payment dispute. Exact unique primary verified qualified success collection and original accepted assessment terms, exact first create webhook fully matched amount/currency/reference/transaction and qualified applied receipt version1, exact unique contested case reconcile/effect/ack version1 and no other receipt/case/read lineage/refund/local dispute/synthetic correction/ambiguous observation. Actual original reconciled suspended unconsumed claim; distinct signed stable original saved unaccepted attempt/claim/revision/start operation/deadline/current registered source and case/receipt/version. Separate suspended-only publication pin and matcher; ordinary held exercise/consumed delivery/terminal/owed gates unchanged. Current authorized worker Identity/Privacy, first marker strictly before deadline and final current exact restriction/right/row/source/clock check; current same qualifying generation read-only replay including after deadline. No generic suspended/aggregate :suspend, other cause/late first, no new right or exercise/reopen/release/consume/refund/closure/credit/cutoff/report/history or clinical/production/real provider/remedy. Actual TEST known dispute admission versus ordinary preservation independent native commit orders, then actual separate top-level qualified receipt and acknowledgement (not claimed atomic or ack-race), actual preack and postack, partial/unknown/bare/accepted/other case/restored/lost and authority negatives, natural cutoff/rollback/fresh BEAM proof source pending current execution. No full W341."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -268,6 +269,35 @@
         "audit",
         "audit_writer"
       ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureDisputeCustody",
+      "function": "acknowledged_assessment_locked",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Exact original purchase/payment/case/last receipt UUIDs"
+      ],
+      "returns": [
+        "{:ok, exact positive custody pins}",
+        "{:error, :dispute_unavailable}"
+      ],
+      "side_effects": [
+        "Read-only current positively admitted original TEST dispute provenance; no provider or right effect."
+      ],
+      "caller_constraints": [
+        "Dedicated TEST positive custody only, unique actual initial full-payment contested receipt and owner acknowledgment, exact suspended unconsumed original claim, no competing correction; current exact source and worker Identity/Privacy; no generic exercise or remedy."
+      ],
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "persistence": [
@@ -497,6 +527,19 @@
         "entitlements",
         "plan_right"
       ]
+    },
+    {
+      "summary": "WELL-637 adds separate bounded unmounted TEST external technical custody during one positively acknowledged initial contested original TEST Assessment-only payment dispute. Exact unique primary verified qualified success collection and original accepted assessment terms, exact first create webhook fully matched amount/currency/reference/transaction and qualified applied receipt version1, exact unique contested case reconcile/effect/ack version1 and no other receipt/case/read lineage/refund/local dispute/synthetic correction/ambiguous observation. Actual original reconciled suspended unconsumed claim; distinct signed stable original saved unaccepted attempt/claim/revision/start operation/deadline/current registered source and case/receipt/version. Separate suspended-only publication pin and matcher; ordinary held exercise/consumed delivery/terminal/owed gates unchanged. Current authorized worker Identity/Privacy, first marker strictly before deadline and final current exact restriction/right/row/source/clock check; current same qualifying generation read-only replay including after deadline. No generic suspended/aggregate :suspend, other cause/late first, no new right or exercise/reopen/release/consume/refund/closure/credit/cutoff/report/history or clinical/production/real provider/remedy. Actual TEST known dispute admission versus ordinary preservation independent native commit orders, then actual separate top-level qualified receipt and acknowledgement (not claimed atomic or ack-race), actual preack and postack, partial/unknown/bare/accepted/other case/restored/lost and authority negatives, natural cutoff/rollback/fresh BEAM proof source pending current execution. No full W341.",
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "concurrency": [
@@ -721,6 +764,26 @@
         "decoder",
         "audit_writer"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/external_assessment_disputed_custody_test.exs",
+      "cases": [
+        "WELL-637 initial acknowledged contested custody EN/AF, actual preack E suspension deny, late first and exact read-only current replay",
+        "Actual partial/unknown/bare/new case/prior accepted/restore/loss and source/Privacy negatives",
+        "Actual known admission vs ordinary preserve independent orders then separate actual qualified suspension; true natural owner/marker lock deadline, outer rollback/independent retry, fresh physical pre/post loss"
+      ],
+      "proves": "Bounded existing one-way technical marker during exact positively qualified sole current initial TEST dispute, no generic access/new benefit and immutable original claim/work/source and no delivery/cutoff.",
+      "limits": "WELL-637 scoped TEST proof source only, current actual scoped and protected evidence required. Known admission contention and subsequent separate actual acknowledgement are distinct; no claim of actual acknowledgment order in the same transaction or real provider authority. Other dispute generations, late-first, restoration/reopening, real remedy and full W341/production remain separate.",
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "safe_extensions": [
@@ -832,7 +895,8 @@
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
     "This descriptive map does not certify current source or replace independent review.",
     "Only synthetic TEST enables the audited attention read and manual Dashboard direction. No outbound evidence builder, genuine DEV reception or production activation.",
-    "WELL-262 composes Commerce-qualified synthetic Plan payments with the controlled TEST dispute lifecycle. Receipts are persisted at the receipt boundary, not through signed Paystack ingress, and no provider stage is qualified."
+    "WELL-262 composes Commerce-qualified synthetic Plan payments with the controlled TEST dispute lifecycle. Receipts are persisted at the receipt boundary, not through signed Paystack ingress, and no provider stage is qualified.",
+    "WELL-637 scoped TEST proof source only, current actual scoped and protected evidence required. Known admission contention and subsequent separate actual acknowledgement are distinct; no claim of actual acknowledgment order in the same transaction or real provider authority. Other dispute generations, late-first, restoration/reopening, real remedy and full W341/production remain separate."
   ],
   "follow_up_tickets": [
     "WELL-260"
@@ -890,7 +954,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "tests",
@@ -1083,6 +1147,54 @@
       "path": "lib/new_you/commerce/paystack_response.ex",
       "symbol": "NewYou.Commerce.PaystackResponse",
       "sha256": "b6cfc37358c39eec557e8258b4ab7d1db57144794b7d6d41bd8f050ae8ca91cc"
+    },
+    {
+      "id": "disputed_custody_commerce",
+      "path": "test/support/commerce/fixture_dispute_custody.ex",
+      "symbol": "def acknowledged_assessment_locked",
+      "sha256": "3a99188862f5f08397dd0e2320539fbd2417e4574f960e42e3ecef37d8d486e2"
+    },
+    {
+      "id": "disputed_custody_right",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_external_disputed_claim",
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
+    },
+    {
+      "id": "disputed_custody_domain",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate preserve_external_disputed_attempt",
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
+    },
+    {
+      "id": "disputed_custody_owner",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "defp preserve_external_disputed_locked",
+      "sha256": "704b7d7d39704f6fbba4dcf2523a477e405d89320433172600e167419a88c50f"
+    },
+    {
+      "id": "disputed_custody_authority",
+      "path": "lib/new_you/temperament/external_assessment_participant.ex",
+      "symbol": "def disputed_technical_authority",
+      "sha256": "074f453f70dd1347f68074ce8c61fdf70b09bd023baf1aec06d1fc751550bc3a"
+    },
+    {
+      "id": "disputed_custody_publication",
+      "path": "lib/new_you/temperament/publications.ex",
+      "symbol": "def pinned_external_disputed_custody",
+      "sha256": "bb29d781437643cc77ca85f7c7e2589acf02f29bca6a48d75cc1aea2a895e1a9"
+    },
+    {
+      "id": "disputed_custody_tests",
+      "path": "test/new_you/temperament/external_assessment_disputed_custody_test.exs",
+      "symbol": "WELL-637 exact first acknowledged contested dispute custody",
+      "sha256": "bcd4382392a372ac5a16f208f4d1a2b0402175233c43c72b0f7961ecf2c853cb"
+    },
+    {
+      "id": "disputed_custody_restart",
+      "path": "test/proof/well637_external_disputed_restart.exs",
+      "symbol": "defmodule NewYou.Proof.Well637ExternalDisputedRestart",
+      "sha256": "a611ad41ead8da7f81e302e23d283584767684548f971c2b2ce842a36277c701"
     }
   ]
 }

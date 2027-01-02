@@ -746,6 +746,58 @@ if Mix.env() == :test do
       end
     end
 
+    # A distinct acknowledged suspended dispute is custody, never exercise.
+    @doc false
+    def preserve_external_disputed_attempt(evidence) do
+      case ExternalAssessmentParticipant.disputed_technical_authority(evidence) do
+        {:ok, _} -> transaction(fn -> preserve_external_disputed_locked(evidence) end)
+        _ -> @denied
+      end
+    end
+
+    defp preserve_external_disputed_locked(evidence) do
+      with {:ok, fields} <- ExternalAssessmentParticipant.disputed_technical_authority(evidence),
+           {:ok, row, binding, at, right, restriction} <- external_disputed_source(fields),
+           :ok <- mark_external_preserved(row, at),
+           {:ok, %{recovery_required: true} = preserved, ^binding, _, ^right, ^restriction} <-
+             external_disputed_source(fields),
+           true <- expiry_identity(preserved) == expiry_identity(row),
+           {:ok, ^fields} <- ExternalAssessmentParticipant.disputed_technical_authority(evidence),
+           true <- row.recovery_required or DateTime.before?(now(), row.deadline) do
+        %{state: :recovery_required}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_disputed_source(fields) do
+      entry = fields.recipient_receipt
+      expected = {entry.recipient_id, entry.right_id, fields.claim_id, entry.payment_id}
+
+      with {:ok, original} <- Ash.get(Attempt, fields.attempt_id, authorize?: false),
+           true <- original.purchase_id == entry.purchase_id,
+           {:ok, right, restriction} <-
+             Entitlements.locked_external_disputed_claim(
+               entry.purchase_id,
+               expected,
+               fields.dispute_case_id,
+               fields.dispute_receipt_id
+             ),
+           {:ok, row, binding, at} <-
+             authorized_row(original, {:external_disputed_custody, :post}, right),
+           true <-
+             ExternalAssessmentParticipant.disputed_technical_matches?(
+               fields,
+               row,
+               binding,
+               right
+             ) do
+        {:ok, row, binding, at, right, restriction}
+      else
+        _ -> @denied
+      end
+    end
+
     # A positively qualified staff settlement is required, not generic
     # obsolete status or a participant-supplied terminal flag.
     @doc false
@@ -1083,10 +1135,15 @@ if Mix.env() == :test do
       end
     end
 
+    defp operation_pin(row, {:external_disputed_custody, :post}, right),
+      do: Publications.pinned_external_disputed_custody(row, right)
+
     defp operation_pin(row, {:external, _}, right),
       do: Publications.pinned_external_attempt(row, right)
 
     defp operation_pin(row, _, _right), do: Publications.pinned(row)
+
+    defp access({:external_disputed_custody, :post}, id), do: access(:post, id)
 
     defp access({:external, operation}, id), do: access(operation, id)
 

@@ -71,6 +71,10 @@ defmodule NewYou.Temperament do
     @spec preserve_external_owed_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate preserve_external_owed_attempt(evidence), to: NewYou.Temperament.Attempts
 
+    @doc "Preserve exact original suspended external TEST technical custody during one acknowledged contested dispute; no exercise, remedy or reopening."
+    @spec preserve_external_disputed_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate preserve_external_disputed_attempt(evidence), to: NewYou.Temperament.Attempts
+
     @doc """
     Close only the exact preserved external TEST obligation after qualified,
     acknowledged original local staff component settlement. Read-only exact
