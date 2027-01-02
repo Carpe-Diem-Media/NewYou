@@ -137,6 +137,123 @@ defmodule NewYou.Temperament.SelectedDeclarationDeliveryTest do
     end
   end
 
+  for origin <- [:self_reported, :book_derived], source <- [:neutral, :external] do
+    test "WELL-636 #{origin} original bundle selection unchanged through its own #{source} digital delivery" do
+      P805.with_credential_fixture(fn ->
+        p = verified_party()
+        assert [] == rows(Commerce.Purchase, p)
+        assert [] == rows(PlanRight, p)
+        assert [] == rows(Declaration, p)
+        assert [] == rows(ProfileSelection, p)
+
+        assert is_nil(
+                 Ash.get!(AssessmentCreditEvidence, p.account_id,
+                   authorize?: false,
+                   error?: false
+                 )
+               )
+
+        assert is_nil(
+                 Ash.get!(AssessmentDeliveryEvidence, p.account_id,
+                   authorize?: false,
+                   error?: false
+                 )
+               )
+
+        assert :ok = OfferFixtures.establish_clear_eligibility(p)
+        baseline = original_clear_basis(p)
+
+        # One actual paid bundle is both the declaration's Plan source and
+        # the only subsequent digital Assessment source. The existing actual
+        # checkout choreography preserves the already-established baseline.
+        with_later_bundle(p, fn paid ->
+          next = prepare_same_bundle(p, paid, baseline, unquote(origin), unquote(source))
+          assert_chosen(next)
+          assert_wrong_source(next)
+          assert_pre_digital_bundle(next, baseline)
+
+          assert :ok =
+                   SyntheticSuppression.allow_attempts(
+                     proof(%{scope: :allow_attempts, subject_id: p.account_id})
+                   )
+
+          assert_pre_digital_bundle(next, baseline)
+          assert_chosen(next)
+          {attempt, raw} = recover_result(next)
+          report = prepare_report(next, next.fixture, attempt, raw)
+          deliver_and_read(next, attempt, raw, report)
+        end)
+      end)
+    end
+  end
+
+  defp prepare_same_bundle(p, paid, baseline, origin, source) do
+    assert paid.recipient == p
+    refute paid.payer.account_id == p.account_id
+    assert original_clear_basis(p) == baseline
+    rights = rows(PlanRight, p)
+    assert length(rights) == 2
+    assert Enum.all?(rights, &(&1.purchase_id == paid.accepted.purchase_id))
+
+    assert Enum.all?(
+             rights,
+             &(&1.payment_id == paid.payment.id and &1.recipient_id == p.account_id)
+           )
+
+    assessment = Enum.find(rights, &(&1.component == :assessment))
+    plan = Enum.find(rights, &(&1.component == :plan))
+    assert assessment.state == :held_unconsumed
+    assert plan.state == :held_unconsumed
+    assert is_nil(assessment.claim_id) and is_nil(assessment.consumed_delivery_id)
+
+    chosen = declare_and_select(p, plan, origin)
+    assert Enum.map(rows(PlanRight, p), &persisted/1) == Enum.map(rights, &persisted/1)
+    assert original_clear_basis(p) == baseline
+
+    # Both foreign callers have ordinary verified identities and the
+    # declaration purpose: the owner still denies the recipient's purchase.
+    foreign = verified_party()
+    allow(paid.payer)
+    allow(foreign)
+    assert [] == rows(PlanRight, foreign)
+
+    f = with_publisher(parties())
+    locale = if origin == :self_reported, do: "en", else: "af"
+    candidate = publish_questionnaire(f, source)
+
+    %{
+      same_bundle: true,
+      chosen: chosen,
+      paid: paid,
+      assessment: assessment,
+      plan: plan,
+      candidate: candidate,
+      locale: locale,
+      source: source,
+      fixture: f,
+      foreign: foreign,
+      missing_purchase: uuid()
+    }
+  end
+
+  defp assert_pre_digital_bundle(next, baseline) do
+    p = next.chosen.p
+    assert original_clear_basis(p) == baseline
+    assert persisted(reload(next.assessment)) == persisted(next.assessment)
+    assert [] == rows(Attempt, p)
+    assert [] == rows(AssessmentAvailability, p)
+    assert [] == rows(AssessmentDeliveryHistory, p)
+    assert_original_purchase(next)
+  end
+
+  defp assert_original_purchase(next) do
+    p = next.chosen.p
+    assert [purchase] = rows(Commerce.Purchase, p)
+    assert purchase.id == next.paid.accepted.purchase_id
+    assert purchase.id == next.chosen.original.purchase_id
+    assert length(rows(PlanRight, p)) == 2
+  end
+
   defp original_clear_basis(p) do
     credit = Ash.get!(AssessmentCreditEvidence, p.account_id, authorize?: false)
     delivery = Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
@@ -209,9 +326,49 @@ defmodule NewYou.Temperament.SelectedDeclarationDeliveryTest do
     %{p: p, original: original, profile: profile, snapshot: snapshot} = next.chosen
     assert choice_snapshot(p) == snapshot
     assert {:ok, ^profile} = Temperament.selected_profile(p.credentials, original.purchase_id)
-    assert @denied = Temperament.selected_profile(p.credentials, next.paid.accepted.purchase_id)
+    assert_selected_purchase_scope(next)
     assert persisted(reload(original)) == persisted(original)
     assert persisted(reload(next.plan)) == persisted(next.plan)
+  end
+
+  defp assert_selected_purchase_scope(%{same_bundle: true} = next) do
+    %{p: p, profile: profile} = next.chosen
+    assert_original_purchase(next)
+
+    assert {:ok, ^profile} =
+             Temperament.selected_profile(p.credentials, next.paid.accepted.purchase_id)
+  end
+
+  defp assert_selected_purchase_scope(next) do
+    assert @denied =
+             Temperament.selected_profile(
+               next.chosen.p.credentials,
+               next.paid.accepted.purchase_id
+             )
+  end
+
+  # The original bundle is deliberately the *positive* selection source.
+  # A different purchase is absent rather than another test purchase, and
+  # both actual independent non-recipient actors have valid fixture purpose.
+  defp assert_wrong_source(%{same_bundle: true} = next) do
+    %{p: p, profile: %{id: id}, original: original, unselected: unselected} = next.chosen
+    purchase = original.purchase_id
+    refute purchase == next.missing_purchase
+    assert @denied = Temperament.selected_profile(p.credentials, next.missing_purchase)
+    assert @denied = Temperament.select_profile(p.credentials, next.missing_purchase, id, uuid())
+
+    assert @denied =
+             Temperament.select_profile(p.credentials, next.missing_purchase, unselected, uuid())
+
+    for other <- [next.paid.payer, next.foreign] do
+      assert @denied = Temperament.selected_profile(other.credentials, purchase)
+      assert @denied = Temperament.select_profile(other.credentials, purchase, id, uuid())
+      assert @denied = Temperament.select_profile(other.credentials, purchase, unselected, uuid())
+      assert [] == rows(Declaration, other)
+      assert [] == rows(ProfileSelection, other)
+    end
+
+    assert_chosen(next)
   end
 
   defp assert_wrong_source(next) do
@@ -575,6 +732,7 @@ defmodule NewYou.Temperament.SelectedDeclarationDeliveryTest do
 
     assert report_ref == report.id and sections == report.sections
     assert {:error, :unavailable} = read.(next.paid.payer.credentials)
+    assert_foreign_report_denied(next, read)
     assert_chosen(next)
     assert {:ok, ^receipt} = P805.independent_fixture_task(deliver) |> Task.await(15_000)
     assert {:ok, ^receipt} = deliver.()
@@ -599,9 +757,34 @@ defmodule NewYou.Temperament.SelectedDeclarationDeliveryTest do
 
     assert persisted(same_result) == persisted(raw)
     assert persisted(same_report) == persisted(report)
+    assert_non_declaration_ids(next, [attempt.id, raw.id, report.id, id])
     assert [%{id: attempt_id, state: :delivered, delivery_id: ^id}] = rows(Attempt, p)
     assert attempt_id == attempt.id
   end
+
+  defp assert_foreign_report_denied(%{same_bundle: true, foreign: foreign}, read) do
+    assert {:error, :unavailable} = read.(foreign.credentials)
+  end
+
+  defp assert_foreign_report_denied(_, _), do: :ok
+
+  # Genuine committed digital IDs are still not V01 declarations; this
+  # does not implement or imply an approved digital-selection writer.
+  defp assert_non_declaration_ids(%{same_bundle: true} = next, ids) do
+    %{p: p, original: original} = next.chosen
+    assert length(Enum.uniq(ids)) == 4
+
+    for id <- ids do
+      assert @denied = Temperament.select_profile(p.credentials, original.purchase_id, id, uuid())
+    end
+
+    assert_chosen(next)
+  end
+
+  defp assert_non_declaration_ids(_, _), do: :ok
+
+  defp expected_right_count(%{same_bundle: true}), do: 2
+  defp expected_right_count(_), do: 3
 
   defp committed_delivery(next, held, attempt, report, receipt) do
     p = next.chosen.p
@@ -615,7 +798,7 @@ defmodule NewYou.Temperament.SelectedDeclarationDeliveryTest do
     assert consumed.consumed_delivery_id == id
     assert consumed.consumed_at == at
 
-    assert length(rows(PlanRight, p)) == 3
+    assert length(rows(PlanRight, p)) == expected_right_count(next)
     [availability] = rows(AssessmentAvailability, p)
     [history] = rows(AssessmentDeliveryHistory, p)
 
