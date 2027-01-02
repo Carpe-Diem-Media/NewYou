@@ -271,20 +271,80 @@ defmodule NewYou.Temperament.ExplicitProfileChoiceTest do
   test "WELL-641 current original correction fence denies offer and confirmation, without changing history" do
     delivered(:book_derived, fn c ->
       input = request(c, :digital)
-      payment = Enum.find(rows(PlanRight, c.party), &(&1.component == :assessment)).payment_id
+      {payment, receipt} = local_fixture_dispute(c)
+      assert receipt.state == :pending
+      assert_correction_denies(c, input, payment.id)
 
-      assert {:ok, _} =
-               NewYou.Commerce.PaystackDisputeReconciliation.admit_known(
-                 payment,
-                 NewYou.Commerce.OfferFixtures.large_provider_id()
-               )
-
-      assert @denied == offer(c)
-      assert @denied == confirm(c, input)
-      assert pointer(c).selection_id == c.incumbent
-      assert length(ledger(c)) == 1 and [] == bindings(c)
-      assert c.facts == delivery_facts(c)
+      assert :ok == NewYou.Commerce.apply_fixture_dispute_receipt(receipt.id)
+      assert_local_contested(receipt, payment)
+      assert_correction_denies(c, input, payment.id)
     end)
+  end
+
+  defp local_fixture_dispute(c) do
+    payment_id = Enum.find(rows(PlanRight, c.party), &(&1.component == :assessment)).payment_id
+    payment = Ash.get!(NewYou.Commerce.VerifiedPayment, payment_id, authorize?: false)
+
+    source =
+      Ash.get!(NewYou.Commerce.HostedPaymentReceipt, payment.fixture_receipt_id,
+        authorize?: false
+      )
+
+    purchase = Ash.get!(NewYou.Commerce.Purchase, c.purchase, authorize?: false)
+
+    assert {:ok, %{product: :bundle, amount_minor: amount}} =
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase)
+
+    assert payment.purchase_id == c.purchase and is_nil(payment.provider_receipt_id)
+
+    data = %{
+      "scope" => "newyou_dispute_fixture",
+      "reference" => source.reference,
+      "transaction" => payment.fixture_transaction_id,
+      "id" => NewYou.Commerce.OfferFixtures.large_provider_id(),
+      "amount" => amount,
+      "currency" => "ZAR",
+      "revision" => 1,
+      "outcome" => "contested"
+    }
+
+    assert {:ok, observation} = NewYou.Commerce.FixtureDisputeEvidence.normalize_discovery(data)
+
+    assert {:ok, receipt} =
+             NewYou.Commerce.FixtureDisputeEvidence.record_discovery(
+               :crypto.hash(:sha256, Jason.encode!(data)),
+               observation
+             )
+
+    assert receipt.payment_id == payment.id and receipt.amount_minor == amount
+    {payment, receipt}
+  end
+
+  defp assert_local_contested(receipt, payment) do
+    assert %{state: :applied} =
+             Ash.get!(NewYou.Commerce.FixtureDisputeReceipt, receipt.id, authorize?: false)
+
+    assert {:ok,
+            %{state: :contested, allocation: :unallocated, payment_id: id, amount_minor: amount}} =
+             NewYou.Commerce.FixtureDisputes.read_identity(receipt.dispute_id)
+
+    assert id == payment.id and amount == receipt.amount_minor
+    # A full bundle dispute is unallocated, not a qualified Plan-only suspension.
+    assert {:ok, :available} = NewYou.Commerce.FixtureDisputes.right_effect(payment.id, :plan)
+  end
+
+  defp assert_correction_denies(c, input, payment_id) do
+    assert {:ok, {:ok, false}} =
+             Ash.transact(NewYou.Commerce.Purchase, fn ->
+               assert {:ok, _} = NewYou.Commerce.FixtureCorrectionSource.lock_purchase(c.purchase)
+               NewYou.Commerce.FixtureDisputes.refund_clear?(payment_id)
+             end)
+
+    assert @denied == offer(c)
+    assert @denied == confirm(c, input)
+    assert pointer(c).selection_id == c.incumbent
+    assert length(ledger(c)) == 1 and [] == bindings(c)
+    assert c.facts == delivery_facts(c)
   end
 
   test "WELL-641 actual source withdrawal suppresses current digital without selecting legacy history" do
