@@ -98,55 +98,58 @@ defmodule NewYou.Proof.Well617DeliveryRestart do
       IO.puts("P815_STARTED")
       IO.puts("P815_OPERATION")
 
-      case request.cut do
-        "before" ->
-          Ash.transact(Attempt, fn ->
-            ack = deliver(request)
-            # The actual owner writes exist in this connection, but an
-            # enclosing transaction can still abort. No read projection.
-            @denied = Temperament.read_delivered_report(request.credentials, ack.delivery_ref)
-            interrupt()
-          end)
-
-        "after" ->
-          deliver(request)
-          interrupt()
-
-        cut when cut in ["recover", "retry"] ->
-          ack = deliver(request)
-          true = cut == "recover" or ack.delivery_ref == request.delivery
-
-          {:ok,
-           %{
-             state: :available,
-             delivery_ref: id,
-             report_ref: report_id,
-             successful_at: at,
-             sections: sections
-           }} =
-            Temperament.read_delivered_report(request.credentials, ack.delivery_ref)
-
-          true =
-            id == ack.delivery_ref and at == ack.successful_at and
-              report_id == request.authority.fields.report_id and map_size(sections) == 12
-
-          IO.puts("S1_COMPLETED")
-
-        "denied" ->
-          @denied =
-            Temperament.deliver_report(
-              request.credentials,
-              request.id,
-              request.operation,
-              request.authority
-            )
-
-          @denied = Temperament.read_delivered_report(request.credentials, request.delivery)
-          IO.puts("S1_COMPLETED")
-      end
+      execute_cut(request)
     after
       Sandbox.checkin(Repo)
     end
+  end
+
+  defp execute_cut(%{cut: "before"} = request) do
+    Ash.transact(Attempt, fn ->
+      ack = deliver(request)
+      # The actual owner writes exist in this connection, but an
+      # enclosing transaction can still abort. No read projection.
+      @denied = Temperament.read_delivered_report(request.credentials, ack.delivery_ref)
+      interrupt()
+    end)
+  end
+
+  defp execute_cut(%{cut: "after"} = request) do
+    deliver(request)
+    interrupt()
+  end
+
+  defp execute_cut(%{cut: cut} = request) when cut in ["recover", "retry"] do
+    ack = deliver(request)
+    true = cut == "recover" or ack.delivery_ref == request.delivery
+
+    {:ok,
+     %{
+       state: :available,
+       delivery_ref: id,
+       report_ref: report_id,
+       successful_at: at,
+       sections: sections
+     }} = Temperament.read_delivered_report(request.credentials, ack.delivery_ref)
+
+    true =
+      id == ack.delivery_ref and at == ack.successful_at and
+        report_id == request.authority.fields.report_id and map_size(sections) == 12
+
+    IO.puts("S1_COMPLETED")
+  end
+
+  defp execute_cut(%{cut: "denied"} = request) do
+    @denied =
+      Temperament.deliver_report(
+        request.credentials,
+        request.id,
+        request.operation,
+        request.authority
+      )
+
+    @denied = Temperament.read_delivered_report(request.credentials, request.delivery)
+    IO.puts("S1_COMPLETED")
   end
 
   defp deliver(request) do

@@ -3487,6 +3487,22 @@ defmodule NewYou.Temperament.AttemptsTest do
     assert [history] = actual_history(context.p.account_id)
     assert [row] = rows(Attempt, context.p)
     right = credit(context.p)
+    assert_native_availability(context, id, availability, history)
+    assert_native_consumption(context, id, row, right, history)
+    assert_native_original_result(context, history)
+    projection = native_delivery_projection(context, id, history)
+
+    %{
+      availability: availability,
+      history: history,
+      row: row,
+      right: right,
+      latest: latest_history(context.p.account_id),
+      projection: projection
+    }
+  end
+
+  defp assert_native_availability(context, id, availability, history) do
     assert availability.id == id and availability.report_id == context.report.id
     assert availability.operation_id == context.operation
     assert history.id == id and history.successful_at == availability.successful_at
@@ -3497,6 +3513,9 @@ defmodule NewYou.Temperament.AttemptsTest do
              history.recipient_id == context.p.account_id
 
     assert history.authority_receipt_digest == availability.authority_receipt_digest
+  end
+
+  defp assert_native_consumption(context, id, row, right, history) do
     assert row.state == :delivered and row.delivery_id == id
     assert row.accepted_at == context.row.accepted_at and row.claim_id == context.held.claim_id
 
@@ -3504,7 +3523,9 @@ defmodule NewYou.Temperament.AttemptsTest do
              right.claim_id == context.held.claim_id
 
     assert right.consumed_delivery_id == id and right.consumed_at == history.successful_at
+  end
 
+  defp assert_native_original_result(context, history) do
     assert Enum.reject(rows(PlanRight, context.p), &(&1.component == :assessment)) ==
              context.other_rights
 
@@ -3512,6 +3533,9 @@ defmodule NewYou.Temperament.AttemptsTest do
     assert latest_history(context.p.account_id).delivered_at == history.successful_at
     assert prepared_result(context.a) == context.result
     assert stored_report(context.result.id) == context.report
+  end
+
+  defp native_delivery_projection(context, id, history) do
     assert {:ok, projection} = Temperament.read_delivered_report(context.p.credentials, id)
     assert projection.state == :available and projection.delivery_ref == id
 
@@ -3522,15 +3546,7 @@ defmodule NewYou.Temperament.AttemptsTest do
              projection.locale == context.report.locale
 
     assert map_size(projection.sections) == 12
-
-    %{
-      availability: availability,
-      history: history,
-      row: row,
-      right: right,
-      latest: latest_history(context.p.account_id),
-      projection: projection
-    }
+    projection
   end
 
   defp assert_native_delivery_retained(context, committed) do
