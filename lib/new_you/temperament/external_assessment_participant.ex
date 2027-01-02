@@ -129,11 +129,9 @@ if Mix.env() == :test do
               } = fields
           } = evidence
         )
-        when map_size(fields) == 6 and is_integer(warning) and is_integer(deadline) and
-               warning >= 0 and warning <= 253_402_300_799_999_999 and
-               deadline >= 0 and deadline <= 253_402_300_799_999_999 and
-               deadline - warning == 172_800_000_000 do
-      with true <- uuid?(id) and (is_nil(claim) or uuid?(claim)),
+        when map_size(fields) == 6 do
+      with true <- valid_warning_times?(warning, deadline),
+           true <- uuid?(id) and (is_nil(claim) or uuid?(claim)),
            true <- valid?(entry, recipient),
            {:ok, ^entry} <- receipt(recipient),
            {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
@@ -144,6 +142,15 @@ if Mix.env() == :test do
     end
 
     def warning_authority(_), do: @denied
+
+    defp valid_warning_times?(warning, deadline)
+         when is_integer(warning) and is_integer(deadline) and
+                warning >= 0 and warning <= 253_402_300_799_999_999 and
+                deadline >= 0 and deadline <= 253_402_300_799_999_999 and
+                deadline - warning == 172_800_000_000,
+         do: true
+
+    defp valid_warning_times?(_, _), do: false
 
     @doc "Match a verified warning proof to the actual locked original attempt and right."
     @spec warning_matches?(term(), term(), term(), term()) :: boolean()

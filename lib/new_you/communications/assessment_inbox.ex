@@ -46,15 +46,17 @@ if Mix.env() == :test do
       if Ash.DataLayer.in_transaction?(AssessmentReminder) do
         @denied
       else
-        transact(fn ->
-          with {:ok, source} <- Attempts.external_warning_read_locked(credentials, id),
-               {:ok, %{outcome: :posted}} <- receipt(id),
-               {:ok, ^source} <- Attempts.external_warning_read_locked(credentials, id) do
-            NewYou.Content.AssessmentWarning.render(source.locale, source.deadline)
-          else
-            _ -> @denied
-          end
-        end)
+        transact(fn -> read_external_locked(credentials, id) end)
+      end
+    end
+
+    defp read_external_locked(credentials, id) do
+      with {:ok, source} <- Attempts.external_warning_read_locked(credentials, id),
+           {:ok, %{outcome: :posted}} <- receipt(id),
+           {:ok, ^source} <- Attempts.external_warning_read_locked(credentials, id) do
+        NewYou.Content.AssessmentWarning.render(source.locale, source.deadline)
+      else
+        _ -> @denied
       end
     end
 

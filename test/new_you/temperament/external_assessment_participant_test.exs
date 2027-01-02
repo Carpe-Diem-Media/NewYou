@@ -1596,7 +1596,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     assert [history] = delivery_history(context.p.account_id)
     assert [row] = rows(Attempt, context.p)
     right = reload(context.right)
-    assert_external_delivery_committed_facts(context, id, availability, history, row, right)
+    assert_external_delivery_committed_facts(context, id, availability, history)
+    assert_external_delivery_consumption(context, id, history, row, right)
     assert_external_delivery_original(context)
 
     assert {:ok, projection} =
@@ -1621,7 +1622,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     }
   end
 
-  defp assert_external_delivery_committed_facts(context, id, availability, history, row, right) do
+  defp assert_external_delivery_committed_facts(context, id, availability, history) do
     assert availability.id == id and availability.report_id == context.report.id
     assert availability.operation_id == context.operation
     assert history.id == id and history.successful_at == availability.successful_at
@@ -1632,6 +1633,9 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
              history.recipient_id == context.p.account_id
 
     assert history.authority_receipt_digest == availability.authority_receipt_digest
+  end
+
+  defp assert_external_delivery_consumption(context, id, history, row, right) do
     assert row.state == :delivered and row.delivery_id == id
     assert row.accepted_at == context.row.accepted_at and row.claim_id == context.right.claim_id
 
