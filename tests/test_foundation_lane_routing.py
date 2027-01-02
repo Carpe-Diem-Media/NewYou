@@ -33,6 +33,23 @@ def _route(paths: list[str]) -> dict[str, bool]:
 class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
     """Application and engineering changes retain the fast route."""
 
+    def test_acer_pilot_cannot_dispatch_from_a_push_or_run_recovery_on_acer(self):
+        caller = (WORKFLOWS / "acer-benchmark.yml").read_text()
+        self.assertIn("on:\n  pull_request:\n    branches: [main]", caller)
+        self.assertNotIn("  workflow_call:", caller)
+        self.assertIn("    if: >-\n      false &&", caller)
+        self.assertIn("    name: Application CI\n", caller)
+        pilot = (WORKFLOWS / "acer-application.yml").read_text()
+        self.assertIn("python3 -m tools.ci_pair bind", caller)
+        self.assertIn("  application-ci:\n    needs: bind", caller)
+        self.assertIn("pair: ${{ needs.bind.outputs.pair }}", caller)
+        self.assertIn("CI_PAIR: ${{ inputs.pair }}", pilot)
+        shards = pilot.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
+        self.assertIn("runs-on: ubuntu-latest", shards)
+        self.assertIn("uses: ./.github/actions/application-test-setup", shards)
+        self.assertIn("matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}", shards)
+        self.assertIn('tools.exunit_ci execute application-evidence "$SEED" "$FILES"', shards)
+
     def test_application_ci_builds_browser_assets_before_fast_gate(self):
         workflow = (WORKFLOWS / 'application-ci.yml').read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
