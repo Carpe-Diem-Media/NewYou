@@ -60,6 +60,16 @@ defmodule NewYou.Temperament do
       to: NewYou.Temperament.Attempts,
       as: :external_screen
 
+    @doc "Accept only complete persisted choices for the exact external recipient TEST source."
+    @spec submit_external_attempt(map(), Ecto.UUID.t(), map()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate submit_external_attempt(credentials, id, input), to: NewYou.Temperament.Attempts
+
+    @doc "Recover only the exact previously accepted external TEST raw result."
+    @spec recover_external_submission(map(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate recover_external_submission(credentials, id), to: NewYou.Temperament.Attempts
+
     @doc "Read the caller's current TEST attempt with its original publication pin."
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts

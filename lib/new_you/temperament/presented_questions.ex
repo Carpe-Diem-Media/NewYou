@@ -63,6 +63,24 @@ if Mix.env() == :test do
       with {:ok, _rows} <- review(subject, binding, locale, saved), do: :ok
     end
 
+    @doc """
+    Validate the complete persisted choices under the exact dedicated external
+    recipient and owner-approved source. Never return the actual question or
+    choice labels, and never broaden the generic neutral selector.
+    """
+    @spec validate_complete_external(term(), term(), term(), term()) ::
+            :ok | {:error, :unavailable}
+    def validate_complete_external(candidate, binding, row, right) do
+      with true <- is_map(row.answers) and map_size(row.answers) in 1..128,
+           {:ok, questions} <- render_external(candidate, binding, row, right),
+           true <- length(questions) == map_size(row.answers),
+           {:ok, _} <- selection(questions, row.answers) do
+        :ok
+      else
+        _ -> @unavailable
+      end
+    end
+
     @doc "Project only the ordered fictional question and selected choice labels."
     @spec review(term(), term(), term(), term()) ::
             {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}

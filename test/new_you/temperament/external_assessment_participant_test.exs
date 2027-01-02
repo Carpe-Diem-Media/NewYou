@@ -1,17 +1,19 @@
 defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   use ExUnit.Case, async: false
 
-  alias NewYou.{Communications, Identity, Temperament}
+  alias NewYou.{Commerce, Communications, Identity, Temperament}
   alias NewYou.Commerce.PaidFixtureBundle
   alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
-  alias NewYou.Temperament.{Attempt, Attempts, CandidatePackage}
+  alias NewYou.Temperament.{AssessmentResult, Attempt, Attempts, CandidatePackage}
 
   import NewYou.CandidateFixtures
   import NewYou.ExternalAssessmentFixtures
-  import NewYou.Proof.DeclarationFixtures, only: [rows: 2]
+  import NewYou.Proof.DeclarationFixtures, only: [rows: 2, contend: 2, contend_at_commit: 2]
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
+
+  require Ash.Query
 
   @source :external_assessment_source_receipts
   @registry :external_assessment_participant_receipts
@@ -168,7 +170,6 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
 
         # WELL-609's generic neutral acceptance and recovery cannot be used
         # through a valid W610 external progress receipt, even when complete.
-        require Ash.Query
         external_before = Ash.get!(Attempt, attempt.id, authorize?: false)
 
         assert %{accepted_at: nil, submission_operation_id: nil, frozen_method_id: nil} =
@@ -358,10 +359,388 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     end)
   end
 
-  defp fixture(locale, run) do
+  for locale <- ~w(en af) do
+    test "WELL-615 exact external acceptance, original cutoff, immutable result and private erasure (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn f, paid, _subject, binding, entry, right ->
+        p = paid.recipient
+        credentials = p.credentials
+        other = verified_party()
+        refund = ordinary_refund(paid)
+        register_recipient(p, entry)
+
+        assert :ok =
+                 SyntheticSuppression.allow_attempts(
+                   proof(%{scope: :allow_attempts, subject_id: p.account_id})
+                 )
+
+        assert {:ok, attempt} = Temperament.start_external_attempt(credentials, locale, uuid())
+        request = %{binding: binding, locale: locale, revision: 0, operation_id: uuid()}
+
+        edit = fn revision, change ->
+          %{binding: binding, locale: locale, revision: revision, change: change}
+        end
+
+        assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+        assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+        assert is_nil(cutoff(paid)) and is_nil(result(attempt))
+
+        assert {:ok, _} =
+                 Temperament.save_external_progress(
+                   credentials,
+                   attempt.id,
+                   edit.(0, %{"q1" => "o1"})
+                 )
+
+        assert @denied =
+                 Temperament.submit_external_attempt(credentials, attempt.id, %{
+                   request
+                   | revision: 1
+                 })
+
+        assert {:ok, _} =
+                 Temperament.save_external_progress(
+                   credentials,
+                   attempt.id,
+                   edit.(1, %{"q2" => "o2"})
+                 )
+
+        request = %{request | revision: 2}
+        claimed = reload(right)
+
+        assert @denied = Temperament.submit_attempt(credentials, attempt.id, request)
+        assert @denied = Temperament.recover_submission(credentials, attempt.id)
+
+        assert @denied =
+                 Temperament.submit_external_attempt(other.credentials, attempt.id, request)
+
+        assert @denied =
+                 Temperament.submit_external_attempt(credentials, attempt.id, %{
+                   request
+                   | revision: 1
+                 })
+
+        assert @denied =
+                 Temperament.submit_external_attempt(credentials, attempt.id, %{
+                   request
+                   | locale: opposite(locale)
+                 })
+
+        assert @denied =
+                 Temperament.submit_external_attempt(
+                   credentials,
+                   attempt.id,
+                   Map.put(request, :answers, %{"q1" => "o2"})
+                 )
+
+        Application.delete_env(:new_you, @registry)
+        assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+        register_recipient(p, entry)
+
+        assert {:ok, blocked} =
+                 Ash.update(reload(right), %{}, action: :suspend_component, authorize?: false)
+
+        assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+        assert is_nil(cutoff(paid))
+        assert {:ok, _} = Ash.update(blocked, %{}, action: :restore_component, authorize?: false)
+
+        # Existing owner transaction must roll back both source freeze and Commerce cutoff.
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   assert {:ok, receipt} =
+                            Temperament.submit_external_attempt(credentials, attempt.id, request)
+
+                   assert cutoff(paid) == receipt.accepted_at
+                   Ash.DataLayer.rollback(Attempt, :external_accept_abort)
+                 end)
+
+        assert [%{accepted_at: nil, frozen_revision: nil}] = rows(Attempt, p)
+        assert is_nil(cutoff(paid)) and is_nil(result(attempt))
+
+        assert {:ok, receipt} =
+                 Temperament.submit_external_attempt(credentials, attempt.id, request)
+
+        assert receipt.state == :accepted_pending and receipt.operation_id == request.operation_id
+        assert cutoff(paid) == receipt.accepted_at
+
+        assert {:ok, ^receipt} =
+                 Temperament.submit_external_attempt(credentials, attempt.id, request)
+
+        assert @denied =
+                 Temperament.submit_external_attempt(credentials, attempt.id, %{
+                   request
+                   | operation_id: uuid()
+                 })
+
+        assert @denied =
+                 Temperament.save_external_progress(
+                   credentials,
+                   attempt.id,
+                   edit.(2, %{"q1" => "o2"})
+                 )
+
+        assert @denied = Temperament.resume_external_attempt(credentials, attempt.id)
+        assert @denied = Temperament.external_assessment_screen(credentials, attempt.id)
+        assert @denied = Temperament.external_attempt_status(credentials, attempt.id)
+        assert @denied = Temperament.submit_attempt(credentials, attempt.id, request)
+        assert @denied = Temperament.recover_submission(credentials, attempt.id)
+        assert @denied = Temperament.start_external_attempt(credentials, locale, uuid())
+        assert is_nil(result(attempt))
+        assert reload(right) == claimed
+
+        assert {:error, :refund_unavailable} =
+                 Commerce.dispatch_fixture_refund(credentials, refund.id)
+
+        assert %{state: :reserved, claim_id: nil} =
+                 Ash.get!(Commerce.FixtureRefund, refund.id, authorize?: false)
+
+        tag = paid.tag
+        refute_receive {^tag, "POST", "/refund", _, _}
+
+        Process.put({Attempts, :clock}, attempt.deadline)
+
+        try do
+          assert {:ok, ^receipt} =
+                   Temperament.submit_external_attempt(credentials, attempt.id, request)
+
+          assert @denied = Attempts.expire(attempt.id)
+
+          assert {:error, _} =
+                   Ash.transact(Attempt, fn ->
+                     assert {:ok, %{state: :result_prepared}} =
+                              Temperament.recover_external_submission(credentials, attempt.id)
+
+                     assert result(attempt)
+                     Ash.DataLayer.rollback(Attempt, :external_result_abort)
+                   end)
+
+          assert is_nil(result(attempt))
+
+          assert {:ok, %{state: :result_prepared, id: id}} =
+                   Temperament.recover_external_submission(credentials, attempt.id)
+
+          assert id == attempt.id
+          actual = result(attempt)
+          assert actual.frozen_revision == 2 and actual.candidate_id == binding.id
+
+          assert actual.candidate_digest == binding.digest and
+                   actual.candidate_version == binding.version
+
+          assert actual.submission_operation_id == request.operation_id
+
+          assert actual.method_id == entry.method_pin.id and
+                   actual.method_version == entry.method_pin.version
+
+          assert actual.method_digest == entry.method_pin.digest and
+                   actual.source_digest == entry.source_digest
+
+          assert actual.locale == locale and actual.accepted_at == receipt.accepted_at
+
+          assert actual.projection == %{
+                   "raw" => %{"axis_w" => 1, "axis_x" => 1, "axis_y" => 0, "axis_z" => 0},
+                   "fractions" => %{
+                     "axis_w" => [1, 2],
+                     "axis_x" => [1, 2],
+                     "axis_y" => [0, 2],
+                     "axis_z" => [0, 2]
+                   },
+                   "rank_groups" => [["axis_w", "axis_x"], ["axis_y", "axis_z"]]
+                 }
+
+          assert {:ok, %{state: :result_prepared}} =
+                   Temperament.recover_external_submission(credentials, attempt.id)
+
+          assert result(attempt) == actual
+          assert @denied = Temperament.recover_external_submission(other.credentials, attempt.id)
+          Application.delete_env(:new_you, @registry)
+          assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+          register_recipient(p, %{entry | source_digest: String.duplicate("f", 64)})
+          assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+          assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+          register_recipient(p, entry)
+
+          assert {:ok, blocked} =
+                   Ash.update(reload(right), %{}, action: :suspend_component, authorize?: false)
+
+          assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+          assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+
+          assert {:ok, _} =
+                   Ash.update(blocked, %{}, action: :restore_component, authorize?: false)
+
+          assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, binding)
+
+          assert {:ok, %{state: :result_prepared}} =
+                   Temperament.recover_external_submission(credentials, attempt.id)
+
+          assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+          assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+          assert @denied = Temperament.submit_external_attempt(credentials, attempt.id, request)
+          assert result(attempt) == actual
+          assert reload(right) == claimed
+        after
+          Process.delete({Attempts, :clock})
+        end
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                 )
+
+        assert [] == rows(Attempt, p)
+        assert is_nil(result(attempt))
+        assert @denied = Temperament.recover_external_submission(credentials, attempt.id)
+        assert cutoff(paid) == receipt.accepted_at
+      end)
+    end
+  end
+
+  test "WELL-615 revoked current session denies exact accepted replay and result recovery" do
+    fixture("en", fn _, paid, _, binding, entry, right ->
+      p = paid.recipient
+      register_recipient(p, entry)
+
+      assert :ok =
+               SyntheticSuppression.allow_attempts(
+                 proof(%{scope: :allow_attempts, subject_id: p.account_id})
+               )
+
+      assert {:ok, attempt} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+
+      assert {:ok, _} =
+               Temperament.save_external_progress(p.credentials, attempt.id, %{
+                 binding: binding,
+                 locale: "en",
+                 revision: 0,
+                 change: %{"q1" => "o1"}
+               })
+
+      request = %{binding: binding, locale: "en", revision: 1, operation_id: uuid()}
+
+      assert {:ok, receipt} =
+               Temperament.submit_external_attempt(p.credentials, attempt.id, request)
+
+      claimed = reload(right)
+      assert :ok = Identity.revoke_session(p.credentials)
+      assert @denied = Temperament.submit_external_attempt(p.credentials, attempt.id, request)
+      assert @denied = Temperament.recover_external_submission(p.credentials, attempt.id)
+      assert is_nil(result(attempt))
+      assert cutoff(paid) == receipt.accepted_at and reload(right) == claimed
+    end)
+  end
+
+  for winner <- [:submit, :ordinary] do
+    test "WELL-615 exact original external submit and ordinary refund commit ordering #{winner}" do
+      winner = unquote(winner)
+
+      fixture("en", fn _, paid, _, binding, entry, _right ->
+        p = paid.recipient
+        refund = ordinary_refund(paid)
+        register_recipient(p, entry)
+
+        assert :ok =
+                 SyntheticSuppression.allow_attempts(
+                   proof(%{scope: :allow_attempts, subject_id: p.account_id})
+                 )
+
+        assert {:ok, attempt} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+
+        assert {:ok, _} =
+                 Temperament.save_external_progress(p.credentials, attempt.id, %{
+                   binding: binding,
+                   locale: "en",
+                   revision: 0,
+                   change: %{"q1" => "o1"}
+                 })
+
+        request = %{binding: binding, locale: "en", revision: 1, operation_id: uuid()}
+        submit = fn -> Temperament.submit_external_attempt(p.credentials, attempt.id, request) end
+        dispatch = fn -> Commerce.dispatch_fixture_refund(p.credentials, refund.id) end
+
+        assert_refund_order(winner, submit, dispatch, paid, refund, attempt)
+      end)
+    end
+  end
+
+  defp assert_refund_order(:submit, submit, dispatch, paid, refund, _attempt) do
+    assert {{:ok, receipt}, {:error, :refund_unavailable}} = contend(submit, dispatch)
+    assert cutoff(paid) == receipt.accepted_at
+    assert %{claim_id: nil} = Ash.get!(Commerce.FixtureRefund, refund.id, authorize?: false)
+  end
+
+  defp assert_refund_order(:ordinary, submit, dispatch, paid, _refund, attempt) do
+    assert {{:ok, %{claim_id: claim}}, @denied} =
+             contend_at_commit(ordinary_claim_holder(dispatch), submit)
+
+    assert is_binary(claim) and is_nil(cutoff(paid))
+    assert [%{accepted_at: nil}] = rows(Attempt, paid.recipient)
+
+    assert @denied =
+             Temperament.recover_external_submission(paid.recipient.credentials, attempt.id)
+
+    assert is_nil(result(attempt))
+  end
+
+  defp ordinary_claim_holder(dispatch) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :commerce, :fixture_refund, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.ordinary_claim_checkpoint/4, {self(), barrier})
+
+      try do
+        dispatch.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def ordinary_claim_checkpoint(_, _, %{stage: :claim_written}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def ordinary_claim_checkpoint(_, _, _, _), do: :ok
+
+  defp ordinary_refund(paid) do
+    fields = %{
+      scope: :ordinary_assessment_refund_authorization,
+      purchase_id: paid.accepted.purchase_id,
+      quote_id: paid.accepted.terms.quote_id,
+      payment_id: paid.payment.id,
+      transaction_id: paid.payment.fixture_transaction_id,
+      payer_id: paid.payer.account_id,
+      recipient_id: paid.recipient.account_id,
+      amount_minor:
+        Commerce.OfferAdmission.accepted_component_minor(paid.accepted.terms, :assessment),
+      currency: "ZAR",
+      allocation: :assessment
+    }
+
+    assert {:ok, refund} =
+             Commerce.authorize_fixture_refund(paid.payer.credentials, proof(fields))
+
+    assert {:ok, reserved} = Commerce.reserve_fixture_refund(paid.payer.credentials, refund.id)
+    reserved
+  end
+
+  defp cutoff(paid),
+    do:
+      Ash.get!(Commerce.AssessmentAdmission, paid.accepted.purchase_id, authorize?: false).ordinary_refund_cutoff_at
+
+  defp result(attempt),
+    do:
+      AssessmentResult
+      |> Ash.Query.filter(attempt_id == ^attempt.id)
+      |> Ash.read_one!(authorize?: false)
+
+  defp fixture(locale, run), do: fixture(locale, 1, run)
+
+  defp fixture(locale, count, run) do
     P805.with_credential_fixture(fn ->
       f = with_publisher(parties())
-      {subject, _} = external_fixture()
+      {subject, _} = external_fixture(count)
       register(subject, f.author.id)
       binding = approved(f, subject)
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
