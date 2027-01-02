@@ -26,6 +26,40 @@ if Mix.env() == :test do
       end)
     end
 
+    @doc false
+    def execute_external(evidence) do
+      transact(fn ->
+        with {:ok, %{id: id} = source} <- Attempts.external_warning_post_locked(evidence),
+             :posted <- resolve(id, :posted),
+             {:ok, ^source} <- Attempts.external_warning_post_locked(evidence) do
+          :posted
+        else
+          _ -> @denied
+        end
+      end)
+    end
+
+    @doc false
+    def read_external(credentials, id) do
+      # A nested posting result is only a technical acknowledgement until its
+      # enclosing transaction commits. Never render an uncommitted receipt.
+      if Ash.DataLayer.in_transaction?(AssessmentReminder) do
+        @denied
+      else
+        transact(fn -> read_external_locked(credentials, id) end)
+      end
+    end
+
+    defp read_external_locked(credentials, id) do
+      with {:ok, source} <- Attempts.external_warning_read_locked(credentials, id),
+           {:ok, %{outcome: :posted}} <- receipt(id),
+           {:ok, ^source} <- Attempts.external_warning_read_locked(credentials, id) do
+        NewYou.Content.AssessmentWarning.render(source.locale, source.deadline)
+      else
+        _ -> @denied
+      end
+    end
+
     # Purchase and publication locks serialize resolution. The receipt is
     # the inbox item itself, so a lost reply never requires another send.
     defp resolve(id, outcome) do

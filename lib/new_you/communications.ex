@@ -38,6 +38,29 @@ defmodule NewYou.Communications do
       to: NewYou.Communications.AssessmentInbox,
       as: :execute
 
+    @doc """
+    Explicitly post one due external TEST inbox warning with the exact signed
+    fixture authority and current original attempt. No generic worker, provider
+    dispatch, deadline or credit effect. A nested acknowledgement is not proof
+    of commitment until the enclosing transaction commits.
+    """
+    @spec execute_external_assessment_warning(term()) ::
+            {:ok, :posted} | {:error, :unavailable}
+    defdelegate execute_external_assessment_warning(evidence),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :execute_external
+
+    @doc """
+    Render only the current recipient's committed, still-relevant external TEST
+    inbox warning. Reject enclosing transactions and stale or restricted
+    source/right/claim/session/purpose, without exposing receipt authority.
+    """
+    @spec external_assessment_warning(map(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate external_assessment_warning(credentials, id),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :read_external
+
     @doc "Render only a posted, still relevant reminder for its current participant."
     @spec assessment_warning(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate assessment_warning(credentials, id),
