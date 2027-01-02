@@ -909,7 +909,7 @@
       "id": "right",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "migration",
@@ -951,7 +951,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "615fe2f44649d863bc8ae06501bfa33f8dc6a0cf3516e4cb0660f80656f06009"
+      "sha256": "5d3df25841d110aa1b216245bbc008f5e1487d51080b773f78b1520bdf3483e3"
     },
     {
       "id": "roundtrip",

@@ -1,0 +1,265 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"uuid_generate_v7()\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "claim_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "consumed_delivery_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "consumed_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "purchase_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "payment_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"plan\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "component",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"held_unconsumed\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "state",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "granted_at",
+      "type": "utc_datetime_usec"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "component"
+      ],
+      "base_filter": null,
+      "check": "component IN ('assessment', 'plan')",
+      "name": "entitlements_plan_rights_component"
+    },
+    {
+      "attribute": [
+        "claim_id"
+      ],
+      "base_filter": null,
+      "check": "claim_id IS NULL OR component = 'assessment'",
+      "name": "assessment_claim_only"
+    },
+    {
+      "attribute": [
+        "state"
+      ],
+      "base_filter": null,
+      "check": "state IN ('held_unconsumed', 'suspended', 'ended', 'consumed')",
+      "name": "entitlements_plan_rights_state"
+    },
+    {
+      "attribute": [
+        "consumed_delivery_id",
+        "consumed_at",
+        "state"
+      ],
+      "base_filter": null,
+      "check": "((consumed_delivery_id IS NULL AND consumed_at IS NULL AND state <> 'consumed') OR\n (consumed_delivery_id IS NOT NULL AND consumed_at IS NOT NULL AND component='assessment'\n  AND claim_id IS NOT NULL AND state IN ('consumed','suspended','ended'))) IS TRUE\n",
+      "name": "assessment_consumed_receipt"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "recipient_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "consumed_delivery_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "consumed_delivery_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": true,
+      "using": null,
+      "where": "consumed_delivery_id IS NOT NULL"
+    }
+  ],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_assessment_availabilities",
+        "temperament_assessment_delivery_history"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION assessment_consumed_right_guard();",
+      "global?": false,
+      "name": "consumed_right_guard_function",
+      "up": "CREATE FUNCTION assessment_consumed_right_guard() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF TG_OP='INSERT' THEN\n    IF NEW.consumed_delivery_id IS NOT NULL THEN\n      RAISE EXCEPTION 'completion requires original owner transition' USING ERRCODE='23514';\n    END IF;\n    RETURN NEW;\n  END IF;\n  IF OLD.consumed_delivery_id IS NOT NULL AND\n    (ROW(NEW.consumed_delivery_id,NEW.consumed_at,NEW.claim_id,NEW.purchase_id,NEW.payment_id,NEW.recipient_id,NEW.component)\n     IS DISTINCT FROM\n     ROW(OLD.consumed_delivery_id,OLD.consumed_at,OLD.claim_id,OLD.purchase_id,OLD.payment_id,OLD.recipient_id,OLD.component)\n     OR (OLD.state='ended' AND NEW.state IS DISTINCT FROM OLD.state)) THEN\n    RAISE EXCEPTION 'consumed assessment evidence is immutable' USING ERRCODE='23514';\n  END IF;\n  IF OLD.consumed_delivery_id IS NULL AND NEW.consumed_delivery_id IS NOT NULL AND\n    (OLD.state<>'held_unconsumed' OR NEW.state<>'consumed' OR\n     ROW(NEW.claim_id,NEW.purchase_id,NEW.payment_id,NEW.recipient_id,NEW.component)\n     IS DISTINCT FROM ROW(OLD.claim_id,OLD.purchase_id,OLD.payment_id,OLD.recipient_id,OLD.component)\n     OR NOT EXISTS (\n       SELECT 1 FROM public.temperament_assessment_availabilities a\n       JOIN public.temperament_assessment_delivery_history h ON h.id=a.id\n       WHERE a.id=NEW.consumed_delivery_id AND a.right_id=OLD.id AND a.claim_id=OLD.claim_id\n         AND a.recipient_id=OLD.recipient_id AND a.purchase_id=OLD.purchase_id\n         AND a.successful_at=NEW.consumed_at AND h.successful_at=NEW.consumed_at\n         AND h.right_id=OLD.id AND h.claim_id=OLD.claim_id AND h.purchase_id=OLD.purchase_id\n         AND h.recipient_id=OLD.recipient_id AND h.authority_receipt_digest=a.authority_receipt_digest\n     )) THEN\n    RAISE EXCEPTION 'consumption requires exact qualifying native availability' USING ERRCODE='23514';\n  END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_assessment_availabilities",
+        "temperament_assessment_delivery_history"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER assessment_consumed_right_guard ON entitlements_plan_rights;",
+      "global?": false,
+      "name": "consumed_right_guard_trigger",
+      "up": "CREATE TRIGGER assessment_consumed_right_guard BEFORE INSERT OR UPDATE ON entitlements_plan_rights FOR EACH ROW EXECUTE FUNCTION assessment_consumed_right_guard();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "3EFD9E39F4E766CE9272C8AD5A73600BA9AD3F2487A8BCEC215F8F0C885E468C",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "entitlements_plan_rights_purchase_component_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "purchase_id"
+        },
+        {
+          "type": "atom",
+          "value": "component"
+        }
+      ],
+      "name": "purchase_component",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "entitlements_plan_rights",
+  "temporal": null
+}

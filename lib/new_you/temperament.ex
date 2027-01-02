@@ -16,6 +16,8 @@ defmodule NewYou.Temperament do
     resource NewYou.Temperament.Attempt
     resource NewYou.Temperament.AssessmentResult
     resource NewYou.Temperament.AssessmentReport
+    resource NewYou.Temperament.AssessmentAvailability
+    resource NewYou.Temperament.AssessmentDeliveryHistory
     resource Declaration
     resource ProfileSelection
     resource NewYou.Temperament.Candidate
@@ -104,12 +106,33 @@ defmodule NewYou.Temperament do
     @spec recover_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate recover_report(credentials, id), to: NewYou.Temperament.Attempts
 
+    @doc "Establish one actual complete qualifying synthetic TEST report delivery and exact original consumption."
+    @spec deliver_report(map(), Ecto.UUID.t(), Ecto.UUID.t(), term()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate deliver_report(credentials, id, operation, authority),
+      to: NewYou.Temperament.Attempts
+
+    @doc """
+    Read the current own committed historic synthetic TEST report.
+    Never trigger consumption or return an enclosing transaction projection.
+    """
+    @spec read_delivered_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate read_delivered_report(credentials, delivery_id), to: NewYou.Temperament.Attempts
+
+    @doc false
+    defdelegate delivery_fact_locked(delivery_id, right), to: NewYou.Temperament.Deliveries
+
     @doc "Minimum source fact for the original Commerce cutoff transaction only."
     @spec accepted_submission_cutoff_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
             {:ok, DateTime.t()} | {:error, :unavailable}
     defdelegate accepted_submission_cutoff_locked(purchase_id, right_id, claim_id),
       to: NewYou.Temperament.Submissions,
       as: :accepted_cutoff_locked
+
+    @doc false
+    defdelegate accepted_delivery_cutoff_evidence_locked(purchase_id, right_id, claim_id),
+      to: NewYou.Temperament.Submissions,
+      as: :accepted_cutoff_evidence_locked
 
     @doc "Discover the TEST participant attempt or reauthorize a server-selected screen reference."
     @spec participant_assessment(map(), String.t(), :home | :screen | {:screen, Ecto.UUID.t()}) ::
@@ -280,7 +303,14 @@ defmodule NewYou.Temperament do
     attempts =
       Ash.Query.filter(NewYou.Temperament.Attempt, recipient_id in ^[candidate_id, canonical_id])
 
-    with {:ok, false} <- Ash.exists(attempts, authorize?: false),
+    history =
+      Ash.Query.filter(
+        NewYou.Temperament.AssessmentDeliveryHistory,
+        recipient_id in ^[candidate_id, canonical_id]
+      )
+
+    with {:ok, false} <- Ash.exists(history, authorize?: false),
+         {:ok, false} <- Ash.exists(attempts, authorize?: false),
          {:ok, false} <- Ash.exists(publishers, authorize?: false),
          {:ok, false} <- Ash.exists(authors, authorize?: false),
          {:ok, false} <- Ash.exists(reviewers, authorize?: false),
@@ -317,12 +347,83 @@ defmodule NewYou.Temperament do
                load: [:anniversary],
                authorize?: false,
                error?: false
-             ) do
-        delivery_result(evidence)
+             ),
+           {:ok, legacy} <- delivery_result(evidence),
+           {:ok, native} <- latest_native_delivery(recipient_id) do
+        {:ok, newest_delivery(legacy, native)}
       else
         _ -> {:error, :delivery_evidence_unavailable}
       end
     end
+
+    defp latest_native_delivery(recipient_id) do
+      alias NewYou.Temperament.AssessmentDeliveryHistory
+
+      with {:ok, consumption} <-
+             NewYou.Entitlements.latest_native_assessment_consumption(recipient_id),
+           {:ok, history} <-
+             AssessmentDeliveryHistory
+             |> Ash.Query.filter(recipient_id == ^recipient_id)
+             |> Ash.Query.sort(successful_at: :desc, id: :desc)
+             |> Ash.Query.limit(1)
+             |> Ash.Query.load(:anniversary)
+             |> Ash.read_one(authorize?: false) do
+        match_native_history(history, consumption)
+      else
+        _ -> {:error, :delivery_evidence_unavailable}
+      end
+    end
+
+    defp match_native_history(nil, nil), do: {:ok, :none}
+
+    defp match_native_history(
+           %{
+             id: id,
+             successful_at: at,
+             anniversary: anniversary,
+             right_id: right,
+             claim_id: claim,
+             purchase_id: purchase,
+             recipient_id: recipient
+           },
+           %{
+             delivery_id: id,
+             consumed_at: at,
+             right_id: right,
+             claim_id: claim,
+             purchase_id: purchase,
+             recipient_id: recipient
+           }
+         )
+         when not is_nil(anniversary) do
+      delivery_result(%{status: :successful, successful_at: at, anniversary: anniversary})
+    end
+
+    defp match_native_history(_, _), do: {:error, :delivery_evidence_unavailable}
+
+    @doc false
+    # Match an exact Entitlements marker, including an older baseline right,
+    # without substituting the newest unrelated consumed right.
+    def native_delivery_receipt_matches?(%{delivery_id: id} = consumption) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentDeliveryEvidence),
+           {:ok, %NewYou.Temperament.AssessmentDeliveryHistory{} = history} <-
+             Ash.get(NewYou.Temperament.AssessmentDeliveryHistory, id,
+               load: [:anniversary],
+               authorize?: false
+             ),
+           {:ok, _} <- match_native_history(history, consumption) do
+        {:ok, true}
+      else
+        _ -> {:error, :delivery_evidence_unavailable}
+      end
+    end
+
+    defp newest_delivery(:none, right), do: right
+    defp newest_delivery(left, :none), do: left
+
+    defp newest_delivery(left, right),
+      do:
+        if(DateTime.compare(left.delivered_at, right.delivered_at) == :gt, do: left, else: right)
 
     defp delivery_result(%{status: :none}), do: {:ok, :none}
 
@@ -331,7 +432,7 @@ defmodule NewYou.Temperament do
            successful_at: %DateTime{} = delivered_at,
            anniversary: %DateTime{} = anniversary
          }) do
-      if DateTime.compare(delivered_at, DateTime.utc_now()) == :gt,
+      if DateTime.compare(delivered_at, NewYou.Temperament.Deliveries.owner_clock()) == :gt,
         do: {:error, :delivery_evidence_unavailable},
         else: {:ok, %{delivered_at: delivered_at, anniversary: anniversary}}
     end

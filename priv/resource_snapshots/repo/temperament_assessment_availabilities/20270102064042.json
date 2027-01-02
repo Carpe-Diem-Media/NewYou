@@ -1,0 +1,277 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "attempt_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "purchase_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "right_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "claim_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "operation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "successful_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "authority_receipt_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_assessment_availabilities_report_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_assessment_reports"
+      },
+      "scale": null,
+      "size": null,
+      "source": "report_id",
+      "type": "uuid"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "authority_receipt_digest"
+      ],
+      "base_filter": null,
+      "check": "authority_receipt_digest ~ '^[a-f0-9]{64}$'",
+      "name": "assessment_availability_receipt"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_assessment_delivery_history",
+        "entitlements_plan_rights",
+        "temperament_attempts"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION assessment_availability_completed_transaction();",
+      "global?": false,
+      "name": "availability_completed_transaction_function",
+      "up": "CREATE FUNCTION assessment_availability_completed_transaction() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF NOT EXISTS (\n    SELECT 1 FROM public.temperament_assessment_delivery_history h\n    JOIN public.entitlements_plan_rights e ON e.id=NEW.right_id\n    JOIN public.temperament_attempts a ON a.id=NEW.attempt_id\n    WHERE h.id=NEW.id AND h.successful_at=NEW.successful_at AND h.right_id=NEW.right_id\n      AND h.claim_id=NEW.claim_id AND h.recipient_id=NEW.recipient_id AND h.purchase_id=NEW.purchase_id\n      AND e.consumed_delivery_id=NEW.id AND e.consumed_at=NEW.successful_at\n      AND e.claim_id=NEW.claim_id AND a.delivery_id=NEW.id AND a.state='delivered'\n  ) THEN RAISE EXCEPTION 'committed availability requires exact same native history and consumption' USING ERRCODE='23514'; END IF;\n  RETURN NULL;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_assessment_delivery_history",
+        "entitlements_plan_rights",
+        "temperament_attempts"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER assessment_availability_completed_transaction ON temperament_assessment_availabilities;",
+      "global?": false,
+      "name": "availability_completed_transaction_trigger",
+      "up": "CREATE CONSTRAINT TRIGGER assessment_availability_completed_transaction AFTER INSERT ON temperament_assessment_availabilities DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION assessment_availability_completed_transaction();"
+    },
+    {
+      "after_tables": [
+        "temperament_assessment_reports",
+        "temperament_assessment_results",
+        "temperament_attempts",
+        "entitlements_plan_rights"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION assessment_availability_provenance();",
+      "global?": false,
+      "name": "availability_provenance",
+      "up": "CREATE FUNCTION assessment_availability_provenance() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF NOT EXISTS (\n    SELECT 1 FROM public.temperament_assessment_reports p\n    JOIN public.temperament_assessment_results r ON r.id=p.result_id\n    JOIN public.temperament_attempts a ON a.id=r.attempt_id\n    JOIN public.entitlements_plan_rights e ON e.id=a.right_id\n    WHERE p.id=NEW.report_id AND a.id=NEW.attempt_id AND a.state='active'\n      AND a.frozen_method_id IS NOT NULL AND a.accepted_at<=NEW.successful_at\n      AND a.recipient_id=NEW.recipient_id AND a.purchase_id=NEW.purchase_id\n      AND a.right_id=NEW.right_id AND a.claim_id=NEW.claim_id\n      AND e.recipient_id=NEW.recipient_id AND e.purchase_id=NEW.purchase_id\n      AND e.claim_id=NEW.claim_id AND e.component='assessment'\n      AND e.state='held_unconsumed' AND e.consumed_delivery_id IS NULL\n      AND EXISTS(SELECT 1 FROM public.content_assessment_interpretation_publications WHERE interpretation_id=p.interpretation_id AND stage='published')\n      AND NOT EXISTS(SELECT 1 FROM public.content_assessment_interpretation_publications WHERE interpretation_id=p.interpretation_id AND stage='withdrawn')\n  ) THEN RAISE EXCEPTION 'availability requires exact held report claim' USING ERRCODE='23514';\n  END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_assessment_reports",
+        "temperament_assessment_results",
+        "temperament_attempts",
+        "entitlements_plan_rights"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER assessment_availability_provenance ON temperament_assessment_availabilities;",
+      "global?": false,
+      "name": "availability_insert_guard",
+      "up": "CREATE TRIGGER assessment_availability_provenance BEFORE INSERT ON temperament_assessment_availabilities FOR EACH ROW EXECUTE FUNCTION assessment_availability_provenance();"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER immutable_candidate ON temperament_assessment_availabilities;",
+      "global?": false,
+      "name": "availability_immutable",
+      "up": "CREATE TRIGGER immutable_candidate BEFORE UPDATE ON temperament_assessment_availabilities FOR EACH ROW EXECUTE FUNCTION public.well328_immutable_candidate();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "CBC03B8A8DF1E61F988FB82EA8717FE1A9048BC70894B518404FD003DCA67EB2",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_assessment_availabilities_attempt_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "attempt_id"
+        }
+      ],
+      "name": "attempt",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_assessment_availabilities_recipient_operation_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "operation_id"
+        }
+      ],
+      "name": "recipient_operation",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_assessment_availabilities_report_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "report_id"
+        }
+      ],
+      "name": "report",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_assessment_availabilities",
+  "temporal": null
+}

@@ -33,7 +33,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
+      "sha256": "7308994551be85465600598669de55ad840ec3f2bf6120c9126926dae256d4be"
     },
     {
       "id": "actions",
@@ -465,7 +465,7 @@
       "id": "external_source_discovery_filter",
       "path": "mix.exs",
       "symbol": "well607_external_assessment_migration",
-      "sha256": "615fe2f44649d863bc8ae06501bfa33f8dc6a0cf3516e4cb0660f80656f06009"
+      "sha256": "5d3df25841d110aa1b216245bbc008f5e1487d51080b773f78b1520bdf3483e3"
     },
     {
       "id": "external_source_discovery_test",
@@ -483,7 +483,7 @@
       "id": "external_recipient_attempt",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_external_attempt",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_recipient_pin",
@@ -513,7 +513,7 @@
       "id": "external_recipient_submit",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate submit_external_attempt",
-      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
+      "sha256": "7308994551be85465600598669de55ad840ec3f2bf6120c9126926dae256d4be"
     },
     {
       "id": "external_recipient_complete",
@@ -525,13 +525,13 @@
       "id": "external_submission_owner",
       "path": "lib/new_you/temperament/submissions.ex",
       "symbol": "def accept_external",
-      "sha256": "3484d166cc176b348993c5ee93dc6da3c284b6bd6bd53f66286ab327de189fd7"
+      "sha256": "c9b26703b5128d9e2e3d03be155dc7fa2d6ee33730788713606a52cf9dcc0d37"
     },
     {
       "id": "external_submission_recover",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def recover_external_submission",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_submission_tests",
@@ -579,7 +579,7 @@
       "id": "report_owner",
       "path": "lib/new_you/temperament/reports.ex",
       "symbol": "def prepare",
-      "sha256": "f112340e87a2f377231186ef229b37fa0878d65c761e1a0f324a57cb2f6e7be7"
+      "sha256": "28ef2e3d5f4b7e9f5cb7297b0ffddd45fa2033f184e2ac9af56a244dafc979e4"
     },
     {
       "id": "report_resource",
@@ -603,13 +603,13 @@
       "id": "report_native_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-613 separate exact interpretation approvals",
-      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
+      "sha256": "73830b1cf6d400b0aaa9f1beda32d0e93bd6dc199ed327809152fa86d8126cef"
     },
     {
       "id": "report_fixture_teardown",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_interpretations",
-      "sha256": "31272a6fbb4b2fa4009611c471f4add0c8b7ba73e3fb4552fcece121480809a9"
+      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
     },
     {
       "id": "external_interpretation_owner",
@@ -633,19 +633,19 @@
       "id": "external_report_prepare",
       "path": "lib/new_you/temperament/reports.ex",
       "symbol": "def prepare_external",
-      "sha256": "f112340e87a2f377231186ef229b37fa0878d65c761e1a0f324a57cb2f6e7be7"
+      "sha256": "28ef2e3d5f4b7e9f5cb7297b0ffddd45fa2033f184e2ac9af56a244dafc979e4"
     },
     {
       "id": "external_report_recover",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def recover_external_report",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_report_owner",
       "path": "lib/new_you/temperament/submissions.ex",
       "symbol": "def prepare_external_report",
-      "sha256": "3484d166cc176b348993c5ee93dc6da3c284b6bd6bd53f66286ab327de189fd7"
+      "sha256": "c9b26703b5128d9e2e3d03be155dc7fa2d6ee33730788713606a52cf9dcc0d37"
     },
     {
       "id": "external_report_tests",
@@ -2380,7 +2380,7 @@
         "AC081",
         "MG-333-03"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation. In the withdrawal-first ordering an in-memory copy of the actual response tests the raw intent-marker false positive, mixed visible content and admission-present negative; the original response remains unchanged and the protected preview must be empty.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer’s operation. In the withdrawal-first ordering an in-memory copy of the actual response tests the raw intent-marker false positive, mixed visible content and admission-present negative; the original response remains unchanged and the protected preview must be empty.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
@@ -2798,7 +2798,7 @@
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
     "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
     "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
-    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0–4, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
     "WELL-369 has no runtime caller. Its workflow is tested via a fictional dashboard test host; real role, durable change history, error recovery and publication remain WELL-364 concerns. Displayed option order is by stable ID for comparison only.",
     "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt.",
     "WELL-362 scoped source preparation only. Owner-confirmed development permission does not turn a structural pin into qualified methodology authority; no proprietary questions/mappings enter Git. Actual private version and specialist approval, scoped purpose/Privacy/Locale/E02/P01, owner commit/recovery/report acceptance and release remain distinct. No output is wired into production or any participant route.",

@@ -23,5 +23,10 @@ defmodule NewYou.Proof.PlanPaymentObservation do
 
   def verify(_), do: {:error, :unqualified}
 
-  defp sign(fields), do: :crypto.mac(:hmac, :sha256, @signing_key, :erlang.term_to_binary(fields))
+  # These ephemeral TEST fixtures can be verified by a fresh process using
+  # the same compiled key. The default ETF map/atom ordering is not stable
+  # across BEAM instances; sign the deterministic encoding of the exact map.
+  defp sign(fields),
+    do:
+      :crypto.mac(:hmac, :sha256, @signing_key, :erlang.term_to_binary(fields, [:deterministic]))
 end

@@ -93,7 +93,9 @@ defmodule NewYou.Entitlements.SyntheticRights do
        when effect in [:end, :suspend, :restore] do
     with :ok <- restore_scope_clear(payment_id, effect) do
       PlanRight
-      |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
+      |> Ash.Query.filter(
+        payment_id == ^payment_id and state in [:held_unconsumed, :suspended, :consumed]
+      )
       |> Ash.read!(authorize?: false)
       |> Enum.reduce_while(:ok, &reduce_paystack_right(&1, &2, effect))
     end
@@ -113,8 +115,9 @@ defmodule NewYou.Entitlements.SyntheticRights do
   defp restore_scope_clear(payment_id, :restore),
     do: NewYou.Commerce.paystack_dispute_restore_clear_locked?(payment_id)
 
-  defp apply_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
-    do: update_paystack_right(right, :suspend_paystack_dispute)
+  defp apply_paystack_right(%PlanRight{state: state} = right, :suspend)
+       when state in [:held_unconsumed, :consumed],
+       do: update_paystack_right(right, :suspend_paystack_dispute)
 
   defp apply_paystack_right(%PlanRight{state: :suspended} = right, :restore) do
     restore_paystack_right(right)
@@ -152,7 +155,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
        when effect in [:available, :restore] do
     with {:ok, :allowed} <- Identity.locked_fixture_recipient(right.recipient_id),
          {:ok, :allowed} <- SyntheticSuppression.locked_status(right.recipient_id) do
-      update_paystack_right(right, :restore_paystack_dispute)
+      update_paystack_right(right, restore_paystack_action(right))
     else
       {:ok, :suppressed} -> :ok
       _ -> {:error, :grant_unavailable}
@@ -160,6 +163,11 @@ defmodule NewYou.Entitlements.SyntheticRights do
   end
 
   defp apply_paystack_restoration(_right, effect) when effect in [:available, :restore], do: :ok
+
+  defp restore_paystack_action(%PlanRight{consumed_delivery_id: nil}),
+    do: :restore_paystack_dispute
+
+  defp restore_paystack_action(%PlanRight{}), do: :restore_consumed_paystack_dispute
 
   defp fixture_dispute_effect(%PlanRight{component: :plan, payment_id: payment_id}),
     do: NewYou.Commerce.FixtureDisputes.right_effect(payment_id, :plan)
@@ -479,7 +487,8 @@ defmodule NewYou.Entitlements.SyntheticRights do
       )
 
     case Ash.read_one(query, authorize?: false) do
-      {:ok, %PlanRight{state: state} = right} when state in [:held_unconsumed, :suspended] ->
+      {:ok, %PlanRight{state: state} = right}
+      when state in [:held_unconsumed, :suspended, :consumed] ->
         {:ok, right}
 
       {:ok, nil} ->
@@ -493,7 +502,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
   end
 
   defp end_component(scope, component) do
-    change_right(scope, component, [:held_unconsumed, :suspended], :end_component)
+    change_right(scope, component, [:held_unconsumed, :suspended, :consumed], :end_component)
   end
 
   defp change_right(scope, component, states, action) do

@@ -337,7 +337,10 @@ if Mix.env() == :test do
     defp access_keys(_), do: []
 
     defp right_keys(rights) do
-      for {component, state} <- Enum.sort(rights) do
+      # The scoped native TEST delivery owner may now truthfully report an
+      # already consumed assessment. Existing approved checkout receipt copy
+      # contains no consumed key; do not claim unused access or mint new copy.
+      for {component, state} <- Enum.sort(rights), state != :consumed do
         suffix =
           case state do
             :available_unused -> "available"

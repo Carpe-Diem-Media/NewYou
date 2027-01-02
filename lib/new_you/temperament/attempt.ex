@@ -31,6 +31,57 @@ defmodule NewYou.Temperament.Attempt do
     # Accepted input and its provenance are immutable even beneath Ash actions.
     # Ordinary old edits remain allowed; erasure still destroys the same row.
     custom_statements do
+      statement :delivered_attempt_guard_function do
+        after_tables [
+          "temperament_assessment_availabilities",
+          "temperament_assessment_delivery_history",
+          "entitlements_plan_rights"
+        ]
+
+        up """
+        CREATE FUNCTION assessment_delivered_attempt_guard() RETURNS trigger
+        LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+        BEGIN
+          IF TG_OP='INSERT' THEN
+            IF NEW.delivery_id IS NOT NULL THEN
+              RAISE EXCEPTION 'completion requires original owner transition' USING ERRCODE='23514';
+            END IF;
+            RETURN NEW;
+          END IF;
+          IF OLD.delivery_id IS NOT NULL AND (NEW.delivery_id IS DISTINCT FROM OLD.delivery_id OR NEW.state IS DISTINCT FROM OLD.state) THEN
+            RAISE EXCEPTION 'delivered assessment cannot reopen or replace original delivery' USING ERRCODE='23514';
+          END IF;
+          IF OLD.delivery_id IS NULL AND NEW.delivery_id IS NOT NULL AND
+            (OLD.state<>'active' OR NEW.state<>'delivered' OR OLD.frozen_method_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM public.temperament_assessment_availabilities a
+              JOIN public.temperament_assessment_delivery_history h ON h.id=a.id
+              JOIN public.entitlements_plan_rights e ON e.id=a.right_id
+              WHERE a.id=NEW.delivery_id AND a.attempt_id=OLD.id AND a.recipient_id=OLD.recipient_id
+                AND a.purchase_id=OLD.purchase_id AND a.right_id=OLD.right_id AND a.claim_id=OLD.claim_id
+                AND e.consumed_delivery_id=a.id AND e.state='consumed' AND e.consumed_at=a.successful_at
+                AND h.successful_at=e.consumed_at AND h.right_id=e.id AND h.claim_id=e.claim_id
+                AND h.recipient_id=e.recipient_id AND h.purchase_id=e.purchase_id
+            )) THEN RAISE EXCEPTION 'delivered attempt requires original complete consumed availability' USING ERRCODE='23514'; END IF;
+          RETURN NEW;
+        END;
+        $$;
+        """
+
+        down "DROP FUNCTION assessment_delivered_attempt_guard();"
+      end
+
+      statement :delivered_attempt_guard_trigger do
+        after_tables [
+          "temperament_assessment_availabilities",
+          "temperament_assessment_delivery_history",
+          "entitlements_plan_rights"
+        ]
+
+        up "CREATE TRIGGER assessment_delivered_attempt_guard BEFORE INSERT OR UPDATE ON temperament_attempts FOR EACH ROW EXECUTE FUNCTION assessment_delivered_attempt_guard();"
+
+        down "DROP TRIGGER assessment_delivered_attempt_guard ON temperament_attempts;"
+      end
+
       statement :attempt_frozen_immutable_function do
         up """
         CREATE FUNCTION temperament_attempt_frozen_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -72,7 +123,7 @@ defmodule NewYou.Temperament.Attempt do
           "jsonb_typeof(answers) = 'object' AND ((claim_id IS NULL AND started_scoring_at IS NULL AND answers = '{}'::jsonb) OR (claim_id IS NOT NULL AND started_scoring_at IS NOT NULL AND answers <> '{}'::jsonb))"
 
       check_constraint [:state, :locale], "attempt_unclaimed",
-        check: "state IN ('active','expired','closed') AND locale IN ('en','af')"
+        check: "state IN ('active','expired','closed','delivered') AND locale IN ('en','af')"
 
       check_constraint [
                          :accepted_at,
@@ -86,9 +137,16 @@ defmodule NewYou.Temperament.Attempt do
                          AND frozen_candidate_digest IS NULL) OR
                         (accepted_at IS NOT NULL AND frozen_revision IS NOT NULL AND submission_operation_id IS NOT NULL
                          AND frozen_candidate_digest IS NOT NULL AND frozen_candidate_digest ~ '^[a-f0-9]{64}$'
-                         AND state = 'active' AND NOT recovery_required AND claim_id IS NOT NULL
+                         AND state IN ('active','delivered') AND NOT recovery_required AND claim_id IS NOT NULL
                          AND frozen_revision >= 0 AND frozen_revision = revision AND accepted_at >= started_scoring_at AND accepted_at < deadline)) IS TRUE
                        """
+
+      check_constraint [:delivery_id, :state], "attempt_delivered_receipt",
+        check: """
+        ((delivery_id IS NULL AND state<>'delivered') OR
+          (delivery_id IS NOT NULL AND state='delivered' AND accepted_at IS NOT NULL
+            AND frozen_method_id IS NOT NULL AND NOT recovery_required)) IS TRUE
+        """
 
       check_constraint [
                          :frozen_method_id,
@@ -227,6 +285,21 @@ defmodule NewYou.Temperament.Attempt do
         change set_attribute(:frozen_candidate_digest, arg(:expected_candidate_digest))
       end
 
+      update :mark_delivered do
+        public? false
+        accept [:delivery_id]
+        require_attributes [:delivery_id]
+
+        change filter(
+                 expr(
+                   state == :active and not is_nil(accepted_at) and not is_nil(frozen_method_id) and
+                     is_nil(delivery_id) and not recovery_required
+                 )
+               )
+
+        change atomic_update(:state, :delivered)
+      end
+
       destroy :erase do
         public? false
       end
@@ -264,6 +337,7 @@ defmodule NewYou.Temperament.Attempt do
     # submission tuple; it must never be interpreted as technical recovery,
     # scoring/result completion, paid availability or consumed credit.
     attribute :accepted_at, AshPostgres.TimestamptzUsec
+    attribute :delivery_id, :uuid
     attribute :submission_operation_id, :uuid
     attribute :frozen_revision, :integer
     attribute :frozen_candidate_digest, :string, sensitive?: true
@@ -275,7 +349,7 @@ defmodule NewYou.Temperament.Attempt do
     attribute :state, :atom,
       allow_nil?: false,
       default: :active,
-      constraints: [one_of: [:active, :expired, :closed]]
+      constraints: [one_of: [:active, :expired, :closed, :delivered]]
   end
 
   relationships do

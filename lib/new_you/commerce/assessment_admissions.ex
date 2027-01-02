@@ -320,7 +320,7 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
             }} <-
              Ash.get(AssessmentAdmission, purchase_id, authorize?: false, lock: :for_update),
            {:ok, ^accepted_at} <-
-             Temperament.accepted_submission_cutoff_locked(purchase_id, right_id, claim_id) do
+             Temperament.accepted_delivery_cutoff_evidence_locked(purchase_id, right_id, claim_id) do
         :ok
       else
         _ -> {:error, :refund_unavailable}

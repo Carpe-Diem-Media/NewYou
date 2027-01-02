@@ -16,7 +16,7 @@ defmodule NewYou.Proof.P805 do
   @privacy "NEWYOU-PRIVACY-EN-DEV-2026-10-27-001"
   @tables ~w(accounts tokens registration_operations resend_operations message_intents communications_protected_envelopes communications_envelope_nonces evidence_obligations oban_jobs identity_pmr_reservations identity_grants privacy_purpose_authorities privacy_purpose_events)
   @fault_tables @tables ++
-                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions communications_assessment_reminders temperament_attempts temperament_declarations temperament_profile_selections health_assertions audit_candidate_events audit_assessment_disclosures audit_assessment_disclosure_outcomes audit_assessment_publications content_assessment_publications temperament_assessment_publications)
+                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions communications_assessment_reminders temperament_attempts temperament_assessment_availabilities temperament_assessment_delivery_history temperament_declarations temperament_profile_selections health_assertions audit_candidate_events audit_assessment_disclosures audit_assessment_disclosure_outcomes audit_assessment_publications content_assessment_publications temperament_assessment_publications)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
   def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
@@ -1527,7 +1527,8 @@ defmodule NewYou.Proof.P805 do
   end
 
   @doc "Reject the attempt update only after observing the matching Entitlements change."
-  def with_rejected_attempt_update(operation, callback) when operation in [:claim, :release] do
+  def with_rejected_attempt_update(operation, callback)
+      when operation in [:claim, :release, :deliver] do
     effect =
       case operation do
         :claim ->
@@ -1535,6 +1536,9 @@ defmodule NewYou.Proof.P805 do
 
         :release ->
           "OLD.claim_id IS NOT NULL AND r.claim_id IS NULL AND NEW.state = 'expired'"
+
+        :deliver ->
+          "OLD.delivery_id IS NULL AND r.consumed_delivery_id = NEW.delivery_id AND NEW.state = 'delivered'"
       end
 
     guard = """
@@ -1617,6 +1621,30 @@ defmodule NewYou.Proof.P805 do
   # Only fixture-owned data. Delete private report rows for owned
   # recipients first; an unrelated result referencing an owned interpretation
   # still fails closed under the normal FK rather than being deleted.
+  defp cleanup_native_delivery_history(emails, operations) do
+    if scalar("SELECT to_regclass('temperament_assessment_delivery_history') IS NOT NULL") do
+      # Retained native financial/annual evidence is removed only by the
+      # fixture lifecycle, with both exact owned recipient and purchase.
+      Repo.query!(
+        """
+        DELETE FROM temperament_assessment_delivery_history h
+        WHERE h.recipient_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))
+          AND h.purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id=ANY($2::uuid[]))
+        """,
+        [emails, operations]
+      )
+
+      %{rows: [[0]]} =
+        Repo.query!(
+          """
+          SELECT count(*) FROM temperament_assessment_delivery_history
+          WHERE recipient_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))
+          """,
+          [emails]
+        )
+    end
+  end
+
   defp cleanup_interpretations(emails) do
     if scalar("SELECT to_regclass('content_assessment_interpretations') IS NOT NULL") do
       Repo.query!(
@@ -1841,6 +1869,7 @@ defmodule NewYou.Proof.P805 do
       operations
     ])
 
+    cleanup_native_delivery_history(emails, operations)
     cleanup_interpretations(emails)
     cleanup_publications(emails)
 

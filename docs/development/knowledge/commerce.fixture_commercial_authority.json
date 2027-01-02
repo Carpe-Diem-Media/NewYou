@@ -872,7 +872,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -1180,7 +1180,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "migration",
@@ -1378,13 +1378,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "operator_qualification_tests",
@@ -1456,7 +1456,7 @@
       "id": "checkout_refund_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "defp observe_refunds",
-      "sha256": "f9f9a4fcb526b4438c30d2055e7fa5c372779b3456dabb0c199e4a8e841b57f9"
+      "sha256": "8fd734cb9f48ce2f66c1c2e286df9b706b2ed13c92ef9345931306d557298843"
     },
     {
       "id": "test_payer_refunds",
@@ -1492,7 +1492,7 @@
       "id": "submission_cutoff",
       "path": "lib/new_you/commerce/assessment_admissions.ex",
       "symbol": "def record_ordinary_cutoff_locked",
-      "sha256": "41a0e1a24dc20003393e6ee2112f649a385d9e6cac53eb6a131ad51a1f5eeccb"
+      "sha256": "c8ded65d8219b9777638ac7991879ff25dbb212f05c8f5e417f2e39103409932"
     },
     {
       "id": "submission_cutoff_schema",
@@ -1504,7 +1504,7 @@
       "id": "submission_cutoff_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-609 independent original purchase commitment",
-      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
+      "sha256": "73830b1cf6d400b0aaa9f1beda32d0e93bd6dc199ed327809152fa86d8126cef"
     },
     {
       "id": "submission_refund_logic",

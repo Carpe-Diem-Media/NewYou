@@ -151,7 +151,13 @@ if Mix.env() == :test do
       end
     end
 
-    def accepted_cutoff_locked(purchase_id, right_id, claim_id) do
+    def accepted_cutoff_locked(purchase_id, right_id, claim_id),
+      do: accepted_cutoff_source(purchase_id, right_id, claim_id, &method_pinned?/1)
+
+    def accepted_cutoff_evidence_locked(purchase_id, right_id, claim_id),
+      do: accepted_cutoff_source(purchase_id, right_id, claim_id, &cutoff_evidence?/1)
+
+    defp accepted_cutoff_source(purchase_id, right_id, claim_id, eligible?) do
       if Ash.DataLayer.in_transaction?(Attempt) and not is_nil(claim_id) do
         with {:ok, %{id: ^purchase_id}} <-
                NewYou.Commerce.FixtureCorrectionSource.lock_purchase(purchase_id),
@@ -162,7 +168,7 @@ if Mix.env() == :test do
                )
                |> Ash.Query.lock(:for_update)
                |> Ash.read_one(authorize?: false),
-             true <- method_pinned?(row) do
+             true <- eligible?.(row) do
           {:ok, row.accepted_at}
         else
           _ -> @denied
@@ -302,8 +308,29 @@ if Mix.env() == :test do
         not is_nil(row.claim_id) and row.claim_id == right.claim_id and
           row.right_id == right.id and row.purchase_id == right.purchase_id
 
-    defp method_pinned?(%Attempt{
-           state: :active,
+    # Generic submission/recovery is still active-only. Financial cutoff
+    # verification also accepts one proven delivered native historical fact,
+    # without reopening the attempt or regenerating its result/report.
+    defp method_pinned?(%Attempt{state: :active} = row), do: full_method_fields?(row)
+    defp method_pinned?(_), do: false
+
+    defp cutoff_evidence?(%Attempt{state: :active} = row), do: method_pinned?(row)
+
+    defp cutoff_evidence?(%Attempt{state: :delivered, delivery_id: id} = row)
+         when not is_nil(id) do
+      with true <- full_method_fields?(row),
+           {:ok, %NewYou.Temperament.AssessmentDeliveryHistory{} = history} <-
+             Ash.get(NewYou.Temperament.AssessmentDeliveryHistory, id, authorize?: false) do
+        history.recipient_id == row.recipient_id and history.purchase_id == row.purchase_id and
+          history.right_id == row.right_id and history.claim_id == row.claim_id
+      else
+        _ -> false
+      end
+    end
+
+    defp cutoff_evidence?(_), do: false
+
+    defp full_method_fields?(%Attempt{
            accepted_at: %DateTime{},
            frozen_method_id: id,
            frozen_method_version: version,
@@ -313,7 +340,7 @@ if Mix.env() == :test do
          when is_binary(id) and is_integer(version) and is_binary(digest) and is_binary(source),
          do: true
 
-    defp method_pinned?(_), do: false
+    defp full_method_fields?(_), do: false
 
     defp pin_matches?(row, expected),
       do:
