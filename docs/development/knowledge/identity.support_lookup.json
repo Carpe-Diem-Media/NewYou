@@ -7,8 +7,8 @@
     "WELL-173"
   ],
   "implementation_revision": {
-    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
-    "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
+    "git_sha": "24391997fc475a475372e4056086cc62339215bf",
+    "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-376 narrow Product v1.23/Recovery v0.6.0 compatibility rebind refreshes shared source locators; exact old authority and approved message history retained. No change to this mapped owner behavior or production/release authority."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -455,7 +455,7 @@
       "id": "chromium",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "input.mode === 'support_lookup'",
-      "sha256": "832a433238d7d2b6f25bdcd20c1c26480880155356534a381ad57a551e4839f4"
+      "sha256": "9ec0e6a5c52190506b2e953b04988c0140ca5d5b6c7ff1a38058e7f1c52e1bde"
     },
     {
       "id": "privilege_test",
