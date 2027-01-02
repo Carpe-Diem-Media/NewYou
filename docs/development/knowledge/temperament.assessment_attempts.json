@@ -13,8 +13,8 @@
     "WELL-599"
   ],
   "implementation_revision": {
-    "git_sha": "d6f7726b19a93c070c198b661004d28c792e39f8",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces."
+    "git_sha": "4b761b78ad369b960cc1d93daa91b23e04b16629",
+    "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces."
   },
   "sources": [
     {
@@ -63,13 +63,13 @@
       "id": "purpose",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def attempt_status_locked",
-      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "purchase",
@@ -195,13 +195,13 @@
       "id": "fault",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "def with_rejected_attempt_update",
-      "sha256": "1140f279769a142de501b85faeaa161e39249b7d1c317bb3a35de16860139357"
+      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
     },
     {
       "id": "claim_status",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_claim",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "participant_route",
@@ -788,7 +788,7 @@
         "AC006 a fictional 25-question draft survives a 37-question successor",
         "WELL-599 verified self-purchase checkout, denied pre-permission and foreign entry, same held-credit save and fresh resume (EN/AF)"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim. The fictional variable-size regression exercises both EN and AF through actual owner Start, confirmed save, Home and fresh resume. New admission rejects the retired binding and opens the eligible 37-question successor; the old 25-question pin, selected answer, original deadline, revision and credit claim remain unchanged. WELL-599 composes the existing TEST checkout endpoint, fixture provider verification/reconciliation and actual participant LiveView using the same verified eligible purchaser-recipient. Pre-permission and foreign entry fail without claim; after explicit existing synthetic purpose allowance one exact attempt and original held credit claim retain the pinned answer, revision and deadline across fresh-session resume. Exactly one original purchase/payment/consequence and two component rights remain; sibling plan unchanged, no refund or final-submit route.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023–1025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim. The fictional variable-size regression exercises both EN and AF through actual owner Start, confirmed save, Home and fresh resume. New admission rejects the retired binding and opens the eligible 37-question successor; the old 25-question pin, selected answer, original deadline, revision and credit claim remain unchanged. WELL-599 composes the existing TEST checkout endpoint, fixture provider verification/reconciliation and actual participant LiveView using the same verified eligible purchaser-recipient. Pre-permission and foreign entry fail without claim; after explicit existing synthetic purpose allowance one exact attempt and original held credit claim retain the pinned answer, revision and deadline across fresh-session resume. Exactly one original purchase/payment/consequence and two component rights remain; sibling plan unchanged, no refund or final-submit route.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof. No physical Chromium, Admin DOM, human acceptance, native submission, result/consumption or production rights are established by WELL-599.",
       "source_ids": [
         "participant_test",
