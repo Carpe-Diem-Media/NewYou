@@ -41,6 +41,15 @@ defmodule NewYou.Temperament do
       to: NewYou.Temperament.Attempts,
       as: :external_status
 
+    @doc """
+    Explicitly settle the recipient's exact unfinished external TEST attempt at
+    its original deadline. Only its matching original claim may be released;
+    no background expiry, warning, technical or accepted-submit authority.
+    """
+    @spec expire_external_attempt(map(), Ecto.UUID.t()) ::
+            {:ok, :expired} | {:error, :unavailable}
+    defdelegate expire_external_attempt(credentials, id), to: NewYou.Temperament.Attempts
+
     @doc "Resume the dedicated external TEST attempt under the same current authority."
     @spec resume_external_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate resume_external_attempt(credentials, id),
