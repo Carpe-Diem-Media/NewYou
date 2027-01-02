@@ -23,6 +23,23 @@ if Mix.env() == :test do
       end)
     end
 
+    # The original vocabulary remains closed. External TEST material qualifies
+    # only through a distinct, exact owner-bound local receipt; review decisions
+    # alone never classify arbitrary uploaded wording.
+    defp eligible_source?(%{subject: %{"source" => "neutral-test-v1"} = subject}),
+      do: neutral?(subject)
+
+    defp eligible_source?(%{
+           subject: %{"source" => "external-test-v1"} = subject,
+           author_id: author_id,
+           digest: digest
+         }),
+         do:
+           NewYou.Temperament.CandidatePackage.validate_application(subject, author_id) ==
+             {:ok, digest}
+
+    defp eligible_source?(_), do: false
+
     @scopes [:content, :en, :af, :editorial]
 
     def reviewer_ids(reviews) do
@@ -34,7 +51,7 @@ if Mix.env() == :test do
     end
 
     def approvals(candidate, reviews) do
-      if neutral?(candidate.subject) do
+      if eligible_source?(candidate) do
         Enum.reduce_while(@scopes, {:ok, []}, fn scope, {:ok, acc} ->
           load_approval(candidate, reviews, scope, acc)
         end)
