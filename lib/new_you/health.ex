@@ -121,6 +121,20 @@ defmodule NewYou.Health do
       as: :record_bound_intake
 
     @doc """
+    Return a minimized exact structured TEST Health evidence pin inside the
+    caller's owning transaction, retaining original commercial, Account,
+    session and Health-purpose locks. The opaque digest covers all accepted
+    immutable structured lineage events, not only current surviving facts.
+    Neither raw values nor event IDs cross this boundary. This is not clinical
+    evidence sufficiency, Safety permission or an evaluator.
+    """
+    @spec locked_synthetic_safety_basis(map(), Ecto.UUID.t()) ::
+            {:ok, %{source: map(), pin: map()}} | unavailable()
+    defdelegate locked_synthetic_safety_basis(credentials, purchase_id),
+      to: NewYou.Health.Assertions,
+      as: :locked_safety_basis
+
+    @doc """
     Erase all fictional assertions only inside the actual terminal Privacy
     transaction. This never changes another purpose or any paid right.
     """

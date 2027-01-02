@@ -70,6 +70,40 @@ defmodule NewYou.Health.Assertions do
 
     def record_bound_intake(_, _, _, _), do: @unavailable
 
+    def locked_safety_basis(credentials, purchase) do
+      if Ash.DataLayer.in_transaction?(Assertion) and uuid?(purchase),
+        do: apply_locked(credentials, purchase, &safety_pin_locked/1),
+        else: @unavailable
+    end
+
+    defp safety_pin_locked(%{recipient_id: recipient} = source) do
+      with :allowed <-
+             NewYou.Privacy.SyntheticSuppression.safety_preparation_status_locked(recipient),
+           {:ok, [_ | _] = rows} <- intake_rows(source) do
+        # Stable, domain-separated digest of opaque immutable event
+        # identities and accepted versions, not low-entropy fact values.
+        # W608's full accepted structured lineage includes corrections,
+        # retractions, competing observations and activation epochs.
+        lineage = Enum.map_join(rows, "\n", &"#{&1.version}:#{&1.id}")
+
+        digest =
+          :crypto.hash(:sha256, "newyou-synthetic-intake-basis-v1\n" <> lineage)
+          |> Base.encode16(case: :lower)
+
+        {:ok,
+         %{
+           source: source,
+           pin: %{
+             catalogue_version: @fixture_version,
+             revision: List.last(rows).version,
+             digest: digest
+           }
+         }}
+      else
+        _ -> @unavailable
+      end
+    end
+
     defp authorized(credentials, purchase, operation) do
       run = fn -> apply_locked(credentials, purchase, operation) end
 
