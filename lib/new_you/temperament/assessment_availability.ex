@@ -169,6 +169,7 @@ defmodule NewYou.Temperament.AssessmentAvailability do
   end
 
   identities do
+    identity :owned_availability, [:id, :recipient_id]
     identity :report, [:report_id]
     identity :attempt, [:attempt_id]
     identity :recipient_operation, [:recipient_id, :operation_id]

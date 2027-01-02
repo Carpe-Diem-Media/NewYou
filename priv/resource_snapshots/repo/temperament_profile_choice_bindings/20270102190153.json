@@ -1,0 +1,245 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "recipient_id": "recipient_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_profile_choice_bindings_selection_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_profile_selections"
+      },
+      "scale": null,
+      "size": null,
+      "source": "selection_id",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "recipient_id": "recipient_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_profile_choice_bindings_incumbent_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_profile_selections"
+      },
+      "scale": null,
+      "size": null,
+      "source": "incumbent_id",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "recipient_id": "recipient_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_profile_choice_bindings_offer_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_assessment_availabilities"
+      },
+      "scale": null,
+      "size": null,
+      "source": "offer_id",
+      "type": "uuid"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [],
+  "create_table_options": null,
+  "custom_indexes": [
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "incumbent_id",
+        "recipient_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "incumbent_id"
+        },
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "offer_id",
+        "recipient_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "offer_id"
+        },
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": null
+    }
+  ],
+  "custom_statements": [
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER immutable_candidate ON temperament_profile_choice_bindings;",
+      "global?": false,
+      "name": "profile_choice_binding_immutable",
+      "up": "CREATE TRIGGER immutable_candidate BEFORE UPDATE ON temperament_profile_choice_bindings FOR EACH ROW EXECUTE FUNCTION public.well328_immutable_candidate();"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections",
+        "temperament_assessment_availabilities",
+        "temperament_declarations",
+        "temperament_current_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_profile_choice_binding();",
+      "global?": false,
+      "name": "profile_choice_binding_function",
+      "up": "CREATE FUNCTION temperament_profile_choice_binding() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF NOT EXISTS (\n    SELECT 1 FROM public.temperament_profile_selections s\n    JOIN public.temperament_profile_selections i ON i.id=NEW.incumbent_id\n    JOIN public.temperament_declarations d ON d.id=i.declaration_id\n    JOIN public.temperament_assessment_availabilities a ON a.id=NEW.offer_id\n    WHERE s.id=NEW.selection_id AND s.recipient_id=NEW.recipient_id\n      AND i.recipient_id=s.recipient_id AND d.recipient_id=s.recipient_id AND a.recipient_id=s.recipient_id\n      AND i.choice_kind='legacy' AND d.purchase_id=a.purchase_id\n      AND i.id=(SELECT max(id) FROM public.temperament_profile_selections\n        WHERE recipient_id=s.recipient_id AND id<s.id)\n      AND EXISTS(SELECT 1 FROM public.temperament_current_profile_selections p\n        WHERE p.recipient_id=s.recipient_id AND p.selection_id=s.id)\n      AND ((s.choice_kind='digital' AND s.availability_id=a.id)\n        OR (s.choice_kind='keep' AND s.declaration_id=i.declaration_id))\n  ) THEN RAISE EXCEPTION 'profile choice requires exact original incumbent and offer' USING ERRCODE='23514'; END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_profile_choice_binding ON temperament_profile_choice_bindings;",
+      "global?": false,
+      "name": "profile_choice_binding_guard",
+      "up": "CREATE TRIGGER temperament_profile_choice_binding BEFORE INSERT ON temperament_profile_choice_bindings FOR EACH ROW EXECUTE FUNCTION temperament_profile_choice_binding();"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_profile_choice_completed();",
+      "global?": false,
+      "name": "profile_choice_completed_function",
+      "up": "CREATE FUNCTION temperament_profile_choice_completed() RETURNS trigger\nLANGUAGE plpgsql SET search_path=pg_catalog AS $$\nBEGIN\n  IF NEW.choice_kind <> 'legacy' AND NOT EXISTS (\n    SELECT 1 FROM public.temperament_profile_choice_bindings b\n    WHERE b.selection_id=NEW.id AND b.recipient_id=NEW.recipient_id\n  ) THEN RAISE EXCEPTION 'new profile choice requires replay binding' USING ERRCODE='23514'; END IF;\n  RETURN NULL;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_profile_selections"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER temperament_profile_choice_completed ON temperament_profile_selections;",
+      "global?": false,
+      "name": "profile_choice_completed_guard",
+      "up": "CREATE CONSTRAINT TRIGGER temperament_profile_choice_completed AFTER INSERT ON temperament_profile_selections DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION temperament_profile_choice_completed();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "E8202D2FDAF9C3DF20530EC4588A5A63D2FE9DEBF645E59F3DF1C2E5ACD312A7",
+  "identities": [],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_profile_choice_bindings",
+  "temporal": null
+}
