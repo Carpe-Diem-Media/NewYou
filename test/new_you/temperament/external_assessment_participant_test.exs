@@ -20,7 +20,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   import NewYou.CandidateFixtures
   import NewYou.ExternalAssessmentFixtures
   import NewYou.ExternalInterpretationFixtures
-  import NewYou.Proof.DeclarationFixtures, only: [rows: 2, contend: 2, contend_at_commit: 2]
+  import NewYou.Proof.DeclarationFixtures,
+    only: [rows: 2, contend: 2, contend_at_commit: 2, contend_at_commit: 3]
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
 
   require Ash.Query
@@ -1668,9 +1669,718 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
              )
   end
 
+  for locale <- ~w(en af) do
+    test "WELL-625 exact no-answer expiry never writes the original right (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+        before = right_revision(right)
+
+        at_attempt(a, -1, fn ->
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+          assert reload(right) == right
+          assert [%{state: :active, claim_id: nil}] = rows(Attempt, p)
+        end)
+
+        at_attempt(a, 0, fn ->
+          assert @denied = Attempts.expire(a.id)
+          assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, a.id)
+          assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, a.id)
+          Application.delete_env(:new_you, @registry)
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+          register_recipient(p, entry)
+          assert :ok = Identity.revoke_session(p.credentials)
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+        end)
+
+        assert [%{state: :expired, claim_id: nil, answers: %{}}] = rows(Attempt, p)
+        assert reload(right) == right
+        assert right_revision(right) == before
+        assert_no_delivery(p, entry)
+      end)
+    end
+
+    test "WELL-625 claimed expiry rollback, fresh replay and same X successor (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+        assert {:ok, saved} = save_external(p, a, 0, "o1")
+        [active] = rows(Attempt, p)
+        held = reload(right)
+        claim = held.claim_id
+        assert is_binary(claim) and active.claim_id == claim
+
+        at_attempt(a, 0, fn ->
+          P805.with_rejected_attempt_update(:release, fn reached? ->
+            assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+            assert reached?.()
+          end)
+        end)
+
+        assert reload(right) == held
+        assert [^active] = rows(Attempt, p)
+
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   at_attempt(a, 0, fn ->
+                     assert {:ok, :expired} =
+                              Temperament.expire_external_attempt(p.credentials, a.id)
+
+                     assert reload(right) == right
+                     Ash.DataLayer.rollback(Attempt, :abort_external_expiry)
+                   end)
+                 end)
+
+        assert reload(right) == held
+        assert [^active] = rows(Attempt, p)
+
+        # The first committed return is discarded as an unavailable caller
+        # acknowledgement. A different process reads the same durable terminal.
+        first =
+          P805.independent_fixture_task(fn ->
+            at_attempt(a, 0, fn ->
+              assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, a.id)
+              :discarded_ack
+            end)
+          end)
+
+        assert :discarded_ack = Task.await(first, 15_000)
+        released_revision = right_revision(right)
+
+        assert {:ok, :expired} =
+                 P805.independent_fixture_task(fn ->
+                   at_attempt(a, 1, fn ->
+                     Temperament.expire_external_attempt(p.credentials, a.id)
+                   end)
+                 end)
+                 |> Task.await(15_000)
+
+        assert reload(right) == right
+        assert right_revision(right) == released_revision
+
+        assert [%{state: :expired, claim_id: ^claim, answers: answers, revision: revision}] =
+                 rows(Attempt, p)
+
+        assert answers == saved.answers and revision == saved.revision
+
+        at_attempt(a, 1, fn ->
+          assert {:ok, b} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+          assert b.id != a.id
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+          assert {:ok, _} = save_external(p, b, 0, "o2")
+          next = reload(right)
+          assert (next.id == right.id and next.claim_id) && next.claim_id != claim
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+          assert reload(right) == next
+          assert @denied = Temperament.resume_external_attempt(p.credentials, a.id)
+
+          at_attempt(b, 0, fn ->
+            assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, b.id)
+            final_revision = right_revision(right)
+            assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, b.id)
+            assert {:ok, :expired} = Temperament.expire_external_attempt(p.credentials, a.id)
+            assert reload(right) == right
+            assert right_revision(right) == final_revision
+          end)
+        end)
+
+        assert length(rows(PlanRight, p)) == 2
+        assert Enum.all?(rows(Attempt, p), &(&1.state == :expired))
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  for order <- [:save_first, :expiry_first] do
+    test "WELL-625 independent PostgreSQL save/expiry order #{order}" do
+      order = unquote(order)
+
+      fixture("en", fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+
+        save = fn -> at_attempt(a, -1, fn -> save_external(p, a, 0, "o1") end) end
+
+        expire = fn ->
+          at_attempt(a, 0, fn ->
+            Temperament.expire_external_attempt(p.credentials, a.id)
+          end)
+        end
+
+        assert_save_expiry_order(order, save, expire, p)
+
+        assert reload(right) == right
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp assert_save_expiry_order(:save_first, save, expire, p) do
+    assert {{:ok, %{revision: 1}}, {:ok, :expired}} = contend(save, expire)
+    assert [%{state: :expired, claim_id: claim, revision: 1}] = rows(Attempt, p)
+    assert claim
+  end
+
+  defp assert_save_expiry_order(:expiry_first, save, expire, p) do
+    assert {{:ok, :expired}, @denied} = contend(expire, save)
+    assert [%{state: :expired, claim_id: nil, revision: 0}] = rows(Attempt, p)
+  end
+
+  test "WELL-625 denied current receipt, source, restriction or revoked session cannot expire A" do
+    fixture("en", fn f, paid, _, binding, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+      assert {:ok, _} = save_external(p, a, 0, "o1")
+      [active] = rows(Attempt, p)
+      held = reload(right)
+      foreign = verified_party()
+
+      at_attempt(a, 0, fn ->
+        assert @denied = Temperament.expire_external_attempt(foreign.credentials, a.id)
+        assert @denied = Temperament.expire_external_attempt(p.credentials, "bad")
+        Application.delete_env(:new_you, @registry)
+        assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+        register_recipient(p, entry)
+
+        assert {:ok, suspended} =
+                 Ash.update(held, %{}, action: :suspend_component, authorize?: false)
+
+        assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+
+        assert {:ok, _} =
+                 Ash.update(suspended, %{}, action: :restore_component, authorize?: false)
+
+        assert [^active] = rows(Attempt, p)
+        assert reload(right) == held
+
+        assert :ok = Identity.revoke_session(p.credentials)
+        assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+        account = Ash.get!(Identity.Account, p.account_id, authorize?: false)
+        assert {:ok, fresh} = Identity.PasswordSession.issue_current(account)
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+        assert @denied = Temperament.expire_external_attempt(fresh, a.id)
+      end)
+
+      assert [^active] = rows(Attempt, p)
+      assert reload(right) == held
+      assert_no_delivery(p, entry)
+    end)
+  end
+
+  test "WELL-625 actual purpose withdrawal denies the erased attempt without new release" do
+    fixture("af", fn _, paid, _, _, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "af", uuid())
+      assert {:ok, _} = save_external(p, a, 0, "o1")
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+               )
+
+      before = reload(right)
+      assert [] == rows(Attempt, p)
+
+      at_attempt(a, 0, fn ->
+        assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+      end)
+
+      assert reload(right) == before
+      assert [] == rows(Attempt, p)
+    end)
+  end
+
+  for order <- [:correction_first, :expiry_first] do
+    test "WELL-625 ordinary expiry and actual refund commitment order #{order}" do
+      order = unquote(order)
+
+      expiry_distinct_payer_fixture(fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        refund = expiry_refund(paid)
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+        assert {:ok, _} = save_external(p, a, 0, "o1")
+        first = reload(right).claim_id
+
+        expire = fn ->
+          at_attempt(a, 0, fn ->
+            Temperament.expire_external_attempt(p.credentials, a.id)
+          end)
+        end
+
+        assert {:error, :refund_unavailable} =
+                 Commerce.dispatch_fixture_refund(p.credentials, refund.id)
+
+        at_attempt(a, 0, fn ->
+          assert @denied = Temperament.expire_external_attempt(paid.payer.credentials, a.id)
+        end)
+
+        dispatch = fn -> Commerce.dispatch_fixture_refund(paid.payer.credentials, refund.id) end
+
+        assert_refund_expiry_order(order, dispatch, expire, p, right, first)
+
+        assert reload(right).id == right.id
+        assert @denied = expire.()
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp assert_refund_expiry_order(:correction_first, dispatch, expire, p, right, first) do
+    assert {{:ok, %{claim_id: refund_claim}}, @denied} =
+             contend_at_commit(expiry_refund_holder(dispatch), expire)
+
+    assert is_binary(refund_claim)
+    assert [%{state: :active, claim_id: ^first}] = rows(Attempt, p)
+    assert reload(right).claim_id == first
+  end
+
+  defp assert_refund_expiry_order(:expiry_first, dispatch, expire, p, right, first) do
+    assert {{:ok, :expired}, {:ok, %{claim_id: refund_claim}}} = contend(expire, dispatch)
+
+    assert is_binary(refund_claim)
+    assert [%{state: :expired, claim_id: ^first}] = rows(Attempt, p)
+    assert is_nil(reload(right).claim_id)
+  end
+
+  defp expiry_refund(paid) do
+    fields = %{
+      scope: :ordinary_assessment_refund_authorization,
+      purchase_id: paid.accepted.purchase_id,
+      quote_id: paid.accepted.terms.quote_id,
+      payment_id: paid.payment.id,
+      transaction_id: paid.payment.fixture_transaction_id,
+      payer_id: paid.payer.account_id,
+      recipient_id: paid.recipient.account_id,
+      amount_minor:
+        Commerce.OfferAdmission.accepted_component_minor(paid.accepted.terms, :assessment),
+      currency: "ZAR",
+      allocation: :assessment
+    }
+
+    assert {:ok, refund} =
+             Commerce.authorize_fixture_refund(paid.payer.credentials, proof(fields))
+
+    assert {:ok, reserved} = Commerce.reserve_fixture_refund(paid.payer.credentials, refund.id)
+    reserved
+  end
+
+  defp expiry_refund_holder(dispatch) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :commerce, :fixture_refund, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.expiry_refund_checkpoint/4, {self(), barrier})
+
+      try do
+        dispatch.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def expiry_refund_checkpoint(_, _, %{stage: :claim_written}, {owner, barrier})
+      when owner == self(),
+      do: barrier.()
+
+  def expiry_refund_checkpoint(_, _, _, _), do: :ok
+
+  for protected_state <- [:technical_storage, :accepted_storage] do
+    test "WELL-625 inert #{protected_state} fence denies ordinary expiry without acceptance claim" do
+      protected_state = unquote(protected_state)
+
+      fixture("af", fn _, paid, _, binding, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "af", uuid())
+        assert {:ok, _} = save_external(p, a, 0, "o1")
+        [active] = rows(Attempt, p)
+        held = reload(right)
+
+        # Direct private storage fixtures only, not real external technical or
+        # accepted-submit authority. Verify the immutable existing fences.
+        protect_expiry_storage(protected_state, active, binding)
+
+        [protected] = rows(Attempt, p)
+
+        at_attempt(a, 1, fn ->
+          assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+          assert @denied = Attempts.expire(a.id)
+        end)
+
+        assert [^protected] = rows(Attempt, p)
+        assert reload(right) == held
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp protect_expiry_storage(:technical_storage, active, _binding) do
+    assert {:ok, _} = Ash.update(active, %{}, action: :preserve, authorize?: false)
+  end
+
+  defp protect_expiry_storage(:accepted_storage, active, binding) do
+    assert {:ok, _} =
+             Ash.update(
+               active,
+               %{
+                 accepted_at: DateTime.utc_now(),
+                 submission_operation_id: uuid(),
+                 expected_candidate_digest: binding.digest,
+                 expected_revision: active.revision,
+                 expected_claim_id: active.claim_id,
+                 expected_candidate_id: active.candidate_id
+               },
+               action: :freeze_storage,
+               authorize?: false
+             )
+  end
+
+  defp grant_external(p, entry) do
+    register_recipient(p, entry)
+
+    assert :ok =
+             SyntheticSuppression.allow_attempts(
+               proof(%{scope: :allow_attempts, subject_id: p.account_id})
+             )
+  end
+
+  defp save_external(p, attempt, revision, option) do
+    Temperament.save_external_progress(p.credentials, attempt.id, %{
+      binding: attempt.binding,
+      locale: attempt.locale,
+      revision: revision,
+      change: %{"q1" => option}
+    })
+  end
+
+  defp at_attempt(attempt, offset, run) do
+    key = {Attempts, :clock}
+    previous = Process.get(key)
+    Process.put(key, DateTime.add(attempt.deadline, offset, :microsecond))
+
+    try do
+      run.()
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  defp right_revision(right) do
+    P805.scalar("SELECT xmin::text FROM entitlements_plan_rights WHERE id = $1", [
+      Ecto.UUID.dump!(right.id)
+    ])
+  end
+
+  defp assert_no_delivery(p, entry) do
+    assert %{status: :none} =
+             Ash.get!(NewYou.Temperament.AssessmentDeliveryEvidence, p.account_id,
+               authorize?: false
+             )
+
+    assert %{ordinary_refund_cutoff_at: nil} =
+             Ash.get!(NewYou.Commerce.AssessmentAdmission, entry.purchase_id, authorize?: false)
+
+    ids = Enum.map(rows(Attempt, p), & &1.id)
+
+    refute NewYou.Temperament.AssessmentResult
+           |> Ash.Query.filter(attempt_id in ^ids)
+           |> Ash.exists?(authorize?: false)
+  end
+
+  for locale <- ~w(en af), order <- [:submit_first, :expiry_first] do
+    test "WELL-625 integrated actual external submit/expiry #{order} (#{locale})" do
+      locale = unquote(locale)
+      order = unquote(order)
+
+      fixture(locale, 2, fn _, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        submit = fn -> timely_external_submit(context) end
+        expire = fn -> boundary_external_expire(context) end
+        assert_integrated_submit_expiry(order, submit, expire, context)
+      end)
+    end
+  end
+
+  test "WELL-625 actual accepted freeze and cutoff rollback while original expiry waits" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "en")
+
+      holder = fn barrier ->
+        Ash.transact(Attempt, fn ->
+          assert {:ok, receipt} = timely_external_submit(context)
+          assert cutoff(paid) == receipt.accepted_at
+          assert [%{accepted_at: accepted}] = rows(Attempt, context.p)
+          assert accepted == receipt.accepted_at
+          assert reload(right) == context.held
+          barrier.()
+          Ash.DataLayer.rollback(Attempt, :abort_real_external_acceptance)
+        end)
+      end
+
+      assert {{:error, _}, {:ok, :expired}} =
+               contend_at_commit(
+                 holder,
+                 fn -> boundary_external_expire(context) end,
+                 fn ->
+                   # This third, independent observer must still see the
+                   # committed unfinished state while the waiter is blocked.
+                   assert [context.active] == rows(Attempt, context.p)
+                   assert reload(right) == context.held
+                   assert is_nil(cutoff(paid)) and is_nil(result(context.a))
+                 end
+               )
+
+      assert_expired_without_acceptance(context)
+      assert_no_delivery(context.p, entry)
+    end)
+  end
+
+  defp external_submit_expiry_context(paid, binding, entry, right, locale) do
+    p = paid.recipient
+    grant_external(p, entry)
+    assert {:ok, a} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+    assert {:ok, %{revision: 1}} = save_external(p, a, 0, "o1")
+
+    assert {:ok, %{revision: 2, answers: %{"q1" => "o1", "q2" => "o2"}}} =
+             Temperament.save_external_progress(p.credentials, a.id, %{
+               binding: binding,
+               locale: locale,
+               revision: 1,
+               change: %{"q2" => "o2"}
+             })
+
+    [active] = rows(Attempt, p)
+    held = reload(right)
+    assert is_binary(held.claim_id) and held.claim_id == active.claim_id
+    request = %{binding: binding, locale: locale, revision: 2, operation_id: uuid()}
+    assert @denied = Temperament.submit_attempt(p.credentials, a.id, request)
+    assert @denied = Temperament.recover_submission(p.credentials, a.id)
+    assert is_nil(cutoff(paid)) and is_nil(result(a))
+
+    %{
+      p: p,
+      paid: paid,
+      entry: entry,
+      right: right,
+      held: held,
+      right_version: right_revision(right),
+      active: active,
+      a: a,
+      request: request
+    }
+  end
+
+  defp timely_external_submit(context) do
+    at_attempt(context.a, -1, fn ->
+      Temperament.submit_external_attempt(
+        context.p.credentials,
+        context.a.id,
+        context.request
+      )
+    end)
+  end
+
+  defp boundary_external_expire(context) do
+    at_attempt(context.a, 0, fn ->
+      Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+    end)
+  end
+
+  defp assert_integrated_submit_expiry(:submit_first, submit, expire, context) do
+    assert {{:ok, receipt}, @denied} = contend(submit, expire)
+    assert %{state: :accepted_pending, operation_id: operation, revision: 2} = receipt
+    assert operation == context.request.operation_id
+    assert receipt.accepted_at == DateTime.add(context.a.deadline, -1, :microsecond)
+    assert cutoff(context.paid) == receipt.accepted_at
+    assert [frozen] = rows(Attempt, context.p)
+
+    assert frozen.state == :active and frozen.accepted_at == receipt.accepted_at
+    assert frozen.claim_id == context.held.claim_id and frozen.frozen_revision == 2
+    assert frozen.frozen_candidate_digest == context.request.binding.digest
+    assert frozen.frozen_method_digest == context.entry.method_pin.digest
+    assert frozen.frozen_source_digest == context.entry.source_digest
+    assert frozen.answers == context.active.answers and frozen.deadline == context.active.deadline
+    assert reload(context.right) == context.held
+    assert right_revision(context.right) == context.right_version
+    assert is_nil(result(context.a))
+
+    # A fresh connection can acknowledge the same committed acceptance after
+    # the deadline, but ordinary expiry must never release its obligation.
+    assert {:ok, ^receipt} =
+             P805.independent_fixture_task(fn ->
+               at_attempt(context.a, 1, fn ->
+                 Temperament.submit_external_attempt(
+                   context.p.credentials,
+                   context.a.id,
+                   context.request
+                 )
+               end)
+             end)
+             |> Task.await(15_000)
+
+    at_attempt(context.a, 1, fn ->
+      assert @denied = Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+      assert @denied = Attempts.expire(context.a.id)
+
+      assert @denied =
+               Temperament.submit_external_attempt(
+                 context.p.credentials,
+                 context.a.id,
+                 %{context.request | operation_id: uuid()}
+               )
+
+      assert {:ok, %{state: :result_prepared}} =
+               Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+      actual = result(context.a)
+      assert actual.submission_operation_id == context.request.operation_id
+      assert actual.accepted_at == receipt.accepted_at
+      assert actual.method_digest == context.entry.method_pin.digest
+      assert actual.source_digest == context.entry.source_digest
+      assert actual.locale == context.a.locale
+
+      assert actual.projection == %{
+               "raw" => %{"axis_w" => 1, "axis_x" => 1, "axis_y" => 0, "axis_z" => 0},
+               "fractions" => %{
+                 "axis_w" => [1, 2],
+                 "axis_x" => [1, 2],
+                 "axis_y" => [0, 2],
+                 "axis_z" => [0, 2]
+               },
+               "rank_groups" => [["axis_w", "axis_x"], ["axis_y", "axis_z"]]
+             }
+
+      assert {:ok, %{state: :result_prepared}} =
+               Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+      assert result(context.a) == actual
+      assert [^frozen] = rows(Attempt, context.p)
+      assert reload(context.right) == context.held
+      assert right_revision(context.right) == context.right_version
+      assert cutoff(context.paid) == receipt.accepted_at
+
+      assert %{status: :none} =
+               Ash.get!(NewYou.Temperament.AssessmentDeliveryEvidence, context.p.account_id,
+                 authorize?: false
+               )
+    end)
+  end
+
+  defp assert_integrated_submit_expiry(:expiry_first, submit, expire, context) do
+    assert {{:ok, :expired}, @denied} = contend(expire, submit)
+    assert_expired_without_acceptance(context)
+
+    at_attempt(context.a, 1, fn ->
+      assert @denied =
+               Temperament.submit_external_attempt(
+                 context.p.credentials,
+                 context.a.id,
+                 context.request
+               )
+
+      assert @denied =
+               Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+      assert {:ok, :expired} =
+               Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+
+      assert {:ok, b} =
+               Temperament.start_external_attempt(
+                 context.p.credentials,
+                 context.a.locale,
+                 uuid()
+               )
+
+      assert b.id != context.a.id
+      assert @denied = Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+
+      assert @denied =
+               Temperament.submit_external_attempt(
+                 context.p.credentials,
+                 context.a.id,
+                 context.request
+               )
+
+      assert reload(context.right) == context.right
+      assert {:ok, _} = save_external(context.p, b, 0, "o2")
+      successor = reload(context.right)
+      assert successor.id == context.right.id
+      assert is_binary(successor.claim_id) and successor.claim_id != context.held.claim_id
+      assert @denied = Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+
+      assert @denied =
+               Temperament.submit_external_attempt(
+                 context.p.credentials,
+                 context.a.id,
+                 context.request
+               )
+
+      assert @denied =
+               Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+      assert reload(context.right) == successor
+      assert_no_delivery(context.p, context.entry)
+    end)
+  end
+
+  defp assert_expired_without_acceptance(context) do
+    assert [%{state: :expired, accepted_at: nil, submission_operation_id: nil} = terminal] =
+             rows(Attempt, context.p)
+
+    assert terminal.id == context.a.id and terminal.claim_id == context.held.claim_id
+
+    assert terminal.answers == context.active.answers and
+             terminal.deadline == context.active.deadline
+
+    assert Enum.all?(
+             Map.take(terminal, [
+               :frozen_revision,
+               :frozen_candidate_digest,
+               :frozen_method_id,
+               :frozen_method_version,
+               :frozen_method_digest,
+               :frozen_source_digest
+             ]),
+             fn {_, value} -> is_nil(value) end
+           )
+
+    assert reload(context.right) == context.right
+    assert is_nil(cutoff(context.paid)) and is_nil(result(context.a))
+  end
+
   defp fixture(locale, run), do: fixture(locale, 1, run)
 
   defp fixture(locale, count, run) do
+    w625_source_fixture(locale, count, run, fn next ->
+      PaidFixtureBundle.with_checkout_bundle(locale, fn paid ->
+        assert paid.recipient == paid.payer
+        next.(paid)
+      end)
+    end)
+  end
+
+  defp expiry_distinct_payer_fixture(run) do
+    w625_source_fixture("en", 1, run, fn next ->
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        refute paid.recipient.account_id == paid.payer.account_id
+        next.(paid)
+      end)
+    end)
+  end
+
+  defp w625_source_fixture(locale, count, run, with_payment) do
     P805.with_credential_fixture(fn ->
       f = with_publisher(parties())
       {subject, _} = external_fixture(count)
@@ -1679,9 +2389,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
       Application.put_env(:new_you, :synthetic_participant_assessment_publisher, f.author.id)
 
-      PaidFixtureBundle.with_checkout_bundle(locale, fn paid ->
+      with_payment.(fn paid ->
         p = paid.recipient
-        assert p == paid.payer
         [right] = Enum.filter(rows(PlanRight, p), &(&1.component == :assessment))
         assert right.purchase_id == paid.accepted.purchase_id
         assert right.payment_id == paid.payment.id

@@ -54,6 +54,10 @@ if Mix.env() == :test do
     def start_external_attempt(_, _, _), do: @denied
 
     def external_status(credentials, id), do: current(id, {:external, {:status, credentials}})
+
+    def expire_external_attempt(credentials, id),
+      do: current(id, {:external, {:expire, credentials}})
+
     def external_resume(credentials, id), do: current(id, {:external, {:resume, credentials}})
     def external_screen(credentials, id), do: current(id, {:external, {:screen, credentials}})
 
@@ -547,8 +551,8 @@ if Mix.env() == :test do
       end
     end
 
-    # Expiry/recovery and accepted-result effects are separate scoped work.
-    # A dedicated external status read is never a settlement command.
+    # External status stays read-only. Acceptance, raw result recovery and
+    # ordinary unfinished expiry are separate explicit owner operations.
     defp perform({:external, {:status, _}}, row, binding, at, right) do
       if open?(row, at) and right.claim_id == row.claim_id, do: view(row, binding), else: @denied
     end
@@ -570,6 +574,9 @@ if Mix.env() == :test do
         Submissions.prepare_external_report(row, binding, right, fn ->
           external_submission_authority(credentials, row, binding)
         end)
+
+    defp perform({:external, {:expire, credentials}}, row, binding, at, right),
+      do: expire_external_locked(row, binding, at, right, credentials)
 
     defp perform({:external, operation}, row, binding, at, right),
       do: perform(operation, row, binding, at, right)
@@ -655,6 +662,99 @@ if Mix.env() == :test do
       else
         view(row, binding)
       end
+    end
+
+    # The original purchase/right and publication/account/Privacy/attempt locks
+    # are acquired by current/2. Expiry has its own explicit owner operation;
+    # neither the generic sweep nor a read may invoke this transition.
+    defp expire_external_locked(
+           %{state: :active, accepted_at: nil, recovery_required: false} = row,
+           binding,
+           at,
+           right,
+           credentials
+         ) do
+      with false <- DateTime.before?(at, row.deadline),
+           true <- right.claim_id == row.claim_id,
+           :ok <- settle(row),
+           :ok <- expired_external_authority(row, binding, right, credentials) do
+        :expired
+      else
+        _ -> @denied
+      end
+    end
+
+    # A retry of A can acknowledge its exact historical terminal state only
+    # while that original right is unclaimed and no other attempt is active.
+    # If B is active, reject A even before B claims. Once both are terminal,
+    # either exact historical acknowledgement is read-only, never a release.
+    defp expire_external_locked(
+           %{state: :expired, accepted_at: nil, recovery_required: false} = row,
+           binding,
+           at,
+           %{claim_id: nil} = right,
+           credentials
+         ) do
+      with false <- DateTime.before?(at, row.deadline),
+           {:ok, false} <- other_active_attempt_exists?(row),
+           :ok <- expired_external_authority(row, binding, right, credentials) do
+        :expired
+      else
+        _ -> @denied
+      end
+    end
+
+    defp expire_external_locked(_, _, _, _, _), do: @denied
+
+    defp other_active_attempt_exists?(row) do
+      Attempt
+      |> Ash.Query.filter(
+        right_id == ^row.right_id and recipient_id == ^row.recipient_id and
+          purchase_id == ^row.purchase_id and id != ^row.id and state == :active
+      )
+      |> Ash.exists(authorize?: false)
+    end
+
+    # Re-read actual owner effects rather than relying on the pre-release
+    # right or a projected row. Any failed reauthorization rolls both back.
+    defp expired_external_authority(row, binding, original_right, credentials) do
+      with {:ok, %{claim_id: nil} = right} <-
+             Entitlements.locked_attempt_source(row.purchase_id),
+           true <- right_identity(right) == right_identity(original_right),
+           {:ok, %Attempt{state: :expired, accepted_at: nil, recovery_required: false} = expired} <-
+             Ash.get(Attempt, row.id, lock: :for_update, authorize?: false),
+           true <- expiry_identity(expired) == expiry_identity(row),
+           :ok <- authorize(credentials, expired.recipient_id),
+           {:ok, ^binding} <- Publications.pinned_external_attempt(expired, right) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    defp right_identity(right),
+      do: Map.take(right, [:id, :purchase_id, :payment_id, :recipient_id, :component, :state])
+
+    defp expiry_identity(row) do
+      Map.take(row, [
+        :id,
+        :recipient_id,
+        :purchase_id,
+        :right_id,
+        :claim_id,
+        :operation_id,
+        :author_id,
+        :candidate_id,
+        :locale,
+        :started_at,
+        :deadline,
+        :warning_at,
+        :revision,
+        :answers,
+        :feedback,
+        :last_edit,
+        :started_scoring_at
+      ])
     end
 
     # Same original publication/account/Privacy/attempt locks were already
