@@ -301,6 +301,38 @@ if Mix.env() == :test do
 
     def technical_matches?(_, _, _, _), do: false
 
+    @doc "Verify only the distinct bounded signed technical custody evidence for one exact owed refund."
+    @spec owed_technical_authority(term()) :: {:ok, map()} | {:error, :unavailable}
+    def owed_technical_authority(
+          %NewYou.Proof.PlanPaymentObservation{
+            fields:
+              %{
+                scope: :external_assessment_owed_technical_failure,
+                failure_operation: :external_progress_unavailable,
+                attempt_id: id,
+                claim_id: claim,
+                attempt_operation_id: operation,
+                revision: revision,
+                deadline_us: deadline,
+                recipient_receipt: %{recipient_id: recipient} = entry,
+                refund_id: refund
+              } = fields
+          } = evidence
+        )
+        when map_size(fields) == 9 do
+      with true <- valid_technical_pin?(id, claim, operation, revision, deadline),
+           true <- uuid?(refund),
+           true <- valid?(entry, recipient),
+           {:ok, ^entry} <- receipt(recipient),
+           {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
+        {:ok, fields}
+      else
+        _ -> @denied
+      end
+    end
+
+    def owed_technical_authority(_), do: @denied
+
     @doc "Verify the exact bounded signed local terminal-reconciliation worker fixture."
     @spec terminal_authority(term()) :: {:ok, map()} | {:error, :unavailable}
     def terminal_authority(

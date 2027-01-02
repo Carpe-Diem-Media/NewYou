@@ -663,6 +663,51 @@ if Mix.env() == :test do
       end
     end
 
+    # This separate owner admits custody, never ordinary exercise, from
+    # the positively qualified still-current local staff owed restriction.
+    @doc false
+    def preserve_external_owed_attempt(evidence) do
+      case ExternalAssessmentParticipant.owed_technical_authority(evidence) do
+        {:ok, _} -> transaction(fn -> preserve_external_owed_locked(evidence) end)
+        _ -> @denied
+      end
+    end
+
+    defp preserve_external_owed_locked(evidence) do
+      with {:ok, fields} <- ExternalAssessmentParticipant.owed_technical_authority(evidence),
+           {:ok, row, binding, at, right, restriction} <- external_owed_source(fields),
+           :ok <- mark_external_preserved(row, at),
+           {:ok, %{recovery_required: true} = preserved, ^binding, _, ^right, ^restriction} <-
+             external_owed_source(fields),
+           true <- expiry_identity(preserved) == expiry_identity(row),
+           {:ok, ^fields} <- ExternalAssessmentParticipant.owed_technical_authority(evidence),
+           true <- row.recovery_required or DateTime.before?(now(), row.deadline) do
+        %{state: :recovery_required}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_owed_source(fields) do
+      entry = fields.recipient_receipt
+      expected = {entry.recipient_id, entry.right_id, fields.claim_id, entry.payment_id}
+
+      with {:ok, original} <- Ash.get(Attempt, fields.attempt_id, authorize?: false),
+           true <- original.purchase_id == entry.purchase_id,
+           {:ok, right, restriction} <-
+             Entitlements.locked_external_owed_claim(
+               entry.purchase_id,
+               expected,
+               fields.refund_id
+             ),
+           {:ok, row, binding, at} <- authorized_row(original, {:external, :post}, right),
+           true <- ExternalAssessmentParticipant.technical_matches?(fields, row, binding, right) do
+        {:ok, row, binding, at, right, restriction}
+      else
+        _ -> @denied
+      end
+    end
+
     # A positively qualified staff settlement is required, not generic
     # obsolete status or a participant-supplied terminal flag.
     @doc false

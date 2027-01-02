@@ -355,6 +355,42 @@ defmodule NewYou.Entitlements do
     end
 
     @doc """
+    Custody only for the exact original unconsumed held claim during a
+    positively qualified local staff owed Assessment restriction. The actual
+    owed fixture retains held state; bare suspension or another cause is not
+    admitted and no exercisable authority is returned.
+    """
+    @spec locked_external_owed_claim(
+            Ecto.UUID.t(),
+            {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()},
+            Ecto.UUID.t()
+          ) ::
+            {:ok, PlanRight.t(), map()} | {:error, :rights_unavailable}
+    def locked_external_owed_claim(id, {recipient, credit, cycle, payment}, refund_id)
+        when is_binary(cycle) do
+      with {:ok,
+            %PlanRight{
+              state: :held_unconsumed,
+              payment_id: ^payment,
+              consumed_delivery_id: nil,
+              consumed_at: nil
+            } = right, :available} <-
+             locked_component(id, {recipient, credit, cycle}),
+           {:ok, restriction} <-
+             NewYou.Commerce.FixtureRefunds.owed_assessment_restriction_locked(
+               id,
+               payment,
+               refund_id
+             ) do
+        {:ok, right, restriction}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    def locked_external_owed_claim(_, _, _), do: {:error, :rights_unavailable}
+
+    @doc """
     Resolve only the positively qualified terminal local TEST Assessment
     settlement for the exact original reconciled, unconsumed claim. This
     deliberately does not treat the generic obsolete result as evidence.
