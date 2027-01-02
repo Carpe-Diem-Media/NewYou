@@ -7,8 +7,8 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
-    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
+    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure."
   },
   "authoritative_domain": "Temperament",
   "collaborating_domains": [
@@ -526,13 +526,13 @@
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def declaration_status_locked",
-      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
+      "sha256": "7e5f3aba1b2c5e2927232449bf419cbe8f370580352c53636127c3417862f736"
     },
     {
       "id": "scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :allow_declarations",
-      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
+      "sha256": "e6524404c9528c5f3291242dd1d53c28ddf90ebdd59d5ded0beaf52af021403f"
     },
     {
       "id": "rights",

@@ -1,0 +1,724 @@
+{
+  "schema_version": 1,
+  "capability_id": "safety.evidence_basis",
+  "purpose": "Native synthetic TEST Safety evidence-basis receipt and recomputed currentness from exact minimized Health lineage, with evaluator unavailable and no clinical outcome or positive admission.",
+  "implementing_tickets": [
+    "WELL-614"
+  ],
+  "implementation_revision": {
+    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "semantics": "Scoped FP-004 VS-02-T01/WELL-301 actual Safety owner substrate; same current original payment/right/recipient, canonical session, separate Health and Safety purposes, minimum opaque nonempty structured lineage receipt. No clinical protocol/risk oracle, clinical outcome, positive permission or full WELL-301. DB insert guard verifies exact current structured source/revision/digest under same commercial/Account/Privacy lock order; explicit monotone terminal synthetic purposes; final canonical recheck after receipt operation before commit. Match actual ordinary Ash filtered read contract with durable owner row and deny valid-shaped direct create before actual owner receipt. W611 landed actual Health retained, W614 tests same visible surviving trigger after competing retraction creates new epoch and old Safety receipt historical only. No clinical evaluation or W620 envelope acceptance."
+  },
+  "authoritative_domain": "Safety",
+  "collaborating_domains": [
+    {
+      "domain": "Health",
+      "interface": "locked_synthetic_safety_basis/2",
+      "ownership": "Actual Health owner derives opaque exact nonempty structured lineage event ID/version digest with no raw values or event IDs. Retains locks in caller transaction.",
+      "source_ids": [
+        "health_basis",
+        "actions",
+        "intake_domain"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_health_storage_source/1",
+      "ownership": "Exact current original paid right/payment/recipient provenance, no grant or clinical authority.",
+      "source_ids": [
+        "rights",
+        "actions"
+      ]
+    },
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session/1; review_identity_reconciliation/2",
+      "ownership": "Current canonical actor and sorted Account locks. Safety supplies only current empty-estate refusal/observation.",
+      "source_ids": [
+        "session",
+        "identity",
+        "safety_review"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "safety_preparation_status_locked/1; allow_safety_preparation/1; withdraw_safety_preparation/1",
+      "ownership": "Separate signed TEST purpose under same Health row; terminal Safety/Health withdrawal or suppression erases Safety owner evidence atomically.",
+      "source_ids": [
+        "safety_purpose",
+        "safety_scope",
+        "privacy",
+        "safety_erase"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Safety",
+      "resource": "NewYou.Safety.EvidenceBasis",
+      "actions": [
+        "read",
+        "retain",
+        "erase"
+      ],
+      "caller_boundary": "Private read; TEST-only private retention/erase; ordinary direct actions forbidden, no update action and SQL update trigger.",
+      "source_ids": [
+        "basis_resource",
+        "basis_constraints",
+        "safety_domain"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "resource": "NewYou.Privacy.SyntheticDeletionScope",
+      "actions": [
+        "read",
+        "allow_safety_preparation",
+        "withdraw_safety_preparation",
+        "suppress"
+      ],
+      "caller_boundary": "Separate signed TEST purpose, default unset, terminal withdrawal.",
+      "source_ids": [
+        "safety_scope",
+        "safety_purpose",
+        "privacy"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Safety",
+      "function": "basis_candidate",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current canonical TEST session",
+        "Exact original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, opaque pin}",
+        "{:error, :safety_unavailable}"
+      ],
+      "side_effects": [
+        "No mutation; bounded exact current evidence observation."
+      ],
+      "caller_constraints": [
+        "Current Health and distinct Safety synthetic purposes, exact current original source, nonempty structured Health lineage. No clinical sufficiency or positive admission."
+      ],
+      "source_ids": [
+        "safety_domain",
+        "safety_actions",
+        "health_basis",
+        "safety_purpose"
+      ]
+    },
+    {
+      "module": "NewYou.Safety",
+      "function": "retain_basis",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current canonical TEST session",
+        "Exact original paid Plan purchase UUID",
+        "Closed exact fixture catalogue/revision/digest pin"
+      ],
+      "returns": [
+        "{:ok, immutable receipt ID plus current/historical status and evaluator unavailable}",
+        "{:error, :safety_unavailable}"
+      ],
+      "side_effects": [
+        "Retain exact current basis once or acknowledge existing exact historical receipt. No permission/clinical mutation."
+      ],
+      "caller_constraints": [
+        "Both current purposes and exact source under actual same transaction. Unknown stale pin denies; exact historical cannot become current."
+      ],
+      "source_ids": [
+        "safety_domain",
+        "safety_retain",
+        "safety_actions",
+        "basis_constraints"
+      ]
+    },
+    {
+      "module": "NewYou.Safety",
+      "function": "current_basis",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current canonical TEST session",
+        "Exact original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, currently matching receipt ID, evaluator unavailable}",
+        "{:error, :safety_unavailable}"
+      ],
+      "side_effects": [
+        "No mutation; recompute locked current Health pin and lookup only exact match."
+      ],
+      "caller_constraints": [
+        "Receipt currentness is not clinical outcome, sufficiency or permission."
+      ],
+      "source_ids": [
+        "safety_current",
+        "safety_actions",
+        "health_basis"
+      ]
+    },
+    {
+      "module": "NewYou.Safety",
+      "function": "erase_bases_locked",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic subject UUID"
+      ],
+      "returns": [
+        ":ok",
+        "{:error, :safety_unavailable}"
+      ],
+      "side_effects": [
+        "Erase all subject basis receipts atomically within actual terminal Privacy disposition."
+      ],
+      "caller_constraints": [
+        "Only terminal Safety-purpose/Health-purpose or suppressed row under caller transaction."
+      ],
+      "source_ids": [
+        "safety_erase",
+        "safety_purpose",
+        "privacy"
+      ]
+    },
+    {
+      "module": "NewYou.Safety",
+      "function": "review_identity_reconciliation",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Candidate Account UUID",
+        "Canonical Account UUID"
+      ],
+      "returns": [
+        "{:ok, empty owner observation}",
+        "{:error, :safety_scope_unavailable}"
+      ],
+      "side_effects": [
+        "No mutation or remap."
+      ],
+      "caller_constraints": [
+        "Existing Identity sorted Account lock transaction; direct observation is not approval."
+      ],
+      "source_ids": [
+        "safety_review",
+        "identity",
+        "registry"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20270102064045_well614_native_safety_basis.exs",
+      "tables": [
+        "safety_evidence_bases",
+        "privacy_synthetic_deletion_scopes"
+      ],
+      "constraints": [
+        "safety_evidence_bases_exact_basis_revision_index",
+        "safety_evidence_basis_shape",
+        "safety_evidence_basis_immutable",
+        "privacy_synthetic_safety_preparation_shape",
+        "safety_evidence_basis_current_pin",
+        "privacy_synthetic_safety_preparation_monotone"
+      ],
+      "source_ids": [
+        "basis_constraints",
+        "basis_resource",
+        "safety_scope",
+        "basis_insert_guard",
+        "purpose_monotone"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Safety transaction asks Health for exact original current recipient/right/payment/purchase and both purposes under existing locks. Health derives fixed version/revision plus domain-separated SHA256 over ordered immutable structured event IDs/versions only; no raw values or row IDs cross. Nonempty actual lineage only.",
+      "source_ids": [
+        "safety_actions",
+        "health_basis",
+        "rights",
+        "session",
+        "safety_purpose"
+      ]
+    },
+    {
+      "summary": "Validate closed bounded expected pin; same-source revision unique DB receipt. Existing exact receipt may acknowledge current or historical under current purposes. New record requires recomputed exact current pin.",
+      "source_ids": [
+        "safety_retain",
+        "basis_resource",
+        "basis_constraints"
+      ]
+    },
+    {
+      "summary": "Every current receipt read recomputes actual exact basis. Corrections/retractions/independent conflicts and activation changes invalidate prior currentness even if semantic display equal. No cached positive permission; evaluator unavailable is technical, not clinical outcome.",
+      "source_ids": [
+        "safety_current",
+        "health_basis",
+        "basis_test"
+      ]
+    },
+    {
+      "summary": "Separate Safety withdrawal erases Safety receipts only. Health withdrawal and suppression erase dependent Safety and Health in same Privacy commit; no replay resurrection.",
+      "source_ids": [
+        "privacy",
+        "safety_purpose",
+        "safety_erase"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "absent",
+      "current",
+      "historical",
+      "erased"
+    ],
+    "transitions": [
+      {
+        "from_state": "absent",
+        "to_state": "current",
+        "guards": [
+          "Both current purposes and exact source, nonempty exact computed input pin"
+        ],
+        "side_effects": [
+          "Append immutable basis receipt once, evaluator unavailable."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "safety_actions",
+          "safety_retain",
+          "basis_constraints"
+        ]
+      },
+      {
+        "from_state": "current",
+        "to_state": "historical",
+        "guards": [
+          "New accepted structured Health lineage event changes exact pin"
+        ],
+        "side_effects": [
+          "Prior receipt remains immutable and no longer matches current query."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "health_basis",
+          "safety_current",
+          "safety_retain"
+        ]
+      },
+      {
+        "from_state": "current",
+        "to_state": "erased",
+        "guards": [
+          "Terminal Safety or Health purpose withdrawal/suppression"
+        ],
+        "side_effects": [
+          "Atomically erase subject receipts; no resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "safety_erase",
+          "safety_purpose"
+        ]
+      },
+      {
+        "from_state": "historical",
+        "to_state": "erased",
+        "guards": [
+          "Terminal Safety or Health purpose withdrawal/suppression"
+        ],
+        "side_effects": [
+          "Atomically erase subject receipts; no resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "safety_erase",
+          "safety_purpose"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "No clinical evaluator, clinical outcome, protocol version approval, positive permission or customer route. TEST-only retention/minimized basis reader/currentness absent outside TEST; direct resource policies forbid.",
+      "source_ids": [
+        "safety_domain",
+        "basis_resource",
+        "basis_nonactivation"
+      ]
+    },
+    {
+      "summary": "Health itself checks both independent synthetic purposes before exposing minimized basis to Safety; Safety independently rechecks same row and canonical session. Current exact original source and no caller-supplied provenance.",
+      "source_ids": [
+        "health_basis",
+        "safety_actions",
+        "safety_purpose",
+        "rights"
+      ]
+    },
+    {
+      "summary": "Opaque digest binds all committed structured lineage IDs/versions, not low entropy Health facts. No event IDs/raw values exposed across owner interface; no legacy marker as actual structured basis.",
+      "source_ids": [
+        "health_basis",
+        "basis_test"
+      ]
+    },
+    {
+      "summary": "One immutable receipt per exact original source and catalogue revision; DB unique index, strict digest/revision shape and UPDATE trigger. Terminal erasure is the only owning removal.",
+      "source_ids": [
+        "basis_resource",
+        "basis_constraints",
+        "safety_erase"
+      ]
+    },
+    {
+      "summary": "New registered owner participates in Identity empty-scope approval; prior owner snapshot requires fresh review, no fabricated full apply race with actual positive paid source.",
+      "source_ids": [
+        "registry",
+        "identity",
+        "safety_review",
+        "identity_test"
+      ]
+    },
+    {
+      "summary": "SQL insert additionally witnesses exact current existing Health structured source/revision/digest under purchase, right, Account, Privacy lock order. Reject fabricated or never-retained historical rows independently of closed shape/uniqueness. Full current actor/commercial decision still owned by application.",
+      "source_ids": [
+        "basis_insert_guard",
+        "basis_test",
+        "safety_actions"
+      ]
+    },
+    {
+      "summary": "Persistent monotone synthetic Safety/Health terminal purpose and suppression guard denies direct UPDATE reopening; separate Safety withdrawal cannot recreate same basis even if Health facts remain.",
+      "source_ids": [
+        "purpose_monotone",
+        "basis_test",
+        "safety_purpose"
+      ]
+    },
+    {
+      "summary": "Final canonical session recheck after lookup/retention and before transaction return denies natural expiry during actual Safety table-lock wait; new retained row rolls back.",
+      "source_ids": [
+        "safety_actions",
+        "basis_test"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "One actual Repo transaction preserves original purchase/right/payment then Account/session/Privacy locks through basis retention/read. Deterministic both commit orders edit/currentness, retention and terminal disposition; unique source/revision dedupe under lock.",
+      "source_ids": [
+        "safety_actions",
+        "health_basis",
+        "basis_constraints",
+        "basis_test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Exact historical retained pin acknowledges same immutable ID only under current exact source and both purposes; no new stale basis, no stale currentness, no replay after terminal erasure.",
+      "source_ids": [
+        "safety_retain",
+        "safety_current",
+        "basis_test",
+        "safety_erase"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Actual rejected insert, precommit interruption and postcommit lost acknowledgement replay exact committed receipt. Migration down preserves predecessor Health/Privacy only with empty unused Safety scope; refuses retained receipt and terminal-only purpose.",
+      "source_ids": [
+        "basis_test",
+        "basis_restart",
+        "basis_migration_test",
+        "basis_constraints"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/safety/bases_test.exs",
+      "cases": [
+        "Independent exact digest and all lineage changes, purpose and exact source/actor negatives",
+        "Two independent DB commit orders Health edit vs retention/currentness, concurrent same-basis dedupe",
+        "Terminal separate Safety/Health/suppression orders and rollback; actual sorted Account review orders",
+        "Raw SQL conflicting revision/digest/purpose/update trigger; rejected insert and BEAM pre/postcommit replay",
+        "Raw DB current exact witness rejects wrong source, correct-shaped fabricated digest and never-retained stale pin; raw terminal-purpose reopening denied",
+        "Absolute session expires during actual independent Safety table-lock wait, final recheck denies current read and rolls back attempted receipt",
+        "Ordinary read filters nonempty owner scope to empty; valid-shaped forbidden direct create cannot insert before actual authorized owner receipt.",
+        "Same surviving original trigger/new activation epoch after competing retraction: old exact detail replay cannot revive; prior retained Safety basis historical only, unretained stale pin denied, new exact basis current and replay dedupes."
+      ],
+      "proves": "Real owning Health/Safety/Privacy and Identity lock composition on isolated PostgreSQL with immutable basis receipt and evaluator unavailable.",
+      "limits": "Fictional structured lineage, no actual evaluator, selected privileged disclosure or clinical sufficiency. Full eligible Identity apply not fabricated.",
+      "source_ids": [
+        "basis_test",
+        "basis_restart"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/reconciliation_test.exs",
+      "cases": [
+        "Missing Safety owner denies, legacy owner snapshot without Safety requires fresh review; current exact empty Safety owner included"
+      ],
+      "proves": "Actual first registered owner inventory and approval freshness.",
+      "limits": "No real selected clinical or privileged disclosure.",
+      "source_ids": [
+        "identity_test",
+        "safety_review"
+      ]
+    },
+    {
+      "path": "test/proof/well614_safety_migration.exs",
+      "cases": [
+        "Preserve prior Health row and Privacy fields through empty down/up; populated/terminal-only Safety rollback refused"
+      ],
+      "proves": "Standalone explicit disposable migration regressions.",
+      "limits": "No production database recovery.",
+      "source_ids": [
+        "basis_migration_test"
+      ]
+    },
+    {
+      "path": "test/proof/well614_safety_nonactivation.exs",
+      "cases": [
+        "Compiled no-start DEV/PROD synthetic Safety actions and Health basis reader absent"
+      ],
+      "proves": "No real Safety evaluator or TEST preparation action exposed in DEV/PROD.",
+      "limits": "No actual production release.",
+      "source_ids": [
+        "basis_nonactivation"
+      ]
+    },
+    {
+      "path": "test/new_you/bootstrap_test.exs",
+      "cases": [
+        "Exact registered Ash domains contain new Safety owner in intended order alongside Health/Identity/Privacy, preserve one Repo and application boundary"
+      ],
+      "proves": "Exact application domain inventory assertion, not merely domain module availability.",
+      "limits": "Synthetic owner source registration, no actual clinical runtime activation.",
+      "source_ids": [
+        "bootstrap_registry",
+        "registry"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Future approved risk matrix/protocol evaluator may consume exact current basis only after actual owner scope and authority. Keep evaluator unavailable distinct from insufficient_information, never derive clinical sufficiency or positive permission from capture/currentness alone.",
+      "source_ids": [
+        "safety_current",
+        "health_basis",
+        "safety_domain"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Reuse W605/608 actual Health lineage, current Entitlements and Identity, separate Privacy scope and donor WELL-301 same-basis/currentness invariant; native own Safety resource, not donor simulated authority or risk oracle.",
+      "source_ids": [
+        "health_basis",
+        "actions",
+        "rights",
+        "session",
+        "safety_purpose",
+        "basis_resource"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "No invented clinical outcome/fifth outcome, risk thresholds, generic proof-purpose laundering, stale receipt admission, raw protected facts, synthetic positive Safety or payment mutation.",
+      "source_ids": [
+        "safety_domain",
+        "safety_actions",
+        "safety_current",
+        "health_basis",
+        "safety_purpose"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Scoped native TEST evidence-basis preparation, not full W301, approved OQ005/008 matrix, protocol version, clinical outcome, selected Temperament evidence, actual positive admission, urgent routing or production release.",
+    "Digest binds immutable accepted structured lineage IDs/versions, not raw clinical values, arbitrary DB-admin tamper certification or legacy synthetic sentinel.",
+    "Technical evaluator unavailable is not insufficient_information, none of the four clinical outcomes and no permission.",
+    "No selected privileged E1/E2 disclosure or real participant; future P01/qualified authority and actual clinical effects remain distinct.",
+    "Listed tests describe source regressions, not exact executed proof until actual runtime receipts.",
+    "SQL insert witness binds actual current Health source/pin and terminal purpose and serializes with owner locks, not proof of raw superuser tamper resistance or substitute for full application current actor/commercial/qualified authority."
+  ],
+  "follow_up_tickets": [
+    "WELL-301",
+    "WELL-350",
+    "WELL-351",
+    "WELL-24"
+  ],
+  "sources": [
+    {
+      "id": "actions",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp apply_locked",
+      "sha256": "6e50f063a964b975cd10d3bcbeac9e104c1930d170e5782407eac493da080bb2"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def health_storage_status_locked",
+      "sha256": "7e5f3aba1b2c5e2927232449bf419cbe8f370580352c53636127c3417862f736"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_health_storage_source",
+      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def authorize_canonical",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity/reconciliation.ex",
+      "symbol": "NewYou.Health.review_identity_reconciliation",
+      "sha256": "9bf9862794d35f3ff6baee971e7565245460b13fb49323c92f2266dc97750c53"
+    },
+    {
+      "id": "intake_domain",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate record_intake_assertion",
+      "sha256": "e663bb2ef854d76514d29629d1ec275e9f5f79398962be1511f561535f5131c2"
+    },
+    {
+      "id": "safety_erase",
+      "path": "lib/new_you/safety.ex",
+      "symbol": "def erase_bases_locked",
+      "sha256": "41e15fc53616900196d76ac1d071b60c7ab2f0f3f20a3ab8ff4278a6e0a2602e"
+    },
+    {
+      "id": "health_basis",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp safety_pin_locked",
+      "sha256": "6e50f063a964b975cd10d3bcbeac9e104c1930d170e5782407eac493da080bb2"
+    },
+    {
+      "id": "safety_review",
+      "path": "lib/new_you/safety.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "41e15fc53616900196d76ac1d071b60c7ab2f0f3f20a3ab8ff4278a6e0a2602e"
+    },
+    {
+      "id": "safety_domain",
+      "path": "lib/new_you/safety.ex",
+      "symbol": "defdelegate retain_basis",
+      "sha256": "41e15fc53616900196d76ac1d071b60c7ab2f0f3f20a3ab8ff4278a6e0a2602e"
+    },
+    {
+      "id": "safety_actions",
+      "path": "lib/new_you/safety/bases.ex",
+      "symbol": "defp authorized",
+      "sha256": "778a5219a040d15f1791fea12939b9ccad033f2530a5a20cea70225dd0ff4234"
+    },
+    {
+      "id": "safety_retain",
+      "path": "lib/new_you/safety/bases.ex",
+      "symbol": "defp retain",
+      "sha256": "778a5219a040d15f1791fea12939b9ccad033f2530a5a20cea70225dd0ff4234"
+    },
+    {
+      "id": "safety_current",
+      "path": "lib/new_you/safety/bases.ex",
+      "symbol": "def current_basis",
+      "sha256": "778a5219a040d15f1791fea12939b9ccad033f2530a5a20cea70225dd0ff4234"
+    },
+    {
+      "id": "basis_resource",
+      "path": "lib/new_you/safety/evidence_basis.ex",
+      "symbol": "identity :exact_basis_revision",
+      "sha256": "13090ef18b3e47b984bc6f9155a088240cb2645556c7cb884daf234a2124bf67"
+    },
+    {
+      "id": "basis_constraints",
+      "path": "priv/repo/migrations/20270102064045_well614_native_safety_basis.exs",
+      "symbol": "safety_evidence_basis_immutable",
+      "sha256": "f99593a17f3a315882cb57e264502ecb5e76141b87f3ef97a8e265c377542f4a"
+    },
+    {
+      "id": "safety_purpose",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def safety_preparation_status_locked",
+      "sha256": "7e5f3aba1b2c5e2927232449bf419cbe8f370580352c53636127c3417862f736"
+    },
+    {
+      "id": "safety_scope",
+      "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "symbol": "update :allow_safety_preparation",
+      "sha256": "e6524404c9528c5f3291242dd1d53c28ddf90ebdd59d5ded0beaf52af021403f"
+    },
+    {
+      "id": "basis_test",
+      "path": "test/new_you/safety/bases_test.exs",
+      "symbol": "each accepted correction/retraction/conflict/activation",
+      "sha256": "4d7ff7e3bd5aac9e4c2ced3f2b71d45935ee643bc172ced116d5a701147a076f"
+    },
+    {
+      "id": "basis_restart",
+      "path": "test/proof/well614_safety_restart.exs",
+      "symbol": "Safety.retain_basis",
+      "sha256": "9cb106d4bf0579617fc4b8de511afe68106a9510d389e2cb04cd995d8a8cd7bf"
+    },
+    {
+      "id": "basis_migration_test",
+      "path": "test/proof/well614_safety_migration.exs",
+      "symbol": "WELL-614 migration preserves predecessor",
+      "sha256": "92ce7fc0d397e70bd775d54e820e1e35da9d61ded69f5942efd5610a590f959d"
+    },
+    {
+      "id": "basis_nonactivation",
+      "path": "test/proof/well614_safety_nonactivation.exs",
+      "symbol": "WELL-614 compiled DEV/PROD",
+      "sha256": "4fc62a11c7fb99d8fb685e5d255507f34a079188bd5a8a4c12458f3d26029277"
+    },
+    {
+      "id": "registry",
+      "path": "config/config.exs",
+      "symbol": "NewYou.Health",
+      "sha256": "6d8de55c905d1d7ea648d02d58b6ff6076316f9e1db49484d09caba43160dde3"
+    },
+    {
+      "id": "identity_test",
+      "path": "test/new_you/identity/reconciliation_test.exs",
+      "symbol": "a snapshot without Health requires fresh review",
+      "sha256": "2f07ab566a0ed5991fb505448678a795f430acabf994af8878f29b4984a91c59"
+    },
+    {
+      "id": "basis_insert_guard",
+      "path": "priv/repo/migrations/20270102064045_well614_native_safety_basis.exs",
+      "symbol": "CREATE FUNCTION safety_evidence_basis_verify_insert",
+      "sha256": "f99593a17f3a315882cb57e264502ecb5e76141b87f3ef97a8e265c377542f4a"
+    },
+    {
+      "id": "purpose_monotone",
+      "path": "priv/repo/migrations/20270102064045_well614_native_safety_basis.exs",
+      "symbol": "CREATE FUNCTION safety_preparation_monotone",
+      "sha256": "f99593a17f3a315882cb57e264502ecb5e76141b87f3ef97a8e265c377542f4a"
+    },
+    {
+      "id": "bootstrap_registry",
+      "path": "test/new_you/bootstrap_test.exs",
+      "symbol": "the OTP application and its one repo start",
+      "sha256": "a0b5836f045ee06625b36a7cfff321db5e6a5a0f17ba4bcd44d069a79d695f62"
+    }
+  ]
+}
