@@ -61,6 +61,14 @@ defmodule NewYou.Temperament do
     @spec preserve_external_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate preserve_external_attempt(evidence), to: NewYou.Temperament.Attempts
 
+    @doc """
+    Close only the exact preserved external TEST obligation after qualified,
+    acknowledged original local staff component settlement. Read-only exact
+    retry; no credit, refund, remedy or participant access is granted.
+    """
+    @spec reconcile_external_attempt(term()) :: {:ok, :closed} | {:error, :unavailable}
+    defdelegate reconcile_external_attempt(evidence), to: NewYou.Temperament.Attempts
+
     @doc "Resume the dedicated external TEST attempt under the same current authority."
     @spec resume_external_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate resume_external_attempt(credentials, id),

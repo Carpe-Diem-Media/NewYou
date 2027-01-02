@@ -8,7 +8,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "6057267a29157b9d142a52dce0964a3c37a776e3",
+    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid. WELL-617 adds a separate qualifying TEST report availability owner, after payment/claim, not a payment-triggered consequence. Replay of original completed assessment right cannot create another consumption or monthly/annual anchor."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1110,7 +1110,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
     },
     {
       "id": "right",

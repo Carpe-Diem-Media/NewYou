@@ -6,7 +6,7 @@
     "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "1c095f71b33d9628c11ef1002a1d119e952821a5",
+    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
     "semantics": "Scoped FP-004 VS-01-T02 preparation reuses WELL-297 donor shape/currentness and WELL-605 owner. One table, fixed fictional 19 required and 7 optional categories, legacy sentinel. No actual clinical catalogue or full WELL-297 acceptance. Never-landed W608 migration and generated snapshot reissued after actual W617 latest landed migration; byte-identical DDL/snapshot and dynamic exact applied prefix preservation; current actual scoped proof pending."
   },
   "authoritative_domain": "Health",
@@ -470,7 +470,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
     },
     {
       "id": "session",

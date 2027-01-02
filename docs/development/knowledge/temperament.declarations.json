@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "4588e5bf426e4e8f486cbf5ab93bcbf77bf48e64",
+    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "3fe24a484f3cfdf9d8e30638cc5a2a07d38233c421eaa053d2c734e1c04d27e1"
+      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "3fe24a484f3cfdf9d8e30638cc5a2a07d38233c421eaa053d2c734e1c04d27e1"
+      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
     },
     {
       "id": "actions",
@@ -538,7 +538,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_declaration_source",
-      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
     },
     {
       "id": "source",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "3fe24a484f3cfdf9d8e30638cc5a2a07d38233c421eaa053d2c734e1c04d27e1"
+      "sha256": "9bc1200227cb56e3469426edf3e8877f2b054fe7df6ff97df25f9f88a6438471"
     },
     {
       "id": "browser",
@@ -616,7 +616,7 @@
       "id": "discovery",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def declaration_purchase",
-      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
     },
     {
       "id": "transport",

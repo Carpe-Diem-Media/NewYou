@@ -68,6 +68,75 @@ defmodule NewYou.Commerce.FixtureRefunds do
     end
   end
 
+  @doc """
+  Positive terminal evidence for the exact original local staff-approved
+  Assessment allocation. A processed receipt alone is not enough: the existing
+  Entitlements consequence must have been acknowledged. No provider operation,
+  new decision, refund execution or correction is issued by this read.
+  """
+  @spec terminal_assessment_receipt_locked(
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t()
+        ) ::
+          {:ok, map()} | {:error, :refund_unavailable}
+  def terminal_assessment_receipt_locked(purchase_id, payment_id, refund_id, receipt_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %Purchase{} = purchase} <- lock_purchase(purchase_id),
+         {:ok,
+          %VerifiedPayment{purchase_id: ^purchase_id, fixture_receipt_id: fixture_id} = payment}
+         when is_binary(fixture_id) <- Ash.get(VerifiedPayment, payment_id, authorize?: false),
+         {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
+         {:ok, refunds} <- payer_component_refunds_locked(purchase, payment, terms),
+         true <- Enum.all?(refunds, &(&1.state == :processed)),
+         {:ok,
+          %FixtureRefund{
+            id: ^refund_id,
+            allocation: :assessment,
+            state: :processed,
+            processed_receipt_id: ^receipt_id,
+            acknowledged_at: %DateTime{}
+          } = refund} <-
+           processed_component_refund(
+             %{purchase_id: purchase.id, payment_id: payment_id},
+             :assessment
+           ),
+         true <- payer_refund_valid?(refund, purchase, payment, terms),
+         true <- exact_terminal_receipt?(refund, receipt_id),
+         {:ok, true} <- FixtureDisputes.refund_clear?(payment_id),
+         {:ok, true} <- NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(payment_id),
+         {:ok, :available} <- NewYou.Commerce.PaystackDisputeCase.right_effect_locked(payment_id) do
+      {:ok,
+       %{refund_id: refund.id, receipt_id: receipt_id, acknowledged_at: refund.acknowledged_at}}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp exact_terminal_receipt?(refund, receipt_id) do
+    fields = %{
+      scope: :s3_commercial_settlement,
+      refund_id: refund.id,
+      purchase_id: refund.purchase_id,
+      payment_id: refund.payment_id,
+      amount_minor: refund.amount_minor,
+      currency: refund.currency,
+      allocation: :assessment,
+      outcome: :processed
+    }
+
+    case Ash.get(FixtureRefundReceipt, receipt_id, authorize?: false) do
+      {:ok, %{state: :applied, source: :commercial_fixture, outcome: :processed} = receipt} ->
+        receipt.digest == HostedDispatch.source_digest(fields) and
+          Map.take(receipt, [:reference, :transaction_id, :amount_minor, :currency]) ==
+            Map.take(refund, [:reference, :transaction_id, :amount_minor, :currency])
+
+      _ ->
+        false
+    end
+  end
+
   defp payer_refund_valid?(refund, purchase, payment, terms) do
     allocation = refund.allocation
 
@@ -742,7 +811,14 @@ defmodule NewYou.Commerce.FixtureRefunds do
     case lock_refund_source(id) do
       {:ok, %{state: :processed, allocation: component, acknowledged_at: nil} = refund, _}
       when component in [:plan, :assessment] ->
-        mutate(refund, :acknowledge, %{acknowledged_at: DateTime.utc_now()})
+        case mutate(refund, :acknowledge, %{acknowledged_at: DateTime.utc_now()}) do
+          %FixtureRefund{} = acknowledged ->
+            checkpoint(:component_acknowledged)
+            acknowledged
+
+          error ->
+            error
+        end
 
       {:ok, %{state: :processed, allocation: component} = refund, _}
       when component in [:plan, :assessment] ->

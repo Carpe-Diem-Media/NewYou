@@ -10,7 +10,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   alias NewYou.Communications.AssessmentReminder
   alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
-  alias NewYou.Proof.P805
+  alias NewYou.Proof.{P805, P813HoldFixture}
+  alias NewYou.Identity.CommercialGrantFixture, as: Grants
 
   alias NewYou.Temperament.{
     AssessmentAvailability,
@@ -5198,6 +5199,601 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     NewYou.Proof.P815Port.run(program, args, payload, 60_000)
   end
 
+  # WELL-631 uses the actual local staff commercial decision, not a fabricated
+  # terminal bit, fake refund receipt or the neutral generic obsolete result.
+  defp terminal_fixture(locale, run) do
+    P813HoldFixture.with_fixture(fn finance ->
+      external_source_fixture(
+        locale,
+        2,
+        fn f, paid, _, binding, entry, right ->
+          context = external_submit_expiry_context(paid, binding, entry, right, locale)
+
+          assert {:ok, %{state: :recovery_required}} =
+                   timely_technical_preserve(context, technical_proof(context))
+
+          preserved = assert_technical_preserved(context)
+          [sibling] = Enum.filter(rows(PlanRight, context.p), &(&1.component == :plan))
+          refund = terminal_staff_refund(finance, paid)
+          assert refund.state == :owed
+          run.(f, binding, context, preserved, sibling, refund)
+        end,
+        &PaidFixtureBundle.with_paid_bundle/1
+      )
+    end)
+  end
+
+  defp terminal_staff_refund(finance, paid) do
+    id = paid.accepted.purchase_id
+    payer = paid.payer.account_id
+    issuer = P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(id, payer, issuer, finance.approver, :approve_finance_commercial_grant)
+
+    Grants.step_up!(issuer)
+    propose = Grants.issue!(issuer, approval, finance.actor, :finance_correct_propose)
+    check = Grants.issue!(issuer, approval, finance.reviewer, :finance_correct_approve)
+    apply = Grants.issue!(issuer, approval, finance.actor, :finance_correct_apply)
+    maker = Grants.step_up!(finance.actor)
+    checker = Grants.step_up!(finance.reviewer)
+    :ok = NewYou.Privacy.allow_fixture_commercial_case(payer, id)
+
+    assert {:ok, %{id: decision}} =
+             Commerce.propose_fixture_commercial_correction(maker, propose.id, %{
+               purchase_id: id,
+               payment_id: paid.payment.id,
+               allocation: :assessment,
+               amount_minor:
+                 Commerce.OfferAdmission.accepted_component_minor(
+                   paid.accepted.terms,
+                   :assessment
+                 ),
+               reason: :unused_component
+             })
+
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(checker, check.id, decision, :approve)
+
+    assert {:ok, %{refund_id: refund_id}} =
+             Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
+
+    Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+  end
+
+  defp terminal_receipt(context, refund) do
+    assert {:ok, receipt} =
+             Commerce.receive_fixture_commercial_settlement(
+               proof(%{
+                 scope: :s3_commercial_settlement,
+                 refund_id: refund.id,
+                 purchase_id: context.paid.accepted.purchase_id,
+                 payment_id: context.paid.payment.id,
+                 amount_minor: refund.amount_minor,
+                 currency: refund.currency,
+                 allocation: :assessment,
+                 outcome: :processed
+               })
+             )
+
+    receipt
+  end
+
+  defp terminal_fields(context, refund, receipt) do
+    context
+    |> technical_fields()
+    |> Map.delete(:failure_operation)
+    |> Map.merge(%{
+      scope: :external_assessment_terminal_reconciliation,
+      refund_id: refund.id,
+      processed_receipt_id: receipt
+    })
+  end
+
+  defp terminal_settle!(context, refund) do
+    receipt = terminal_receipt(context, refund)
+    assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+    assert :ok = Commerce.deliver_fixture_refund(refund.id)
+    proof(terminal_fields(context, refund, receipt))
+  end
+
+  defp terminal_refund(refund), do: Ash.get!(Commerce.FixtureRefund, refund.id, authorize?: false)
+
+  defp assert_terminal_unchanged(context, row, right, sibling) do
+    assert [^row] = rows(Attempt, context.p)
+    assert reload(context.right) == right
+    assert reload(sibling) == sibling
+
+    assert Enum.sort_by(rows(PlanRight, context.p), & &1.id) ==
+             Enum.sort_by([right, sibling], & &1.id)
+
+    assert is_nil(cutoff(context.paid)) and is_nil(result(context.a))
+    assert_no_delivery(context.p, context.entry)
+  end
+
+  defp terminal_closed(context, preserved, ended, sibling) do
+    closed = %{preserved | state: :closed, recovery_required: false}
+    assert_terminal_unchanged(context, closed, ended, sibling)
+    assert @denied = Temperament.resume_external_attempt(context.p.credentials, context.a.id)
+    assert @denied = Temperament.expire_external_attempt(context.p.credentials, context.a.id)
+
+    assert @denied =
+             Temperament.submit_external_attempt(
+               context.p.credentials,
+               context.a.id,
+               context.request
+             )
+
+    assert @denied = Attempts.reconcile(context.a.id)
+
+    assert @denied =
+             Temperament.external_participant_assessment(
+               context.p.credentials,
+               context.a.locale,
+               :home
+             )
+
+    assert @denied =
+             Temperament.external_participant_assessment(
+               context.p.credentials,
+               context.a.locale,
+               {:screen, context.a.id}
+             )
+
+    assert @denied =
+             Temperament.external_participant_review(
+               context.p.credentials,
+               context.a.locale,
+               context.a.id,
+               context.active.revision
+             )
+
+    assert @denied =
+             Temperament.external_participant_pending(
+               context.p.credentials,
+               context.a.locale,
+               {:screen, context.a.id}
+             )
+
+    closed
+  end
+
+  for locale <- ~w(en af) do
+    test "WELL-631 exact acknowledged local terminal settlement only (#{locale})" do
+      terminal_fixture(unquote(locale), fn f, binding, context, preserved, sibling, refund ->
+        receipt = terminal_receipt(context, refund)
+        fields = terminal_fields(context, refund, receipt)
+        signed = proof(fields)
+        old_revision = technical_row_revision(context.a.id)
+        assert @denied = Temperament.reconcile_external_attempt(signed)
+        assert_terminal_unchanged(context, preserved, context.held, sibling)
+        assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+
+        assert %{state: :processed, acknowledged_at: nil, processed_receipt_id: ^receipt} =
+                 terminal_refund(refund)
+
+        assert @denied = Temperament.reconcile_external_attempt(signed)
+        assert_terminal_unchanged(context, preserved, context.held, sibling)
+        assert :ok = NewYou.Entitlements.apply_fixture_refund(refund.id)
+        ended = reload(context.right)
+        assert ended == %{context.held | state: :ended}
+        assert is_nil(terminal_refund(refund).acknowledged_at)
+        assert @denied = Temperament.reconcile_external_attempt(signed)
+        assert_terminal_unchanged(context, preserved, ended, sibling)
+        assert technical_row_revision(context.a.id) == old_revision
+        assert :ok = Commerce.deliver_fixture_refund(refund.id)
+        assert %DateTime{} = terminal_refund(refund).acknowledged_at
+        assert_qualified_terminal_dispute_split(context, refund, receipt)
+        assert_terminal_negative_proofs(context, fields, signed)
+        version = right_revision(context.right)
+        assert {:ok, :closed} = Temperament.reconcile_external_attempt(signed)
+        closed = terminal_closed(context, preserved, ended, sibling)
+        closed_version = technical_row_revision(context.a.id)
+        assert {:ok, :closed} = Temperament.reconcile_external_attempt(signed)
+        assert technical_row_revision(context.a.id) == closed_version
+        assert right_revision(context.right) == version
+        assert_terminal_unchanged(context, closed, ended, sibling)
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+        assert @denied = Temperament.reconcile_external_attempt(signed)
+        assert_terminal_unchanged(context, closed, ended, sibling)
+      end)
+    end
+  end
+
+  defp assert_qualified_terminal_dispute_split(context, refund, receipt) do
+    payment = context.entry.payment_id
+    purchase = context.entry.purchase_id
+
+    assert {:ok, :verified} =
+             Ash.transact(Commerce.Purchase, fn ->
+               assert {:ok, _} = Commerce.FixtureCorrectionSource.lock_purchase(purchase)
+               # The aggregate grant fence includes this already processed refund and
+               # must report :end. That is not evidence of a disputed source.
+               assert {:ok, :end} =
+                        Commerce.paystack_dispute_right_effect_locked(payment, :assessment)
+
+               assert {:ok, :available} =
+                        Commerce.PaystackDisputeCase.right_effect_locked(payment)
+
+               assert {:ok, true} = Commerce.PaystackDisputeFence.refund_clear_locked?(payment)
+
+               assert {:ok,
+                       %{
+                         refund_id: refund_id,
+                         receipt_id: receipt_id,
+                         acknowledged_at: %DateTime{}
+                       }} =
+                        Commerce.FixtureRefunds.terminal_assessment_receipt_locked(
+                          purchase,
+                          payment,
+                          refund.id,
+                          receipt
+                        )
+
+               assert refund_id == refund.id and receipt_id == receipt
+               :verified
+             end)
+  end
+
+  defp assert_terminal_negative_proofs(context, fields, signed) do
+    assert @denied = Temperament.reconcile_external_attempt(fields)
+    assert @denied = Temperament.reconcile_external_attempt(%{signed | signature: <<0::256>>})
+    assert @denied = Temperament.preserve_external_attempt(signed)
+
+    for wrong <- [
+          %{fields | scope: :external_assessment_technical_failure},
+          %{fields | refund_id: uuid()},
+          %{fields | processed_receipt_id: uuid()},
+          %{fields | claim_id: uuid()},
+          %{fields | attempt_id: uuid()},
+          %{fields | attempt_operation_id: uuid()},
+          %{fields | revision: fields.revision + 1},
+          %{fields | deadline_us: fields.deadline_us + 1},
+          Map.put(fields, :extra, true)
+        ],
+        do: assert(@denied = Temperament.reconcile_external_attempt(proof(wrong)))
+
+    foreign = verified_party()
+    original = Application.fetch_env!(:new_you, @registry)
+    foreign_entry = %{context.entry | recipient_id: foreign.account_id}
+    Application.put_env(:new_you, @registry, Map.put(original, foreign.account_id, foreign_entry))
+
+    assert @denied =
+             Temperament.reconcile_external_attempt(
+               proof(%{fields | recipient_receipt: foreign_entry})
+             )
+
+    Application.delete_env(:new_you, @registry)
+    assert @denied = Temperament.reconcile_external_attempt(signed)
+    Application.put_env(:new_you, @registry, original)
+    source = Application.fetch_env!(:new_you, @source)
+    Application.delete_env(:new_you, @source)
+    assert @denied = Temperament.reconcile_external_attempt(signed)
+    Application.put_env(:new_you, @source, source)
+  end
+
+  test "WELL-631 reserved ordinary or bare ended claim cannot close preserved external work" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "en")
+
+      assert {:ok, %{state: :recovery_required}} =
+               timely_technical_preserve(context, technical_proof(context))
+
+      preserved = assert_technical_preserved(context)
+      reserved = ordinary_refund(paid)
+      assert reserved.state == :reserved
+
+      assert @denied =
+               Temperament.reconcile_external_attempt(
+                 proof(terminal_fields(context, reserved, uuid()))
+               )
+
+      # Deliberate inert storage-only end is not a Commerce terminal receipt.
+      ended = Ash.update!(context.held, %{}, action: :end_component, authorize?: false)
+      assert ended.state == :ended
+
+      assert @denied =
+               Temperament.reconcile_external_attempt(
+                 proof(terminal_fields(context, reserved, uuid()))
+               )
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert reload(right) == %{context.held | state: :ended}
+      assert_no_delivery(context.p, entry)
+    end)
+  end
+
+  test "WELL-631 actual pending and known local dispute prevent terminal reconciliation" do
+    terminal_fixture("en", fn _, _, context, preserved, sibling, refund ->
+      signed = terminal_settle!(context, refund)
+      ended = reload(context.right)
+      payment = context.paid.payment
+
+      payment_receipt =
+        Ash.get!(Commerce.HostedPaymentReceipt, payment.fixture_receipt_id, authorize?: false)
+
+      data = %{
+        "scope" => "newyou_dispute_fixture",
+        "reference" => payment_receipt.reference,
+        "transaction" => payment.fixture_transaction_id,
+        "id" => NewYou.Commerce.OfferFixtures.large_provider_id(),
+        "amount" => context.paid.accepted.terms.amount_minor,
+        "currency" => "ZAR",
+        "revision" => 1,
+        "outcome" => "contested"
+      }
+
+      assert {:ok, observation} = Commerce.FixtureDisputeEvidence.normalize_discovery(data)
+
+      assert {:ok, receipt} =
+               Commerce.FixtureDisputeEvidence.record_discovery(
+                 :crypto.hash(:sha256, Jason.encode!(data)),
+                 observation
+               )
+
+      assert receipt.state == :pending
+      assert @denied = Temperament.reconcile_external_attempt(signed)
+      assert_terminal_unchanged(context, preserved, ended, sibling)
+      assert :ok = Commerce.apply_fixture_dispute_receipt(receipt.id)
+
+      assert {:ok, {:ok, false}} =
+               Ash.transact(Commerce.Purchase, fn ->
+                 assert {:ok, _} =
+                          Commerce.FixtureCorrectionSource.lock_purchase(
+                            context.entry.purchase_id
+                          )
+
+                 Commerce.FixtureDisputes.refund_clear?(payment.id)
+               end)
+
+      assert @denied = Temperament.reconcile_external_attempt(signed)
+      assert_terminal_unchanged(context, preserved, ended, sibling)
+    end)
+  end
+
+  test "WELL-631 qualified terminal receipt without current purpose never closes or recreates" do
+    terminal_fixture("af", fn _, _, context, _, sibling, refund ->
+      signed = terminal_settle!(context, refund)
+      ended = reload(context.right)
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert rows(Attempt, context.p) == []
+      assert @denied = Temperament.reconcile_external_attempt(signed)
+      assert rows(Attempt, context.p) == []
+      assert reload(context.right) == ended
+      assert reload(sibling) == sibling
+      assert_no_delivery(context.p, context.entry)
+    end)
+  end
+
+  test "WELL-631 actual terminal acknowledgement prior to close wins independent purchase order" do
+    terminal_fixture("en", fn _, _, context, preserved, sibling, refund ->
+      receipt = terminal_receipt(context, refund)
+      assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+      assert :ok = NewYou.Entitlements.apply_fixture_refund(refund.id)
+      ended = reload(context.right)
+      signed = proof(terminal_fields(context, refund, receipt))
+
+      assert {:ok, {:ok, :closed}} =
+               contend_at_commit(
+                 terminal_ack_holder(refund),
+                 fn -> Temperament.reconcile_external_attempt(signed) end,
+                 fn ->
+                   assert is_nil(terminal_refund(refund).acknowledged_at)
+                   assert_terminal_unchanged(context, preserved, ended, sibling)
+                 end
+               )
+
+      terminal_closed(context, preserved, ended, sibling)
+    end)
+  end
+
+  defp terminal_ack_holder(refund) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :commerce, :fixture_refund, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.terminal_ack_checkpoint/4, {self(), barrier})
+
+      try do
+        Commerce.deliver_fixture_refund(refund.id)
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def terminal_ack_checkpoint(_, _, %{stage: :component_acknowledged}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def terminal_ack_checkpoint(_, _, _, _), do: :ok
+
+  test "WELL-631 actual close before terminal acknowledgement denies while settlement waits" do
+    terminal_fixture("af", fn _, _, context, preserved, sibling, refund ->
+      receipt = terminal_receipt(context, refund)
+      assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+      assert :ok = NewYou.Entitlements.apply_fixture_refund(refund.id)
+      ended = reload(context.right)
+      signed = proof(terminal_fields(context, refund, receipt))
+
+      assert {@denied, :ok} =
+               contend_at_commit(
+                 terminal_denial_holder(signed),
+                 fn -> Commerce.deliver_fixture_refund(refund.id) end,
+                 fn ->
+                   assert is_nil(terminal_refund(refund).acknowledged_at)
+                   assert_terminal_unchanged(context, preserved, ended, sibling)
+                 end
+               )
+
+      assert %DateTime{} = terminal_refund(refund).acknowledged_at
+      assert_terminal_unchanged(context, preserved, ended, sibling)
+      assert {:ok, :closed} = Temperament.reconcile_external_attempt(signed)
+      terminal_closed(context, preserved, ended, sibling)
+    end)
+  end
+
+  defp terminal_denial_holder(signed) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :entitlements, :external_terminal, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.terminal_denial_checkpoint/4, {self(), barrier})
+
+      try do
+        Temperament.reconcile_external_attempt(signed)
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def terminal_denial_checkpoint(_, _, %{stage: :denied_before_rollback}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def terminal_denial_checkpoint(_, _, _, _), do: :ok
+
+  test "WELL-631 actual close rollback leaves preserved original while independent retry waits" do
+    terminal_fixture("en", fn _, _, context, preserved, sibling, refund ->
+      signed = terminal_settle!(context, refund)
+      ended = reload(context.right)
+
+      first = fn barrier ->
+        Ash.transact(Attempt, fn ->
+          assert {:ok, :closed} = Temperament.reconcile_external_attempt(signed)
+
+          assert_terminal_unchanged(
+            context,
+            %{preserved | state: :closed, recovery_required: false},
+            ended,
+            sibling
+          )
+
+          # Generic denial entry points themselves roll back the enclosing
+          # transaction; exercise those only after the committed retry below.
+          barrier.()
+          Ash.DataLayer.rollback(Attempt, :abort_terminal_close)
+        end)
+      end
+
+      assert {{:error, _}, {:ok, :closed}} =
+               contend_at_commit(
+                 first,
+                 fn -> Temperament.reconcile_external_attempt(signed) end,
+                 fn -> assert_terminal_unchanged(context, preserved, ended, sibling) end
+               )
+
+      terminal_closed(context, preserved, ended, sibling)
+    end)
+  end
+
+  @tag timeout: 480_000
+  test "WELL-631 physical precommit terminal close rolls back and fresh first recovery" do
+    terminal_fixture("en", fn f, binding, context, preserved, sibling, refund ->
+      signed = terminal_settle!(context, refund)
+      ended = reload(context.right)
+      source = Application.fetch_env!(:new_you, @source)
+      right_version = right_revision(context.right)
+      refund_fact = terminal_refund(refund)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_terminal_restart(context, signed, source, "before")
+
+      assert_terminal_unchanged(context, preserved, ended, sibling)
+      assert terminal_refund(refund) == refund_fact
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_terminal_restart(context, signed, source, "recover")
+
+      closed = terminal_closed(context, preserved, ended, sibling)
+      revision = technical_row_revision(context.a.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_terminal_restart(context, signed, source, "retry")
+
+      assert_terminal_unchanged(context, closed, ended, sibling)
+      assert technical_row_revision(context.a.id) == revision
+      assert right_revision(context.right) == right_version
+      assert terminal_refund(refund) == refund_fact
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_terminal_restart(context, signed, source, "deny_current")
+
+      assert_terminal_unchanged(context, closed, ended, sibling)
+    end)
+  end
+
+  @tag timeout: 480_000
+  test "WELL-631 physical committed terminal close lost ACK exact original read-only replay" do
+    terminal_fixture("af", fn _, _, context, preserved, sibling, refund ->
+      signed = terminal_settle!(context, refund)
+      ended = reload(context.right)
+      source = Application.fetch_env!(:new_you, @source)
+      right_version = right_revision(context.right)
+      refund_fact = terminal_refund(refund)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_terminal_restart(context, signed, source, "after")
+
+      closed = terminal_closed(context, preserved, ended, sibling)
+      revision = technical_row_revision(context.a.id)
+
+      for cut <- ["retry", "deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_terminal_restart(context, signed, source, cut)
+
+        assert_terminal_unchanged(context, closed, ended, sibling)
+        assert technical_row_revision(context.a.id) == revision
+        assert right_revision(context.right) == right_version
+        assert terminal_refund(refund) == refund_fact
+      end
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_terminal_restart(context, signed, source, "deny_current")
+
+      assert rows(Attempt, context.p) == []
+      assert reload(context.right) == ended
+      assert reload(sibling) == sibling
+      assert right_revision(context.right) == right_version
+      assert terminal_refund(refund) == refund_fact
+      assert_no_delivery(context.p, context.entry)
+    end)
+  end
+
+  defp external_terminal_restart(context, signed, source, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well631_external_terminal_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        cut: cut,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: source,
+        recipient_receipt: context.entry,
+        authority: %{fields: signed.fields, signature: Base.encode64(signed.signature)}
+      })
+
+    assert byte_size(payload) < 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
   defp fixture(locale, run), do: fixture(locale, 1, run)
 
   defp fixture(locale, count, run) do
@@ -5220,37 +5816,41 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
 
   defp w625_source_fixture(locale, count, run, with_payment) do
     P805.with_credential_fixture(fn ->
-      f = with_publisher(parties())
-      {subject, _} = external_fixture(count)
-      register(subject, f.author.id)
-      binding = approved(f, subject)
-      assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
-      Application.put_env(:new_you, :synthetic_participant_assessment_publisher, f.author.id)
+      external_source_fixture(locale, count, run, with_payment)
+    end)
+  end
 
-      with_payment.(fn paid ->
-        p = paid.recipient
-        [right] = Enum.filter(rows(PlanRight, p), &(&1.component == :assessment))
-        assert right.purchase_id == paid.accepted.purchase_id
-        assert right.payment_id == paid.payment.id
-        assert right.state == :held_unconsumed and is_nil(right.claim_id)
+  defp external_source_fixture(locale, count, run, with_payment) do
+    f = with_publisher(parties())
+    {subject, _} = external_fixture(count)
+    register(subject, f.author.id)
+    binding = approved(f, subject)
+    assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
+    Application.put_env(:new_you, :synthetic_participant_assessment_publisher, f.author.id)
 
-        assert {:ok, %{method: method, method_pin: pin}} =
-                 CandidatePackage.scoring_method(subject, f.author.id)
+    with_payment.(fn paid ->
+      p = paid.recipient
+      [right] = Enum.filter(rows(PlanRight, p), &(&1.component == :assessment))
+      assert right.purchase_id == paid.accepted.purchase_id
+      assert right.payment_id == paid.payment.id
+      assert right.state == :held_unconsumed and is_nil(right.claim_id)
 
-        entry = %{
-          recipient_id: p.account_id,
-          purchase_id: right.purchase_id,
-          payment_id: right.payment_id,
-          right_id: right.id,
-          author_id: f.author.id,
-          binding: binding,
-          method_pin: pin,
-          locale: locale,
-          source_digest: method.locale_digests[locale]
-        }
+      assert {:ok, %{method: method, method_pin: pin}} =
+               CandidatePackage.scoring_method(subject, f.author.id)
 
-        run.(f, paid, subject, binding, entry, right)
-      end)
+      entry = %{
+        recipient_id: p.account_id,
+        purchase_id: right.purchase_id,
+        payment_id: right.payment_id,
+        right_id: right.id,
+        author_id: f.author.id,
+        binding: binding,
+        method_pin: pin,
+        locale: locale,
+        source_digest: method.locale_digests[locale]
+      }
+
+      run.(f, paid, subject, binding, entry, right)
     end)
   end
 
