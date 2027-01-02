@@ -34,7 +34,15 @@ if Mix.env() == :test do
           _ -> []
         end
 
-      assigns = assign(assigns, rows: rows, heading: Map.get(@title, assigns.locale))
+      review_rows(assign(assigns, rows: rows))
+    end
+
+    @doc "Render the already owner-verified neutral review projection; never supplies authority."
+    attr :locale, :string, required: true
+    attr :rows, :list, required: true
+
+    def review_rows(assigns) do
+      assigns = assign(assigns, heading: Map.get(@title, assigns.locale))
 
       ~H"""
       <section :if={@rows != []} lang={@locale} aria-label={@heading}>

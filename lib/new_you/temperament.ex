@@ -151,6 +151,17 @@ defmodule NewYou.Temperament do
             {:ok, map()} | {:error, :unavailable}
     defdelegate participant_assessment(credentials, locale, view), to: NewYou.Temperament.Attempts
 
+    @doc "Read only complete currently saved neutral answers at the exact owner revision."
+    @spec participant_review(map(), String.t(), Ecto.UUID.t(), non_neg_integer()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate participant_review(credentials, locale, id, revision),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Re-read actual committed accepted-pending without preparing a result or report."
+    @spec participant_pending(map(), String.t(), :home | :screen | {:screen, Ecto.UUID.t()}) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate participant_pending(credentials, locale, view), to: NewYou.Temperament.Attempts
+
     @doc "Start from the single server-selected TEST purchase and synthetic publication."
     @spec start_participant_assessment(map(), String.t(), Ecto.UUID.t()) ::
             {:ok, map()} | {:error, :unavailable}

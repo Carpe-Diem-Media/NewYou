@@ -6,7 +6,15 @@ if Mix.env() == :test do
 
     alias Phoenix.LiveView.JS
     alias NewYou.{Identity, Temperament}
-    alias NewYouWeb.{AssessmentJourneyCopy, AssessmentJourneyTransport, PricingTransport}
+
+    alias NewYouWeb.{
+      AssessmentJourneyCopy,
+      AssessmentJourneyTransport,
+      AssessmentReportPreview,
+      PricingTransport
+    }
+
+    alias NewYouWeb.Components.SavedAnswerReview
     alias AssessmentJourneyTransport, as: Transport
 
     @impl true
@@ -32,6 +40,7 @@ if Mix.env() == :test do
             state: :unavailable,
             status: nil,
             draft: nil,
+            submit_intent: nil,
             leaving: false
           )
 
@@ -53,6 +62,38 @@ if Mix.env() == :test do
       end
     end
 
+    def handle_event("review_final", _, %{assigns: %{state: :editing, draft: nil}} = socket),
+      do: {:noreply, review_final(socket)}
+
+    def handle_event(
+          "confirm_final",
+          %{"intent" => token},
+          %{assigns: %{state: :review, status: status}} = socket
+        )
+        when status != :submit_uncertain,
+        do: {:noreply, confirm_final(socket, token)}
+
+    def handle_event(
+          "confirm_final",
+          _,
+          %{assigns: %{state: :review, status: :submit_uncertain}} = socket
+        ),
+        do: {:noreply, socket}
+
+    def handle_event("review_back", _, %{assigns: %{state: :review, status: status}} = socket)
+        when status != :submit_uncertain, do: {:noreply, reload(socket)}
+
+    def handle_event(
+          "check_final",
+          _,
+          %{assigns: %{state: :review, status: :submit_uncertain}} = socket
+        ),
+        do: {:noreply, check_final(socket)}
+
+    def handle_event(event, _, %{assigns: %{state: :review, status: :submit_uncertain}} = socket)
+        when event in ["select", "save", "edit", "back", "next", "review_back", "review_final"],
+        do: {:noreply, socket}
+
     def handle_event("select", %{"choice" => token}, socket),
       do: {:noreply, select(socket, token)}
 
@@ -64,6 +105,17 @@ if Mix.env() == :test do
 
     def handle_event("check", _, %{assigns: %{state: :reload_required, locale: locale}} = socket),
       do: {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
+
+    def handle_event(
+          "check",
+          _,
+          %{assigns: %{state: :review, status: :submit_uncertain}} = socket
+        ),
+        do: {:noreply, check_final(socket)}
+
+    def handle_event("check", _, %{assigns: %{state: state}} = socket)
+        when state in [:review, :accepted_pending],
+        do: {:noreply, reload(socket)}
 
     def handle_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
       current =
@@ -94,6 +146,97 @@ if Mix.env() == :test do
       do: {:noreply, refresh_open(socket, preserve_draft: true)}
 
     def handle_event(_, _, socket), do: {:noreply, socket}
+
+    defp review_final(socket) do
+      credentials = credentials(socket)
+
+      with %{state: :editing, id: id} = screen <- Transport.read_screen(socket.assigns.sealed),
+           {:ok, ^id} <- Transport.attempt(credentials, screen.locale, socket.assigns.anchor),
+           {:ok, %{state: :review} = review} <-
+             Temperament.participant_review(credentials, screen.locale, id, screen.revision),
+           true <- review.binding == screen.binding do
+        assign(socket,
+          state: :review,
+          scope: Transport.seal_identity(credentials),
+          sealed: Transport.screen(review),
+          submit_intent: Transport.final_intent(credentials, review, Ecto.UUID.generate()),
+          status: nil,
+          draft: nil,
+          leaving: false
+        )
+      else
+        _ -> reload(socket)
+      end
+    end
+
+    defp confirm_final(socket, token) do
+      credentials = credentials(socket)
+      locale = socket.assigns.locale
+
+      with true <-
+             is_binary(token) and byte_size(token) <= 4096 and
+               token === socket.assigns.submit_intent,
+           {:ok, id, request} <- Transport.read_final_intent(credentials, locale, token),
+           {:ok, ^id} <- Transport.attempt(credentials, locale, socket.assigns.anchor),
+           %{state: :review, id: ^id, revision: revision, binding: binding} <-
+             Transport.read_screen(socket.assigns.sealed),
+           true <- request.revision == revision and request.binding == binding do
+        # The acknowledgement alone is not a durable UI state. Independently
+        # read the committed owner freeze and cutoff after the action returns.
+        _ = Temperament.submit_attempt(credentials, id, request)
+        reconcile_final(socket, credentials, request, id)
+      else
+        _ -> reload(socket)
+      end
+    end
+
+    defp check_final(socket) do
+      credentials = credentials(socket)
+      locale = socket.assigns.locale
+
+      with {:ok, id} <- Transport.attempt(credentials, locale, socket.assigns.anchor),
+           %{state: :review, id: ^id, revision: revision, binding: binding} <-
+             Transport.read_screen(socket.assigns.sealed) do
+        case Temperament.participant_pending(credentials, locale, {:screen, id}) do
+          {:ok, %{state: :accepted_pending} = accepted} -> fresh(socket, accepted, nil, nil)
+          _ -> check_unaccepted(socket, credentials, locale, id, revision, binding)
+        end
+      else
+        _ -> reload(socket)
+      end
+    end
+
+    defp check_unaccepted(socket, credentials, locale, id, revision, binding) do
+      case Temperament.participant_review(credentials, locale, id, revision) do
+        {:ok, %{state: :review, binding: ^binding} = review} ->
+          case Transport.read_final_intent(credentials, locale, socket.assigns.submit_intent) do
+            {:ok, ^id, %{revision: ^revision, binding: ^binding}} ->
+              assign(socket, sealed: Transport.screen(review), status: nil)
+
+            _ ->
+              reload(socket)
+          end
+
+        _ ->
+          reload(socket)
+      end
+    end
+
+    defp reconcile_final(socket, credentials, request, id) do
+      case Temperament.participant_pending(credentials, request.locale, {:screen, id}) do
+        {:ok, %{state: :accepted_pending} = accepted} ->
+          fresh(socket, accepted, nil, nil)
+
+        _ ->
+          case Temperament.participant_review(credentials, request.locale, id, request.revision) do
+            {:ok, %{state: :review, binding: binding}} when binding == request.binding ->
+              assign(socket, status: :submit_uncertain)
+
+            _ ->
+              reload(socket)
+          end
+      end
+    end
 
     defp reconcile_start(socket) do
       case projection(socket) do
@@ -259,7 +402,7 @@ if Mix.env() == :test do
     end
 
     defp assessment_projection(credentials, locale, view) do
-      case Temperament.participant_assessment(credentials, locale, view) do
+      case Transport.projection(credentials, locale, view) do
         {:ok, result} -> result
         _ -> %{state: :unavailable}
       end
@@ -276,12 +419,20 @@ if Mix.env() == :test do
         sealed: Transport.screen(screen),
         status: status,
         draft: draft,
+        submit_intent: nil,
         leaving: false
       )
     end
 
     defp fresh(socket, %{state: state}, status, _) do
-      assign(socket, state: state, status: status, sealed: nil, draft: nil, leaving: false)
+      assign(socket,
+        state: state,
+        status: status,
+        sealed: nil,
+        draft: nil,
+        submit_intent: nil,
+        leaving: false
+      )
     end
 
     defp first_unanswered(screen, last),
@@ -316,6 +467,7 @@ if Mix.env() == :test do
             options: options,
             question: question.label,
             count: length(screen.questions),
+            complete: Enum.all?(screen.questions, &Map.has_key?(screen.answers, &1.id)),
             deadline: screen.deadline
           }
 
@@ -336,7 +488,13 @@ if Mix.env() == :test do
 
     @impl true
     def render(assigns) do
-      assigns = assign(assigns, display: display(assigns))
+      review =
+        case Transport.read_screen(assigns.sealed) do
+          %{state: :review, rows: rows} -> rows
+          _ -> nil
+        end
+
+      assigns = assign(assigns, display: display(assigns), review_rows: review)
 
       ~H"""
       <main id="main-content" lang={@locale} class="mx-auto max-w-2xl px-design-base py-design-xl">
@@ -400,6 +558,12 @@ if Mix.env() == :test do
             <button :if={@index > 0} type="button" phx-click="back">{@copy.back}</button>
             <button :if={@index + 1 < @display.count} type="button" phx-click="next">{@copy.next}</button>
           </nav>
+          <button
+            :if={@display.complete && is_nil(@draft)}
+            id="assessment-review-final"
+            type="button"
+            phx-click="review_final"
+          >{@copy.review_final}</button>
           <p>
             <strong>{@copy.deadline}</strong>
             <time id="assessment-deadline" datetime={DateTime.to_iso8601(@display.deadline)}>
@@ -410,6 +574,35 @@ if Mix.env() == :test do
               )}
             </time>
           </p>
+        </section>
+
+        <section :if={@state == :review && @review_rows} aria-labelledby="assessment-review-heading">
+          <h1 id="assessment-review-heading" tabindex="-1" phx-mounted={JS.focus()}>
+            {@copy.review_final}
+          </h1>
+          <SavedAnswerReview.review_rows locale={@locale} rows={@review_rows} />
+          <p>{@copy.final_details}</p>
+          <form
+            :if={@status != :submit_uncertain}
+            id="assessment-final-submit"
+            phx-submit="confirm_final"
+            phx-auto-recover="ignore"
+          >
+            <input type="hidden" name="intent" value={@submit_intent} />
+            <.primary_button type="submit" phx-disable-with={@copy.confirm_final}>{@copy.confirm_final}</.primary_button>
+          </form>
+          <button
+            :if={@status == :submit_uncertain}
+            id="assessment-final-check"
+            type="button"
+            phx-click="check_final"
+            phx-mounted={JS.focus()}
+          >{@copy.check}</button>
+          <button :if={@status != :submit_uncertain} type="button" phx-click="review_back">{@copy.edit}</button>
+        </section>
+
+        <section :if={@state == :accepted_pending} id="assessment-accepted-pending" aria-live="polite">
+          <AssessmentReportPreview.preview locale={@locale} state={:pending} />
         </section>
 
         <section :if={@state in [:expired, :unavailable, :reload_required]} role="status">

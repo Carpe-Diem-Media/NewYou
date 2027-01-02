@@ -36,7 +36,12 @@ if Mix.env() == :test do
         unavailable: "We can’t open this assessment right now. Go back to Home.",
         hold: "Your assessment is on hold. You can’t edit your answers right now.",
         feedback: "Optional feedback",
-        save_feedback: "Save feedback"
+        save_feedback: "Save feedback",
+        review_final: "Review saved answers",
+        confirm_final: "Submit my assessment",
+        final_details: "Submitting these saved answers closes editing for this assessment.",
+        submit_uncertain:
+          "Submission could not be confirmed. Check again before trying to submit."
       },
       "af" => %{
         start: "Begin met jou assessering",
@@ -72,7 +77,13 @@ if Mix.env() == :test do
         hold:
           "Jy kan nie op die oomblik aan jou assessering voortwerk nie. Jy kan ook nie nou jou antwoorde wysig nie.",
         feedback: "Opsionele terugvoer",
-        save_feedback: "Stoor terugvoer"
+        save_feedback: "Stoor terugvoer",
+        review_final: "Gaan gestoorde antwoorde na",
+        confirm_final: "Dien my assessering in",
+        final_details:
+          "As jy hierdie gestoorde antwoorde indien, kan jy nie hierdie assessering verder wysig nie.",
+        submit_uncertain:
+          "Die indiening kon nie bevestig word nie. Gaan weer na voordat jy probeer indien."
       }
     }
     def fetch(locale), do: Map.fetch(@content, locale)

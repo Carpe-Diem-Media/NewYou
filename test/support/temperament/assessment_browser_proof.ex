@@ -25,6 +25,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
   )a
   @initial_port 4234
   @recovery_port 4235
+  @final_port 4236
 
   @doc """
   Runs two real, loopback-only Chrome sessions using disposable TEST.
@@ -40,6 +41,18 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
 
     for locale <- ["en", "af"] do
       P805.with_credential_fixture(fn -> exercise(locale, @initial_port) end)
+    end
+  end
+
+  @doc "Actual isolated bilingual Chrome final-submit/reconnect proof; existing disposable setup only."
+  def run_final do
+    assert_disposable()
+    {:ok, _} = Application.ensure_all_started(:ex_unit)
+    start_endpoint(@final_port)
+    :ok = Sandbox.mode(Repo, :manual)
+
+    for locale <- ["en", "af"] do
+      P805.with_credential_fixture(fn -> exercise(locale, @final_port, &visit_final/5) end)
     end
   end
 
@@ -89,7 +102,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     {:ok, _} = Application.ensure_all_started(:new_you)
   end
 
-  defp exercise(locale, port) do
+  defp exercise(locale, port, visit_fun \\ &visit/5) do
     publisher = with_publisher(parties())
     subject = package()
 
@@ -111,7 +124,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     recipient = %{account_id: registration.account_id, credentials: credentials}
 
     PaidFixtureBundle.with_paid_bundle(
-      &visit(&1, request, publisher.author.id, locale, port),
+      &visit_fun.(&1, request, publisher.author.id, locale, port),
       recipient
     )
   end
@@ -161,6 +174,89 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
       :ok = Sandbox.mode(Repo, :manual)
       Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
     end
+  end
+
+  defp visit_final(%{recipient: participant} = paid, request, publisher, locale, port) do
+    assert :ok =
+             SyntheticSuppression.allow_attempts(
+               proof(%{scope: :allow_attempts, subject_id: participant.account_id})
+             )
+
+    Application.put_env(:new_you, :synthetic_participant_assessment_publisher, publisher)
+    :ok = Sandbox.mode(Repo, {:shared, self()})
+
+    try do
+      purchase = paid.accepted.purchase_id
+      original = browser_right(purchase, participant.account_id)
+
+      env = [
+        {"ASSESSMENT_PROOF_URL", "http://localhost:#{port}"},
+        {"ASSESSMENT_PROOF_EMAIL", request.email},
+        {"ASSESSMENT_PROOF_PASSWORD", request.password},
+        {"ASSESSMENT_PROOF_LOCALE", locale}
+      ]
+
+      verify_diagnostics([:request], fn -> exercise_final_browser(env, locale) end)
+      assert_final_committed(purchase, participant, original)
+    after
+      :ok = Sandbox.mode(Repo, :manual)
+      Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
+    end
+  end
+
+  defp exercise_final_browser(env, locale) do
+    {output, status} =
+      System.cmd("node", ["test/assets/assessment_final_browser.mjs"],
+        env: env,
+        stderr_to_stdout: true
+      )
+
+    summary =
+      Enum.find(
+        String.split(output, "\n"),
+        &String.starts_with?(&1, ["PASS #{locale}:", "FAIL #{locale} at "])
+      )
+
+    if status != 0 do
+      classification =
+        cond do
+          is_binary(summary) -> summary
+          String.contains?(output, "MODULE_NOT_FOUND") -> "browser dependency unavailable"
+          String.contains?(output, "No usable sandbox") -> "browser sandbox unavailable"
+          String.contains?(output, "Failed to launch") -> "browser launch unavailable"
+          true -> "browser failed before sanitized stage"
+        end
+
+      IO.puts(classification)
+    end
+
+    assert status == 0, summary || "final browser proof failed (no sanitized stage)"
+    assert output =~ "PASS #{locale}"
+
+    IO.puts(
+      "PASS #{locale}: actual Chrome deliberate review/submit, dropped acknowledgement, fresh pending, keyboard and mobile reflow"
+    )
+  end
+
+  defp assert_final_committed(purchase, participant, original) do
+    row =
+      Temperament.Attempt
+      |> Ash.Query.filter(purchase_id == ^purchase and state == :active)
+      |> Ash.read_one!(authorize?: false)
+
+    assert row.revision == 2 and row.frozen_revision == 2 and map_size(row.answers) == 2
+    assert %DateTime{} = row.accepted_at
+    cutoff = Ash.get!(NewYou.Commerce.AssessmentAdmission, purchase, authorize?: false)
+    assert cutoff.ordinary_refund_cutoff_at == row.accepted_at
+    right = browser_right(purchase, participant.account_id)
+
+    assert right.id == original.id and right.claim_id == row.claim_id and
+             right.state == :held_unconsumed
+
+    assert [] ==
+             Temperament.AssessmentResult
+             |> Ash.Query.filter(attempt_id == ^row.id)
+             |> Ash.read!(authorize?: false)
   end
 
   # Observe the real adapter and channel during validation, lost replies,
@@ -247,7 +343,13 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
 
   # The save locks and reads a suspended credit. Restore it only when the
   # same channel starts the subsequent owner read, after the denied transaction.
-  def with_rejected_save(%PlanRight{claim_id: nil} = right, submit) do
+  def with_rejected_save(%PlanRight{claim_id: nil} = right, submit),
+    do: with_rejected_component(right, "save", submit)
+
+  def with_rejected_final(%PlanRight{claim_id: claim} = right, submit) when is_binary(claim),
+    do: with_rejected_component(right, "confirm_final", submit)
+
+  defp with_rejected_component(right, event, submit) do
     ref = make_ref()
     suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
     assert suspended.state == :suspended
@@ -263,7 +365,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
         ref,
         events,
         &__MODULE__.restore_on_recheck/4,
-        {self(), ref, suspended}
+        {self(), ref, suspended, event, right.claim_id}
       )
 
     try do
@@ -278,21 +380,26 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
   def restore_on_recheck(
         _,
         _,
-        %{event: "save", socket: %{view: NewYouWeb.AssessmentJourneyLive}},
-        {_, ref, _}
+        %{event: event, socket: %{view: NewYouWeb.AssessmentJourneyLive}},
+        {_, ref, _, event, _}
       ) do
     Process.put(ref, :saving)
   end
 
-  def restore_on_recheck(_, _, %{resource: PlanRight}, {_, ref, _}) do
+  def restore_on_recheck(_, _, %{resource: PlanRight}, {_, ref, _, _, _}) do
     if Process.get(ref) == :saving, do: Process.put(ref, :credit_read)
   end
 
-  def restore_on_recheck(_, _, %{resource: Temperament.Attempt}, {parent, ref, suspended}) do
+  def restore_on_recheck(
+        _,
+        _,
+        %{resource: Temperament.Attempt},
+        {parent, ref, suspended, _, claim}
+      ) do
     if Process.get(ref) == :credit_read do
       Process.delete(ref)
 
-      %{claim_id: nil, state: :held_unconsumed} =
+      %{claim_id: ^claim, state: :held_unconsumed} =
         Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
 
       send(parent, {ref, :restored})

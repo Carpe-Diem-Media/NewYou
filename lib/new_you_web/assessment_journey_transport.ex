@@ -8,6 +8,7 @@ if Mix.env() == :test do
     @choice "assessment-journey-choice-v1"
     @anchor "assessment-journey-owner-attempt-v1"
     @identity "assessment-journey-socket-identity-v1"
+    @final "assessment-journey-final-intent-v1"
 
     def call(conn, {locale, view}) do
       projected = PricingTransport.project(Plug.Conn.get_session(conn))
@@ -23,7 +24,7 @@ if Mix.env() == :test do
 
     defp anchor(projected, locale, "assessment") do
       with %{session_id: login} = credentials <- PricingTransport.credentials(projected),
-           {:ok, %{id: id}} <- Temperament.participant_assessment(credentials, locale, :screen) do
+           {:ok, %{id: id}} <- projection(credentials, locale, :screen) do
         # The LiveView session envelope is signed, not private. Encrypt the
         # exact mount selection before it crosses that envelope.
         Phoenix.Token.encrypt(Endpoint, @anchor, {login, locale, id})
@@ -33,6 +34,43 @@ if Mix.env() == :test do
     end
 
     defp anchor(_, _, _), do: nil
+
+    @doc "Only existing owner state can select a mounted assessment or accepted pending."
+    def projection(credentials, locale, view) do
+      case Temperament.participant_assessment(credentials, locale, view) do
+        {:ok, %{state: :unavailable}} ->
+          Temperament.participant_pending(credentials, locale, view)
+
+        {:ok, _} = projection ->
+          projection
+
+        _ ->
+          Temperament.participant_pending(credentials, locale, view)
+      end
+    end
+
+    @doc "Seal a deliberate final confirmation for this exact login, attempt and saved revision."
+    def final_intent(
+          %{session_id: login},
+          %{state: :review, locale: locale, id: id, revision: revision, binding: binding},
+          operation
+        ) do
+      Phoenix.Token.encrypt(Endpoint, @final, {login, locale, id, revision, binding, operation})
+    end
+
+    def read_final_intent(%{session_id: login}, locale, token)
+        when is_binary(token) and byte_size(token) <= 4096 do
+      case Phoenix.Token.decrypt(Endpoint, @final, token, max_age: 600) do
+        {:ok, {^login, ^locale, id, revision, binding, operation}} ->
+          {:ok, id,
+           %{locale: locale, revision: revision, binding: binding, operation_id: operation}}
+
+        _ ->
+          :error
+      end
+    end
+
+    def read_final_intent(_, _, _), do: :error
 
     def attempt(%{session_id: login}, locale, sealed) when is_binary(sealed) do
       case Phoenix.Token.decrypt(Endpoint, @anchor, sealed, max_age: 3600) do

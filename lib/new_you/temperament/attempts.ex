@@ -265,6 +265,37 @@ if Mix.env() == :test do
 
     def participant_assessment(_, _, _), do: @denied
 
+    @doc "Read the complete exact saved neutral revision for deliberate final confirmation."
+    def participant_review(credentials, locale, id, revision)
+        when locale in ["en", "af"] and is_integer(revision) and revision >= 0 do
+      if Ash.DataLayer.in_transaction?(Attempt),
+        do: @denied,
+        else: current(id, {{:participant_review, locale, revision}, credentials})
+    end
+
+    def participant_review(_, _, _, _), do: @denied
+
+    @doc "Re-read only committed accepted-pending under the current canonical original owner."
+    def participant_pending(credentials, locale, view) when locale in ["en", "af"] do
+      if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) do
+        Repo.without_query_telemetry(fn -> pending_projection(credentials, locale, view) end)
+      else
+        @denied
+      end
+    end
+
+    def participant_pending(_, _, _), do: @denied
+
+    defp pending_projection(credentials, locale, view) do
+      with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, %{id: id}} <- active_id(recipient),
+           true <- view in [:home, :screen] or view == {:screen, id} do
+        current(id, {{:participant_pending, locale, view}, credentials})
+      else
+        _ -> @denied
+      end
+    end
+
     def start_participant_assessment(credentials, locale, operation)
         when locale in ["en", "af"] do
       if credentials?(credentials) and uuid?(operation),
@@ -752,6 +783,32 @@ if Mix.env() == :test do
 
     defp perform({:external, operation}, row, binding, at, right),
       do: perform(operation, row, binding, at, right)
+
+    defp perform({{:participant_review, locale, revision}, credentials}, row, binding, at, right) do
+      if row.locale == locale and open?(row, at),
+        do:
+          Submissions.review(row, binding, right, revision, fn ->
+            submission_authority(credentials, row, binding)
+          end),
+        else: @denied
+    end
+
+    defp perform(
+           {{:participant_pending, locale, view}, credentials},
+           %{locale: locale} = row,
+           binding,
+           _,
+           right
+         ) do
+      case Submissions.pending(row, binding, right, fn ->
+             submission_authority(credentials, row, binding)
+           end) do
+        %{state: :accepted_pending} = pending when view == :home -> Map.drop(pending, [:id])
+        pending -> pending
+      end
+    end
+
+    defp perform({{:participant_pending, _, _}, _}, _, _, _, _), do: @denied
 
     defp perform({{:participant, locale, _}, _}, %{locale: original}, _, _, _)
          when locale != original,

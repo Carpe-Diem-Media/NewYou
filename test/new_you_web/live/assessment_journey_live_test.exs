@@ -1330,6 +1330,191 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     |> Enum.map(& &1.id)
   end
 
+  for locale <- ~w(en af) do
+    test "WELL-622 actual checkout neutral deliberate final review and committed pending reconnect (#{locale})" do
+      locale = unquote(locale)
+      previous = Application.fetch_env(:new_you, :fp001_development_entry)
+      Application.put_env(:new_you, :fp001_development_entry, true)
+
+      try do
+        with_publication(package(), fn f, binding ->
+          PaidFixtureBundle.with_checkout_bundle(locale, fn paid ->
+            owner = paid.recipient
+            assert owner == paid.payer
+            allow_attempts(paid)
+            page = start_variable_journey(owner, locale)
+            refute has_element?(page, "#assessment-review-final")
+            render_click(page, "review_final", %{})
+            refute has_element?(page, "#assessment-final-submit")
+            assert is_nil(final_cutoff(paid))
+            page |> form("#assessment-question", choice: choice(page, 0)) |> render_submit()
+            assert has_element?(page, "#assessment-review-final")
+
+            assert {:ok, first} =
+                     Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+            assert first.revision == 1
+            page |> element("#assessment-review-final") |> render_click()
+            assert has_element?(page, "#assessment-final-submit")
+            old = final_token(page)
+
+            assert {:ok, id, old_request} =
+                     NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                       owner.credentials,
+                       locale,
+                       old
+                     )
+
+            assert id == first.id and old_request.revision == first.revision and
+                     old_request.binding == binding
+
+            refute render(page) =~ first.id
+            other_session = new_session(owner)
+
+            assert :error =
+                     NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                       other_session.credentials,
+                       locale,
+                       old
+                     )
+
+            assert :error =
+                     NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                       owner.credentials,
+                       if(locale == "en", do: "af", else: "en"),
+                       old
+                     )
+
+            {:ok, editor, _} =
+              live(signed_in(other_session, locale), "/participant/#{locale}/assessment")
+
+            editor |> form("#assessment-question", choice: choice(editor, 1)) |> render_submit()
+            render_submit(page, "confirm_final", %{"intent" => old})
+            assert has_element?(page, "#assessment-review-final") and is_nil(final_cutoff(paid))
+            page |> element("#assessment-review-final") |> render_click()
+            fresh = final_token(page)
+            refute fresh == old
+
+            assert {:ok, ^id, request} =
+                     NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                       owner.credentials,
+                       locale,
+                       fresh
+                     )
+
+            assert request.revision == 2
+            revoked = new_session(owner)
+
+            {:ok, stale_socket, _} =
+              live(signed_in(revoked, locale), "/participant/#{locale}/assessment")
+
+            stale_socket |> element("#assessment-review-final") |> render_click()
+            revoked_intent = final_token(stale_socket)
+            assert :ok = NewYou.Identity.PasswordSession.logout(revoked.credentials)
+            render_submit(stale_socket, "confirm_final", %{"intent" => revoked_intent})
+            refute has_element?(stale_socket, "#assessment-final-submit")
+            refute has_element?(stale_socket, "#assessment-accepted-pending")
+            assert is_nil(final_cutoff(paid))
+            held = assessment_credit(paid)
+            before = checkout_assessment_effects(paid.accepted.purchase_id)
+
+            assert {:error, _} =
+                     Ash.transact(Temperament.Attempt, fn ->
+                       assert {:ok, %{state: :accepted_pending}} =
+                                Temperament.submit_attempt(owner.credentials, id, request)
+
+                       assert {:error, :unavailable} =
+                                Temperament.participant_pending(owner.credentials, locale, :home)
+
+                       Ash.DataLayer.rollback(Temperament.Attempt, :uncommitted_final)
+                     end)
+
+            assert is_nil(final_cutoff(paid))
+            render_submit(page, "confirm_final", %{"intent" => "invalid"})
+            assert is_nil(final_cutoff(paid))
+            page |> element("#assessment-review-final") |> render_click()
+            exact = final_token(page)
+
+            Temperament.AssessmentBrowserProof.with_rejected_final(held, fn ->
+              page |> form("#assessment-final-submit", intent: exact) |> render_submit()
+            end)
+
+            assert has_element?(page, "#assessment-final-check")
+
+            assert has_element?(
+                     page,
+                     "#assessment-save-status[data-save-status=submit_uncertain]"
+                   )
+
+            refute has_element?(page, "#assessment-final-submit")
+            refute has_element?(page, "button[phx-click=review_back]")
+            assert is_nil(final_cutoff(paid))
+            render_submit(page, "confirm_final", %{"intent" => exact})
+            assert is_nil(final_cutoff(paid))
+            page |> element("#assessment-final-check") |> render_click()
+            assert final_token(page) == exact
+            page |> form("#assessment-final-submit", intent: exact) |> render_submit()
+            assert has_element?(page, "#assessment-accepted-pending")
+            refute has_element?(page, "#assessment-question")
+            refute has_element?(page, "#assessment-final-submit")
+            assert [accepted] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+            assert accepted.id == id and accepted.frozen_revision == 2 and accepted.revision == 2
+
+            assert accepted.claim_id == held.claim_id and
+                     final_cutoff(paid) == accepted.accepted_at
+
+            assert checkout_assessment_effects(paid.accepted.purchase_id) == before
+
+            assert [] =
+                     Temperament.AssessmentResult
+                     |> Ash.Query.filter(attempt_id == ^id)
+                     |> Ash.read!(authorize?: false)
+
+            render_submit(page, "confirm_final", %{"intent" => exact})
+            assert [^accepted] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+
+            assert {:ok, home, _} =
+                     live(signed_in(other_session, locale), "/participant/#{locale}")
+
+            assert has_element?(home, "#assessment-accepted-pending")
+            refute has_element?(home, "#assessment-continue")
+
+            assert {:ok, reconnect, html} =
+                     live(signed_in(other_session, locale), "/participant/#{locale}/assessment")
+
+            assert has_element?(reconnect, "#assessment-accepted-pending")
+            refute html =~ id or html =~ held.claim_id
+            assert_unavailable(verified_party(), locale, [id])
+            assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+            assert {:error, :unavailable} =
+                     Temperament.participant_pending(owner.credentials, locale, :home)
+
+            assert {:ok, denied, _} =
+                     live(signed_in(other_session, locale), "/participant/#{locale}")
+
+            refute has_element?(denied, "#assessment-accepted-pending")
+            assert final_cutoff(paid) == accepted.accepted_at
+          end)
+        end)
+      after
+        case previous do
+          {:ok, value} -> Application.put_env(:new_you, :fp001_development_entry, value)
+          :error -> Application.delete_env(:new_you, :fp001_development_entry)
+        end
+      end
+    end
+  end
+
+  defp final_token(page) do
+    [_, token] = Regex.run(~r/name="intent" value="([^"]+)"/, render(page))
+    token
+  end
+
+  defp final_cutoff(paid),
+    do:
+      Ash.get!(NewYou.Commerce.AssessmentAdmission, paid.accepted.purchase_id, authorize?: false).ordinary_refund_cutoff_at
+
   defp checkout_assessment_effects(purchase_id) do
     for {key, resource} <- [
           payments: NewYou.Commerce.VerifiedPayment,
