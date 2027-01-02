@@ -7,8 +7,8 @@
     "WELL-466"
   ],
   "implementation_revision": {
-    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
-    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped §9 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
+    "git_sha": "cd95e271536d071c749aa5c6609920f3130664fe",
+    "semantics": "Inspected signed current-main-composed synthetic learning workspace, bounded current-form action and browser harness corrections, and scoped §9 accessibility error-control association and single main landmark hardening before this evidence-map commit. Presentation context is not a validation or domain authority. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release. WELL-466 preserves the current signed WELL-465 base and integrates scoped child composition, readiness checks, autosave generation guards and combined browser witnesses; no passing current proof is asserted. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. W611 strict TEST route inventory retains all prior exact endpoint tuples and adds only reviewed Health fixture GET/show and POST/submit; no change to runtime routes or authority."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -1411,7 +1411,7 @@
       "id": "reachability_test",
       "path": "test/new_you_web/security/authentication_reachability_test.exs",
       "symbol": "{:get, \"/dev/learn\", Phoenix.LiveView.Plug, :home}",
-      "sha256": "8f3569232b2f4aac4123f5122617de8979071c450f43bec8244cf0001be450f4"
+      "sha256": "e03749c579d102aa6deae4c8d394d1875aa9b2daa723083163e81753849fbd43"
     },
     {
       "id": "browser_test",
