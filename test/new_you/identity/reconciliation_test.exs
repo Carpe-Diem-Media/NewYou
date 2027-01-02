@@ -689,7 +689,7 @@ defmodule NewYou.Identity.ReconciliationTest do
     end)
   end
 
-  test "a missing Commerce, Content or Entitlements owner prevents reconciliation approval" do
+  test "a missing Commerce, Content, Health or Entitlements owner prevents reconciliation approval" do
     with_case(fn f ->
       domains = Application.fetch_env!(:new_you, :ash_domains)
       request = review_request(f)
@@ -705,7 +705,7 @@ defmodule NewYou.Identity.ReconciliationTest do
       request = %{request | expected_version: review.version}
 
       try do
-        for missing <- [NewYou.Commerce, NewYou.Content, NewYou.Entitlements] do
+        for missing <- [NewYou.Commerce, NewYou.Content, NewYou.Entitlements, NewYou.Health] do
           Application.put_env(:new_you, :ash_domains, List.delete(domains, missing))
           assert {:error, :reconciliation_unavailable} = Identity.review_reconciliation(request)
           assert P805.account!(f.target.id).pmr_status == :active
@@ -724,6 +724,10 @@ defmodule NewYou.Identity.ReconciliationTest do
 
   test "an approval from the owner set before Temperament requires fresh review" do
     assert_legacy_owner_snapshot_requires_review(["temperament"])
+  end
+
+  test "a snapshot without Health requires fresh review" do
+    assert_legacy_owner_snapshot_requires_review(["health"])
   end
 
   test "a snapshot without Content requires fresh review" do
@@ -843,6 +847,7 @@ defmodule NewYou.Identity.ReconciliationTest do
       assert refreshed.review["domains"] == original.review["domains"]
       assert refreshed.review["domains"]["content"]["policy"] == "empty_content_scope"
       assert refreshed.review["domains"]["temperament"]["policy"] == "empty_temperament_scope"
+      assert refreshed.review["domains"]["health"]["policy"] == "empty_health_scope"
       {:ok, :ok} = P813HoldFixture.step_up(f.actor, :apply_reconciliation)
 
       assert {:ok, %{status: :applied}} =

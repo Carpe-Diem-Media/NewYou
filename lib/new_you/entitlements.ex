@@ -344,6 +344,37 @@ defmodule NewYou.Entitlements do
     @spec locked_declaration_source(Ecto.UUID.t()) ::
             {:ok, {Ecto.UUID.t(), :plan | :bundle}} | {:error, :rights_unavailable}
     def locked_declaration_source(id) do
+      with {:ok, right, product} <- locked_exercisable_fixture_plan(id),
+           do: {:ok, {right.recipient_id, product}}
+    end
+
+    @doc """
+    Lock the exact exercisable original TEST Plan source for the Health owner.
+    This supplies only current commercial provenance, not Health consent,
+    Safety admission, permission to disclose or authority to consume a right.
+    """
+    @spec locked_health_storage_source(Ecto.UUID.t()) ::
+            {:ok,
+             %{
+               recipient_id: Ecto.UUID.t(),
+               purchase_id: Ecto.UUID.t(),
+               right_id: Ecto.UUID.t(),
+               payment_id: Ecto.UUID.t()
+             }}
+            | {:error, :rights_unavailable}
+    def locked_health_storage_source(id) do
+      with {:ok, right, _product} <- locked_exercisable_fixture_plan(id) do
+        {:ok,
+         %{
+           recipient_id: right.recipient_id,
+           purchase_id: right.purchase_id,
+           right_id: right.id,
+           payment_id: right.payment_id
+         }}
+      end
+    end
+
+    defp locked_exercisable_fixture_plan(id) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
@@ -361,7 +392,7 @@ defmodule NewYou.Entitlements do
              |> Ash.read_one(authorize?: false),
            {:ok, false} <- NewYou.Commerce.FixtureRefunds.plan_ended?(right),
            {:ok, effect} when effect in [:available, :restore] <- visible_plan_effect(payment) do
-        {:ok, {recipient, product}}
+        {:ok, right, product}
       else
         _ -> {:error, :rights_unavailable}
       end
