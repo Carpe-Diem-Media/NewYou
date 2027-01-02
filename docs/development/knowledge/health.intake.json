@@ -1,0 +1,554 @@
+{
+  "schema_version": 1,
+  "capability_id": "health.intake",
+  "purpose": "Native TEST-only structured fictional Health intake and committed participation, explicitly not clinical Safety or Eligibility.",
+  "implementing_tickets": [
+    "WELL-608"
+  ],
+  "implementation_revision": {
+    "git_sha": "1c095f71b33d9628c11ef1002a1d119e952821a5",
+    "semantics": "Scoped FP-004 VS-01-T02 preparation reuses WELL-297 donor shape/currentness and WELL-605 owner. One table, fixed fictional 19 required and 7 optional categories, legacy sentinel. No actual clinical catalogue or full WELL-297 acceptance. Never-landed W608 migration and generated snapshot reissued after actual W617 latest landed migration; byte-identical DDL/snapshot and dynamic exact applied prefix preservation; current actual scoped proof pending."
+  },
+  "authoritative_domain": "Health",
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session/1; review_identity_reconciliation/2",
+      "ownership": "Identity owns the verified canonical Account/session and sorted pair locks; Health contributes only an empty scope observation and refuses either retained estate.",
+      "source_ids": [
+        "session",
+        "identity",
+        "review"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_health_storage_source/1",
+      "ownership": "Owns exact original TEST Plan right provenance and its current exercisability; it supplies no Health purpose or Safety admission.",
+      "source_ids": [
+        "rights",
+        "actions"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "SyntheticSuppression.health_storage_status_locked/1; allow_health_storage/1; withdraw_health_storage/1",
+      "ownership": "Owns separate signed synthetic purpose, terminal withdrawal and suppression; calls Health erasure in the same owner transaction.",
+      "source_ids": [
+        "scope",
+        "privacy",
+        "domain"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Health",
+      "resource": "NewYou.Health.Assertion",
+      "actions": [
+        "read",
+        "record",
+        "erase"
+      ],
+      "caller_boundary": "Private read; TEST-only private record/erase; policy always forbids ordinary direct actions. No update.",
+      "source_ids": [
+        "resource",
+        "domain"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "resource": "NewYou.Privacy.SyntheticDeletionScope",
+      "actions": [
+        "read",
+        "allow_health_storage",
+        "withdraw_health_storage",
+        "suppress"
+      ],
+      "caller_boundary": "Separate signed TEST scope starts unset; active only in TEST and withdrawal/suppression is terminal.",
+      "source_ids": [
+        "scope",
+        "privacy"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Health",
+      "function": "record_intake_assertion",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID",
+        "Closed operation UUID, kind, field, fixed catalogue pin, effective instant, optional parent/value/activation UUID"
+      ],
+      "returns": [
+        "{:ok, assertion_id}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Append immutable exact field event once or return exact historic operation ID."
+      ],
+      "caller_constraints": [
+        "TEST only; current recipient, original paid source and separate synthetic Health-purpose authority. Fixed :fixture_v1, current conditional activation, same-source/field/payment/catalogue parent; no arbitrary clinical data. Shared fictional source limit 64 across legacy and structured."
+      ],
+      "source_ids": [
+        "intake_domain",
+        "intake_input",
+        "activation",
+        "actions",
+        "replay",
+        "lineage",
+        "intake_constraints"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "intake_progress",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, participation projection}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "No mutation. Derive required, unresolved, fields, exact current IDs, activation epoch and committed revision."
+      ],
+      "caller_constraints": [
+        "Current authorized source, fixed fictional pin. Partial/complete means capture participation only. Denial distinct from absence."
+      ],
+      "source_ids": [
+        "intake_domain",
+        "actions",
+        "projection",
+        "epoch",
+        "catalogue"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "tables": [
+        "health_assertions"
+      ],
+      "constraints": [
+        "health_assertions_exact_owner_index",
+        "health_assertions_activation_target_index",
+        "health_assertions_parent_id_fkey",
+        "health_assertions_activation_id_fkey",
+        "health_assertion_shape",
+        "health_assertion_catalogue_shape"
+      ],
+      "source_ids": [
+        "intake_constraints",
+        "resource"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Validate closed fixed-pin input and category-specific fictional tokens, then use W605 original Entitlements source, Identity Account/session and separate Health Privacy locks.",
+      "source_ids": [
+        "intake_input",
+        "catalogue",
+        "actions",
+        "rights",
+        "session",
+        "privacy"
+      ]
+    },
+    {
+      "summary": "Exact operation checked before new activation/lineage; current-authorized historic replay returns same ID, never resurrects detail. New event requires current epoch and same-source/payment/field/catalogue parent.",
+      "source_ids": [
+        "replay",
+        "activation",
+        "lineage",
+        "intake_constraints"
+      ]
+    },
+    {
+      "summary": "Current field from unsuperseded non-retracted leaves; even equal independent facts conflict. Activation is newest trigger event if exactly one present trigger survives; conflict removal opens a fresh epoch.",
+      "source_ids": [
+        "projection",
+        "epoch"
+      ]
+    },
+    {
+      "summary": "Partial or complete derived from fixed fictional required obligations without permanent marker. Missing, inactive, unknown, permitted explicit nonvalues and conflict stay distinct.",
+      "source_ids": [
+        "projection",
+        "catalogue"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "partial",
+      "complete",
+      "erased"
+    ],
+    "transitions": [
+      {
+        "from_state": "partial",
+        "to_state": "complete",
+        "guards": [
+          "All current required fields present or explicit negative, current active detail if applicable, no unresolved conflicts/unknown trigger"
+        ],
+        "side_effects": [
+          "Derive participation completion, no permanent marker."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "projection",
+          "epoch"
+        ]
+      },
+      {
+        "from_state": "complete",
+        "to_state": "partial",
+        "guards": [
+          "New event creates unresolved obligation"
+        ],
+        "side_effects": [
+          "Retain immutable history and invalidate stale conditional projection."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "projection",
+          "epoch",
+          "lineage"
+        ]
+      },
+      {
+        "from_state": "partial",
+        "to_state": "erased",
+        "guards": [
+          "Terminal synthetic Health-purpose withdrawal or Privacy suppression"
+        ],
+        "side_effects": [
+          "Erase all legacy and structured same-subject records atomically; no replay resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "domain",
+          "actions"
+        ]
+      },
+      {
+        "from_state": "complete",
+        "to_state": "erased",
+        "guards": [
+          "Terminal synthetic Health-purpose withdrawal or Privacy suppression"
+        ],
+        "side_effects": [
+          "Erase all legacy and structured same-subject records atomically; no replay resurrection."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "privacy",
+          "domain",
+          "actions"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "TEST-only mutation/progress APIs absent outside TEST; ordinary direct action denial, no customer route or actual selected privileged disclosure.",
+      "source_ids": [
+        "intake_nonactivation",
+        "resource",
+        "intake_domain"
+      ]
+    },
+    {
+      "summary": "Current canonical actor, exact original payment/right and separate Health-purpose required on read/write/replay.",
+      "source_ids": [
+        "actions",
+        "rights",
+        "privacy",
+        "session"
+      ]
+    },
+    {
+      "summary": "Database rejects cross-field/catalogue/payment parent and foreign source activation, closed field/token/activation shape. Owner checks current epoch under lock.",
+      "source_ids": [
+        "intake_constraints",
+        "activation",
+        "lineage"
+      ]
+    },
+    {
+      "summary": "Same owner erasure and reconciliation include all legacy and structured records; no second store.",
+      "source_ids": [
+        "review",
+        "domain",
+        "privacy",
+        "intake_test"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Owner transaction and unique subject operation/version/child keys serialize same-parent corrections and both trigger/detail and terminal suppression commit orders.",
+      "source_ids": [
+        "actions",
+        "rights",
+        "session",
+        "privacy",
+        "lineage",
+        "intake_constraints",
+        "intake_test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Current-authorized exact replay precedes activation check: historic ID only, no mutation. Changed field/payload/pin/source/epoch or terminal erasure denies. Equal independent facts remain unresolved.",
+      "source_ids": [
+        "replay",
+        "activation",
+        "projection",
+        "intake_test"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Restart regression compares before-commit interruption and after-commit lost acknowledgement; replay uses committed storage. Migration allows legacy-only rollback/reapply and refuses retained structured history.",
+      "source_ids": [
+        "intake_restart",
+        "intake_migration_test",
+        "intake_constraints"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/health/intake_test.exs",
+      "cases": [
+        "Independent vocabulary; all 19 required and lone omissions; field-specific nonvalues",
+        "Unified cap/source/actor/purpose and legacy isolation",
+        "Currentness, conflict resolution epoch, both trigger/detail commit orders and same-parent race",
+        "Suppression orders, scoped withdrawal, raw DB negative controls, rejected insert and BEAM restart"
+      ],
+      "proves": "Actual Health owner regression suite on isolated native PostgreSQL covers durable capture and source/field/version and participation.",
+      "limits": "Fixed fictional pin only; no real clinical facts, classification, UI, approved catalogue version change or product cap.",
+      "source_ids": [
+        "intake_test",
+        "intake_restart"
+      ]
+    },
+    {
+      "path": "test/proof/well608_intake_migration.exs",
+      "cases": [
+        "Legacy row preserved through up/down/re-up; structured history refuses destructive down"
+      ],
+      "proves": "Standalone exact migration regression preserves predecessor and retained provenance.",
+      "limits": "No production restore or live data.",
+      "source_ids": [
+        "intake_migration_test"
+      ]
+    },
+    {
+      "path": "test/proof/well608_intake_nonactivation.exs",
+      "cases": [
+        "Compiled no-start DEV and PROD absence checks"
+      ],
+      "proves": "New Health mutation/projection APIs absent outside TEST.",
+      "limits": "Explicit compiled boundary, not release or human approval.",
+      "source_ids": [
+        "intake_nonactivation"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Extend actual governed catalogue/version selection and consumer integration under separately scoped requirements, preserving lineage and epoch invariants.",
+      "source_ids": [
+        "catalogue",
+        "projection",
+        "intake_domain"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Reuse WELL-297 donor category/currentness and W605 native Health owner, actual Entitlements, Identity, Privacy and existing table; no copied synthetic authority.",
+      "source_ids": [
+        "domain",
+        "actions",
+        "catalogue",
+        "epoch",
+        "resource",
+        "rights",
+        "privacy"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not classify clinical symptoms, claim real approval, represent completion as Safety readiness, fabricate missing facts, collapse conflicts or revive detail on new epoch.",
+      "source_ids": [
+        "projection",
+        "epoch",
+        "activation",
+        "actions",
+        "privacy"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Scoped native TEST-only fictional preparation, not full WELL-297, P01, real clinical ranges, actual catalogue/version selection, Eligibility, human/browser or release.",
+    "Fixed donor fixture categories/nonvalues only; future approved catalogue and expansion outside scope.",
+    "64-record limit is fixture-only, not product retention policy.",
+    "No selected privileged E1/E2 disclosure or actual selected profile.",
+    "Prior evidence is not exact current execution proof; listed regression cases describe source intent."
+  ],
+  "follow_up_tickets": [
+    "WELL-297",
+    "WELL-296",
+    "WELL-24"
+  ],
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate record_assertion",
+      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+    },
+    {
+      "id": "review",
+      "path": "lib/new_you/health.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+    },
+    {
+      "id": "actions",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp apply_locked",
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+    },
+    {
+      "id": "lineage",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp verify_lineage",
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+    },
+    {
+      "id": "replay",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp record_locked",
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+    },
+    {
+      "id": "resource",
+      "path": "lib/new_you/health/assertion.ex",
+      "symbol": "identity :lineage_child",
+      "sha256": "958d6ff733b3c366bce6ec647ece6306d128050e1c96695222506e325ab65832"
+    },
+    {
+      "id": "scope",
+      "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "symbol": "update :allow_health_storage",
+      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def health_storage_status_locked",
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_health_storage_source",
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def authorize_canonical",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity/reconciliation.ex",
+      "symbol": "NewYou.Health.review_identity_reconciliation",
+      "sha256": "07ad5da11d31e12a0e5f6fa40cc4c4036750ec019a6e966c553ffa55d41ab6dd"
+    },
+    {
+      "id": "intake_constraints",
+      "path": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "symbol": "health_assertions_activation_id_fkey",
+      "sha256": "6e438fd3fe36787eae6043b3f446ebefc7c0627d4579ecfb5673acb2d5a590fb"
+    },
+    {
+      "id": "intake_domain",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate record_intake_assertion",
+      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+    },
+    {
+      "id": "intake_input",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp validate_intake(",
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+    },
+    {
+      "id": "activation",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "defp verify_activation",
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+    },
+    {
+      "id": "catalogue",
+      "path": "lib/new_you/health/intake_catalogue.ex",
+      "symbol": "def allowed_value?",
+      "sha256": "120d07e2f5085300d56a9b16eff84a94497bcf24356f562647fe9fdeb2bacf59"
+    },
+    {
+      "id": "projection",
+      "path": "lib/new_you/health/intake_catalogue.ex",
+      "symbol": "def project(events)",
+      "sha256": "120d07e2f5085300d56a9b16eff84a94497bcf24356f562647fe9fdeb2bacf59"
+    },
+    {
+      "id": "epoch",
+      "path": "lib/new_you/health/intake_catalogue.ex",
+      "symbol": "def activation_id(events)",
+      "sha256": "120d07e2f5085300d56a9b16eff84a94497bcf24356f562647fe9fdeb2bacf59"
+    },
+    {
+      "id": "intake_test",
+      "path": "test/new_you/health/intake_test.exs",
+      "symbol": "exact 19 fictional required categories",
+      "sha256": "a0d035ec9fd46b8d6ffe7838223d45de39b22685e813714c220a8aa7f1a3a5c0"
+    },
+    {
+      "id": "intake_migration_test",
+      "path": "test/proof/well608_intake_migration.exs",
+      "symbol": "WELL-608 migration rollback/reapply",
+      "sha256": "af04f859e39b078d819d2b71e5daad03772e0d8669414ea66cb2177751e400c8"
+    },
+    {
+      "id": "intake_nonactivation",
+      "path": "test/proof/well608_intake_nonactivation.exs",
+      "symbol": "WELL-608 compiled DEV/PROD",
+      "sha256": "81b70a8d46bded81a851cc6d716c73a52c0507caf0d3a7532f5d6d39441f8707"
+    },
+    {
+      "id": "intake_restart",
+      "path": "test/proof/well608_intake_restart.exs",
+      "symbol": "Health.record_intake_assertion",
+      "sha256": "bfcba6dec69bab87ded8111143567d1f4e08117cfb4e799dfbe24250e9e8c00a"
+    }
+  ]
+}
