@@ -264,6 +264,106 @@ if Mix.env() == :test do
     def current_external_locked(_, _, _, _), do: @denied
 
     @doc """
+    Read the exact accepted external result's Content disposition under the
+    original current held owner locks. Only a verified published-then-withdrawn
+    interpretation is an unavailable fact. No row or unpublished/current
+    interpretation remains pending; unknown evidence denies, never classifies.
+    No report preparation, recovery, disclosure or write is performed here.
+    """
+    def external_pending_disposition_locked(
+          %AssessmentResult{} = result,
+          %Attempt{state: :active} = row,
+          binding,
+          %{state: :held_unconsumed, claim_id: claim} = right
+        ) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentInterpretation),
+           true <- same_accepted_result?(result, row, binding),
+           true <- not is_nil(row.claim_id) and row.claim_id == claim,
+           {:ok, ^binding} <- Publications.pinned_external_attempt(row, right),
+           {:ok, ctx} <- original(result.candidate_id, :external),
+           :ok <- pinned_result_source(ctx, {:external_recipient, row, binding, right}),
+           {:ok, interpretation} <-
+             AssessmentInterpretation
+             |> Ash.Query.filter(candidate_id == ^result.candidate_id)
+             |> Ash.read_one(authorize?: false) do
+        pending_disposition(interpretation, ctx, result)
+      else
+        _ -> @denied
+      end
+    end
+
+    def external_pending_disposition_locked(_, _, _, _), do: @denied
+
+    defp pending_disposition(nil, _ctx, _result), do: {:ok, :accepted_pending}
+
+    defp pending_disposition(%AssessmentInterpretation{} = row, ctx, result) do
+      with true <- valid?(row, ctx) and exact_result?(row, result),
+           {:ok, published, withdrawn} <- history(row.id) do
+        pending_history_disposition(row, ctx, published, withdrawn)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp pending_disposition(_, _, _), do: @denied
+
+    defp pending_history_disposition(_row, _ctx, nil, nil), do: {:ok, :accepted_pending}
+
+    defp pending_history_disposition(
+           row,
+           ctx,
+           %AssessmentInterpretationPublication{} = published,
+           nil
+         ) do
+      with :ok <- exact_pending_publication(row, ctx, published), do: {:ok, :accepted_pending}
+    end
+
+    defp pending_history_disposition(
+           row,
+           ctx,
+           %AssessmentInterpretationPublication{} = published,
+           %AssessmentInterpretationPublication{} = withdrawn
+         ) do
+      with :ok <- exact_pending_publication(row, ctx, published),
+           true <- withdrawn.stage == :withdrawn,
+           true <- same_interpretation_receipts?(published, withdrawn) do
+        {:ok, :report_unavailable}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp pending_history_disposition(_, _, _, _), do: @denied
+
+    defp exact_pending_publication(row, ctx, published) do
+      with true <- published.stage == :published and published.interpretation_id == row.id,
+           true <- published.digest == row.digest,
+           true <-
+             Map.take(published, List.delete(@auth_fields, :scope)) ==
+               Map.delete(ctx.authorities.publish, :scope),
+           :ok <- exact_approvals(row, ctx, published.reviews) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    defp same_interpretation_receipts?(published, withdrawn) do
+      fields = [
+        :author_id,
+        :actor_id,
+        :grant_id,
+        :grant_version,
+        :digest,
+        :reviews,
+        :interpretation_id
+      ]
+
+      Map.take(published, fields) == Map.take(withdrawn, fields) and
+        DateTime.compare(withdrawn.created_at, published.created_at) != :lt
+    end
+
+    @doc """
     Exact external delivery-only interpretation read. The owner has locked
     the originally accepted row, original paid right and current recipient
     authority; only the exact delivered/consumed marker admits history.

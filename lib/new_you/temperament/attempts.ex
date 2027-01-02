@@ -298,7 +298,7 @@ if Mix.env() == :test do
 
     def external_participant_review(_, _, _, _), do: @denied
 
-    @doc "Re-read committed external accepted-pending with the exact original cutoff."
+    @doc "Read committed external accepted-pending or positively withdrawn report status with the exact original cutoff."
     def external_participant_pending(credentials, locale, {:screen, id})
         when locale in ["en", "af"] do
       if not Ash.DataLayer.in_transaction?(Attempt) and credentials?(credentials) and uuid?(id) do

@@ -119,7 +119,7 @@ defmodule NewYou.Temperament do
     defdelegate external_participant_review(credentials, locale, id, revision),
       to: NewYou.Temperament.Attempts
 
-    @doc "Observe actual committed external accepted-pending without generating any result."
+    @doc "Observe committed external accepted-pending or positively withdrawn report status without generating any result."
     defdelegate external_participant_pending(credentials, locale, view),
       to: NewYou.Temperament.Attempts
 
