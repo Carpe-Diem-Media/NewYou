@@ -10,6 +10,20 @@ defmodule NewYou.Content do
     resource NewYou.Content.AssessmentPublication
   end
 
+  if Mix.env() in [:dev, :test] do
+    @doc """
+    Resolve one exact supplied editorial locale reference after structural validation.
+
+    This source-only owner interface does not resolve stored versions, verify their
+    bytes, authorize editorial actions, or establish approval or publication.
+    """
+    @spec editorial_version_reference(term(), term(), term()) ::
+            {:ok, NewYou.Content.EditorialVersions.locale_version()} | {:error, :unavailable}
+    defdelegate editorial_version_reference(shared, locales, requested_locale),
+      to: NewYou.Content.EditorialVersions,
+      as: :reference
+  end
+
   @doc "Refuse empty-scope reconciliation when either account has attributable Content evidence."
   @spec review_identity_reconciliation(Ecto.UUID.t(), Ecto.UUID.t()) ::
           {:ok, map()} | {:error, :content_scope_unavailable}
