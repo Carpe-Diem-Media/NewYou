@@ -4161,7 +4161,7 @@ defmodule NewYou.Temperament.AttemptsTest do
     end
   end
 
-  defp retained_label_delivery(p, request, f, selected, feedback?) do
+  defp retained_label_delivery(p, request, f, selections, feedback?) do
     assert {:ok, attempt} = Temperament.start_attempt(p.credentials, request)
 
     revision =
@@ -4178,12 +4178,18 @@ defmodule NewYou.Temperament.AttemptsTest do
         0
       end
 
-    assert {:ok, %{revision: saved_revision}} =
-             Temperament.save_progress(
-               p.credentials,
-               attempt.id,
-               edit(attempt, revision, %{"q1" => selected})
-             )
+    saved_revision =
+      Enum.reduce(selections, revision, fn {question, option}, prior ->
+        assert {:ok, %{revision: saved}} =
+                 Temperament.save_progress(
+                   p.credentials,
+                   attempt.id,
+                   edit(attempt, prior, %{question => option})
+                 )
+
+        assert saved == prior + 1
+        saved
+      end)
 
     assert {:ok, _} =
              Temperament.submit_attempt(
@@ -4211,7 +4217,7 @@ defmodule NewYou.Temperament.AttemptsTest do
   test "WELL-628 own retained submitted labels follow exact two original source versions without annual re-gate" do
     fixture(fn p, r, f ->
       {a, _result, _report, operation, authority, _item} =
-        retained_label_delivery(p, r, f, "o1", true)
+        retained_label_delivery(p, r, f, [{"q1", "o1"}], true)
 
       assert {:error, _} =
                Ash.transact(Attempt, fn ->
@@ -4251,12 +4257,15 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert {:ok, ^first_read} =
                Temperament.read_delivered_answers(p.credentials, first.delivery_ref)
 
+      # Keep the existing closed neutral vocabulary intact; the successor is a
+      # genuinely different, two-question approved version, not arbitrary copy.
+      neutral = package(2)
+
       subject =
-        package(2)
-        |> put_in(["en", "q1", "text"], "Second test")
-        |> put_in(["en", "q1", "options", "o2", "text"], "Second choice")
-        |> put_in(["af", "q1", "text"], "Tweede toets")
-        |> put_in(["af", "q1", "options", "o2", "text"], "Tweede keuse")
+        Enum.reduce(~w(questions en af), neutral, fn key, acc ->
+          put_in(acc, [key, "q2"], neutral[key]["q1"])
+        end)
+        |> Map.put("scored", ["q1", "q2"])
 
       binding = approved(f, subject)
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
@@ -4275,13 +4284,13 @@ defmodule NewYou.Temperament.AttemptsTest do
         }
 
         {second_attempt, second_result, second_report, submit, proof, item} =
-          retained_label_delivery(p, second_request, f, "o2", false)
+          retained_label_delivery(p, second_request, f, [{"q1", "o2"}, {"q2", "o3"}], false)
 
         assert {:ok, second} =
                  Temperament.deliver_report(p.credentials, second_attempt.id, submit, proof)
 
         assert second.delivery_ref != first.delivery_ref and second.successful_at == anniversary
-        second_read = %{locale: "af", rows: [{"Tweede toets", "Tweede keuse"}]}
+        second_read = %{locale: "af", rows: [{"Toets", "Twee"}, {"Toets", "Drie"}]}
         original_rights = rights(p)
         original_history = actual_history(p.account_id) |> Enum.sort_by(& &1.id)
         assert length(original_history) == 2
