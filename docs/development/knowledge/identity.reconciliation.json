@@ -12,7 +12,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "ce18cc75b3bd87943885872d81dff15cbbe0012b",
+    "git_sha": "01f9a49555e8e5ccdca0d95d19bf3a5c3797930d",
     "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence. WELL-605 registers Health and includes the actual owner empty-scope, durable assertion and prior-owner-set refusal. No Health clinical or release claim. WELL-613 refuses Content empty-scope reconciliation for attributable interpretation author/reviewer/publisher evidence; underlying private participant report remains cascade-bound to the retained Attempt/Result and existing Temperament nonempty fence. WELL-617 private availability leaves the participant scope on lawful deletion while the signed bounded TEST minimum history and original consumption marker remain. Existing nonempty evidence gates remain fail closed; no actual legal retention authorization implied. WELL-608 adds structured TEST Health within the same existing owner table, erasure and lock boundary; no Identity review approval or owner inventory semantics change."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -866,7 +866,7 @@
       "id": "report_identity_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-613 separate exact interpretation approvals",
-      "sha256": "c0287dfdd0cfae40d50f1162a2fe6072ee7fc1a8610d28b1f883baa03f77ff5b"
+      "sha256": "29d1a65c2967cbd6fc75bc350bcbf770eaf1473352b668eddba41d5c14e9eba3"
     }
   ]
 }
