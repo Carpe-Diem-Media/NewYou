@@ -108,6 +108,9 @@ defmodule NewYouWeb.RegistrationBoundary do
     def call(%{path_info: ["participant" | _]} = conn, opts),
       do: protected_live_request(conn, opts, "/participant")
 
+    def call(%{path_info: ["participant-external" | _]} = conn, opts),
+      do: protected_live_request(conn, opts, "/participant-external")
+
     def call(%{path_info: ["temperament" | _]} = conn, opts),
       do: protected_form(conn, opts, "/temperament", 1_000_000)
   end
@@ -524,6 +527,24 @@ defmodule NewYouWeb.RegistrationBoundary do
          when locale in ["en", "af"] and rest in ["", "/assessment"] do
       view = if rest == "", do: "home", else: "assessment"
       dispatch_browser_request(conn, {locale, view}, NewYouWeb.AssessmentJourneyTransport)
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             request_path: "/participant-external/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and rest in ["", "/assessment"] do
+      view = if rest == "", do: "home", else: "assessment"
+
+      dispatch_browser_request(
+        conn,
+        {:external, locale, view},
+        NewYouWeb.AssessmentJourneyTransport
+      )
     end
 
     defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _)

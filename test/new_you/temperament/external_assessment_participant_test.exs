@@ -1,6 +1,10 @@
 defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   use ExUnit.Case, async: false
 
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  @endpoint NewYouWeb.Endpoint
   alias NewYou.{Commerce, Communications, Identity, Temperament}
   alias NewYou.Commerce.PaidFixtureBundle
   alias NewYou.Communications.AssessmentReminder
@@ -4098,6 +4102,273 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     assert {{:ok, :posted}, {:ok, receipt}} = contend(post, submit)
     assert %{outcome: :posted} = warning = warning_receipt(attempt.id)
     {receipt, warning}
+  end
+
+  for {locale, count, distribution} <- [{"en", 25, [10, 10, 4, 1]}, {"af", 37, [12, 12, 8, 5]}] do
+    @journey_locale locale
+    @journey_count count
+    @journey_distribution distribution
+
+    @tag timeout: 240_000
+    test "WELL-627 external exact #{@journey_count}-question #{@journey_locale} owner-backed deliberate browser review and committed report" do
+      locale = @journey_locale
+      count = @journey_count
+      distribution = @journey_distribution
+
+      fixture(locale, count, fn f, paid, _, binding, entry, original_right ->
+        p = paid.recipient
+        register_recipient(p, entry)
+
+        assert :ok =
+                 SyntheticSuppression.allow_attempts(
+                   proof(%{scope: :allow_attempts, subject_id: p.account_id})
+                 )
+
+        path = "/participant-external/#{locale}"
+        {:ok, home, _} = live(journey_conn(p, locale), path)
+        assert has_element?(home, "#assessment-start")
+
+        assert has_element?(
+                 home,
+                 ~s(main[phx-hook="NewYouWeb.AssessmentJourneyLive.ExternalAssessmentGuard"])
+               )
+
+        assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+        {:ok, page, _} = live(journey_conn(p, locale), path <> "/assessment")
+        [attempt] = rows(Attempt, p)
+        assert attempt.right_id == original_right.id and attempt.locale == locale
+
+        choices =
+          distribution
+          |> Enum.with_index()
+          |> Enum.flat_map(fn {n, i} -> List.duplicate(i, n) end)
+
+        Enum.with_index(choices, 1)
+        |> Enum.each(fn {choice, index} ->
+          assert has_element?(page, "#assessment-question-heading")
+          token = journey_choice(page, choice)
+          page |> form("#assessment-question", choice: token) |> render_submit()
+          if index < count, do: page |> element("button[phx-click=next]") |> render_click()
+        end)
+
+        assert [%{revision: ^count, accepted_at: nil}] = rows(Attempt, p)
+        assert has_element?(page, "#assessment-review-final")
+        page |> element("#assessment-review-final") |> render_click()
+        assert has_element?(page, "#assessment-final-submit")
+
+        [intent] =
+          render(page)
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query("#assessment-final-submit input[name=intent]")
+          |> LazyHTML.attribute("value")
+
+        assert :error =
+                 NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                   p.credentials,
+                   locale,
+                   intent
+                 )
+
+        assert {:ok, _, _} =
+                 NewYouWeb.AssessmentJourneyTransport.read_final_intent(
+                   p.credentials,
+                   locale,
+                   intent,
+                   :external
+                 )
+
+        assert @denied = Temperament.participant_review(p.credentials, locale, attempt.id, count)
+        assert is_nil(cutoff(paid))
+        # Multiple malformed/oversized/foreign-scope events cannot freeze or
+        # create a cutoff. Each new review refreshes the exact current intent.
+        for forged <- [
+              "wrong",
+              String.duplicate("x", 4097),
+              NewYouWeb.AssessmentJourneyTransport.choice({:other, 1}, "o1")
+            ] do
+          render_submit(page, "confirm_final", %{"intent" => forged})
+          assert is_nil(cutoff(paid))
+          assert reload(original_right).state == :held_unconsumed
+          assert is_nil(result(attempt))
+          page |> element("#assessment-review-final") |> render_click()
+        end
+
+        page |> form("#assessment-final-submit") |> render_submit()
+        assert has_element?(page, "#assessment-accepted-pending")
+        assert cutoff(paid)
+        assert reload(original_right).state == :held_unconsumed
+        assert is_nil(result(attempt)) and delivery_history(p.account_id) == []
+        {:ok, recovered, _} = live(journey_conn(p, locale), path <> "/assessment")
+        assert has_element?(recovered, "#assessment-accepted-pending")
+        refute has_element?(recovered, "#assessment-final-submit")
+        {:ok, neutral, _} = live(journey_conn(p, locale), "/participant/#{locale}/assessment")
+        refute has_element?(neutral, "#assessment-accepted-pending")
+
+        refute has_element?(
+                 neutral,
+                 ~s(main[phx-hook="NewYouWeb.AssessmentJourneyLive.ExternalAssessmentGuard"])
+               )
+
+        refute has_element?(neutral, "#assessment-committed-report")
+
+        # Only the separately authorized owners may generate and commit delivery.
+        assert {:ok, _} = Temperament.recover_external_submission(p.credentials, attempt.id)
+        raw = result(attempt)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        recovered |> element("#assessment-pending-check") |> render_click()
+        assert has_element?(recovered, "#assessment-accepted-pending")
+        assert reload(original_right).state == :held_unconsumed
+        assert delivery_history(p.account_id) == []
+        held = reload(original_right)
+        operation = uuid()
+
+        authority =
+          proof(external_delivery_fields(p, attempt, binding, raw, report, held, operation))
+
+        assert {:ok, receipt} =
+                 Temperament.deliver_external_report(
+                   p.credentials,
+                   attempt.id,
+                   operation,
+                   authority
+                 )
+
+        consumed = reload(original_right)
+        assert consumed.consumed_delivery_id == receipt.delivery_ref
+        recovered |> element("#assessment-pending-check") |> render_click()
+        assert has_element?(recovered, "#assessment-committed-report")
+        html = render(recovered)
+
+        assert Enum.count(LazyHTML.query(LazyHTML.from_fragment(html), "[data-report-section]")) ==
+                 12
+
+        assert Enum.count(
+                 LazyHTML.query(
+                   LazyHTML.from_fragment(html),
+                   "[data-report-section=exact_score_breakdown] dd"
+                 )
+               ) == 4
+
+        Enum.each(distribution, &assert(html =~ "#{&1} / #{count}"))
+
+        assert has_element?(
+                 recovered,
+                 "[data-report-section=primary_temperament] p",
+                 NewYouWeb.AssessmentReportPreview.wording(locale, :ambiguous)
+               )
+
+        refute html =~ attempt.id
+        refute html =~ report.id
+        refute html =~ receipt.delivery_ref
+        assert has_element?(recovered, "[data-report-test-structural-labels]", "TEST")
+
+        expected_labels =
+          if locale == "af",
+            do: ~w(W X Y Z) |> Enum.map(&("TEST-groep " <> &1)),
+            else: ~w(W X Y Z) |> Enum.map(&("TEST group " <> &1))
+
+        Enum.each(expected_labels, fn label ->
+          assert has_element?(recovered, "[data-report-section=exact_score_breakdown] dt", label)
+        end)
+
+        assert reload(original_right) == consumed
+        assert [%{id: history}] = delivery_history(p.account_id)
+        assert history == receipt.delivery_ref
+
+        {:ok, other, _} = live(journey_conn(verified_party(), locale), path <> "/assessment")
+        refute has_element?(other, "#assessment-committed-report")
+
+        {:ok, wrong_language, _} =
+          live(
+            journey_conn(p, opposite(locale)),
+            "/participant-external/#{opposite(locale)}/assessment"
+          )
+
+        refute has_element?(wrong_language, "#assessment-committed-report")
+        account = Ash.get!(Identity.Account, p.account_id, authorize?: false)
+        assert {:ok, revoked_credentials} = Identity.PasswordSession.issue_current(account)
+        revoked = %{p | credentials: revoked_credentials}
+        {:ok, revoked_page, _} = live(journey_conn(revoked, locale), path <> "/assessment")
+        assert has_element?(revoked_page, "#assessment-committed-report")
+        assert :ok = Identity.PasswordSession.logout(revoked_credentials)
+        render_click(revoked_page, "check", %{})
+        refute has_element?(revoked_page, "#assessment-committed-report")
+
+        registered_source = Application.fetch_env!(:new_you, @source)
+        Application.delete_env(:new_you, @source)
+        render_click(recovered, "check", %{})
+        refute has_element?(recovered, "#assessment-committed-report")
+        Application.put_env(:new_you, @source, registered_source)
+        {:ok, recovered, _} = live(journey_conn(p, locale), path <> "/assessment")
+        assert has_element?(recovered, "#assessment-committed-report")
+        Application.delete_env(:new_you, @registry)
+        render_click(recovered, "check", %{})
+        refute has_element?(recovered, "#assessment-committed-report")
+        register_recipient(p, entry)
+        {:ok, current, _} = live(journey_conn(p, locale), path <> "/assessment")
+        assert has_element?(current, "#assessment-committed-report")
+
+        assert {:ok, :withdrawn} =
+                 AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+
+        render_click(current, "check", %{})
+        refute has_element?(current, "#assessment-committed-report")
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                 )
+
+        assert [] == rows(Attempt, p)
+        assert is_nil(result(attempt)) and is_nil(stored_external_report(raw.id))
+        assert reload(original_right) == consumed
+        assert [%{id: ^history}] = delivery_history(p.account_id)
+      end)
+    end
+  end
+
+  test "WELL-627 fixed external transport rejects malformed path/query/body, payer and scope-token replay" do
+    expiry_distinct_payer_fixture(fn _, paid, _, binding, entry, _ ->
+      p = paid.recipient
+      register_recipient(p, entry)
+
+      assert :ok =
+               SyntheticSuppression.allow_attempts(
+                 proof(%{scope: :allow_attempts, subject_id: p.account_id})
+               )
+
+      path = "/participant-external/en"
+      assert 404 == get(journey_conn(p, "en"), path <> "?source=external").status
+      assert 404 == get(journey_conn(p, "en"), path <> "/bad").status
+      assert 404 == post(journey_conn(p, "en"), path, %{"candidate" => binding.id}).status
+      {:ok, outsider, _} = live(journey_conn(paid.payer, "en"), path)
+      refute has_element?(outsider, "#assessment-start")
+      assert [] == rows(Attempt, p)
+      alias NewYouWeb.AssessmentJourneyTransport, as: Transport
+      token = Transport.choice({:fictional, 1}, "o1", :external)
+      assert :error == Transport.read_choice({:fictional, 1}, token)
+      assert {:ok, "o1"} == Transport.read_choice({:fictional, 1}, token, :external)
+
+      assert :error ==
+               Transport.read_choice({:fictional, 1}, String.duplicate("x", 1025), :external)
+    end)
+  end
+
+  defp journey_conn(p, locale) do
+    Plug.Test.init_test_session(build_conn(), %{
+      identity_session_id: p.credentials.session_id,
+      identity_token: p.credentials.token,
+      identity_locale: locale
+    })
+  end
+
+  defp journey_choice(view, index) do
+    matches = Regex.scan(~r/name="choice" value="([^"]+)"/, render(view))
+    [_, token] = Enum.fetch!(matches, index)
+    token
   end
 
   defp fixture(locale, run), do: fixture(locale, 1, run)

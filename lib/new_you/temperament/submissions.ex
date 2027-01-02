@@ -75,6 +75,38 @@ if Mix.env() == :test do
       end
     end
 
+    @doc "Read only the complete saved external selection labels under the exact existing owner scope."
+    def review_external(row, binding, right, revision, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt),
+           true <- owns_claim?(row, right) and row.revision == revision,
+           {:ok, candidate, _, _} <- method_context(row, binding, {:external, right}),
+           {:ok, rows} <- PresentedQuestions.review_external(candidate, binding, row, right),
+           :ok <- reauthorize.() do
+        %{
+          state: :review,
+          id: row.id,
+          binding: binding,
+          locale: row.locale,
+          revision: revision,
+          rows: rows
+        }
+      else
+        _ -> @denied
+      end
+    end
+
+    @doc "Observe only the actual committed external acceptance and original cutoff, never prepare a result."
+    def pending_external(row, binding, right, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt) and owns_claim?(row, right),
+           true <- method_pinned?(row),
+           %{state: :accepted_pending} <-
+             replay(row, binding, row.submission_operation_id, reauthorize, {:external, right}) do
+        %{state: :accepted_pending, id: row.id}
+      else
+        _ -> @denied
+      end
+    end
+
     @doc "Read only the existing accepted freeze and current original Commerce cutoff; no result preparation."
     def pending(row, binding, right, reauthorize) do
       with true <- Ash.DataLayer.in_transaction?(Attempt) and owns_claim?(row, right),
