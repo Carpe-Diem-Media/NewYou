@@ -6,8 +6,8 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "4b761b78ad369b960cc1d93daa91b23e04b16629",
-    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
+    "git_sha": "a9fff08c8c18135c1f24c6574bbe32810702fd44",
+    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -1389,7 +1389,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "bb5c87b923ec409163a6e4f2b189264b85526c4a201bd21ca0c2b0e817b0ae88"
+      "sha256": "97dbfc4f3a194df1a1f85623f4b65cfb635ee80ccc3dd0cecf73995bef8b4f48"
     },
     {
       "id": "privacy_telemetry",
