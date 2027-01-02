@@ -3,11 +3,12 @@
   "capability_id": "commerce.fixture_disputes",
   "purpose": "Qualify source-bound TEST dispute evidence, maintain competing correction truth, and converge the original paid right. Recover work with known-case pinned reads and project minimized local evidence.",
   "implementing_tickets": [
-    "WELL-223"
+    "WELL-223",
+    "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "cab8f6c5f919196c7785876cd7b0baa442d3825f",
-    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged."
+    "git_sha": "08204679406664adebd82cdbe0fbb5657b0d8b78",
+    "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -346,7 +347,8 @@
       "receipt.conflict",
       "receipt.quarantined",
       "disclosure_grant.active",
-      "disclosure_grant.revoked"
+      "disclosure_grant.revoked",
+      "consumed"
     ],
     "transitions": [
       {
@@ -881,6 +883,54 @@
           "disclosure_grants",
           "revocation_test"
         ]
+      },
+      {
+        "from_state": "consumed",
+        "to_state": "suspended",
+        "guards": [
+          "Exact current synthetic Paystack correction qualifies original component"
+        ],
+        "side_effects": [
+          "Retain immutable exact consumed receipt, time and claim."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "rights",
+          "convergence",
+          "paystack_restoration"
+        ]
+      },
+      {
+        "from_state": "suspended",
+        "to_state": "consumed",
+        "guards": [
+          "Actual source restoration and exact existing consumed marker"
+        ],
+        "side_effects": [
+          "Restore consumed state only, never unused credit."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "rights",
+          "convergence",
+          "paystack_restoration"
+        ]
+      },
+      {
+        "from_state": "consumed",
+        "to_state": "ended",
+        "guards": [
+          "Exact terminal owner-qualified cessation of same component"
+        ],
+        "side_effects": [
+          "Retain immutable consumed marker, no replacement or anchor reset."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "rights",
+          "convergence",
+          "paystack_restoration"
+        ]
       }
     ]
   },
@@ -922,6 +972,14 @@
     {
       "summary": "In TEST, Paystack restoration also consults the fixture dispute effect for the Plan right.",
       "source_ids": [
+        "paystack_restoration"
+      ]
+    },
+    {
+      "summary": "WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused.",
+      "source_ids": [
+        "rights",
+        "convergence",
         "paystack_restoration"
       ]
     }
@@ -1305,13 +1363,13 @@
       "id": "rights",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "update :restore_component",
-      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+      "sha256": "a0c8b72d8864b7842ff87160d56440d56a3925c270191367c37bd8f3af36335a"
     },
     {
       "id": "convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "def apply_dispute",
-      "sha256": "d7b2f24e31484faecbab513ca87c4d56165cacfd12b4e7d879c1b429b16ddd23"
+      "sha256": "abd71a266dee91599e41261b985fffe9497e2193c13f380ef0a577f10a90ad12"
     },
     {
       "id": "identity",
@@ -1383,13 +1441,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "31272a6fbb4b2fa4009611c471f4add0c8b7ba73e3fb4552fcece121480809a9"
+      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
     },
     {
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "615fe2f44649d863bc8ae06501bfa33f8dc6a0cf3516e4cb0660f80656f06009"
+      "sha256": "5d3df25841d110aa1b216245bbc008f5e1487d51080b773f78b1520bdf3483e3"
     },
     {
       "id": "privacy_telemetry",
@@ -1515,7 +1573,7 @@
       "id": "paystack_restoration",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "defp restore_paystack_right",
-      "sha256": "d7b2f24e31484faecbab513ca87c4d56165cacfd12b4e7d879c1b429b16ddd23"
+      "sha256": "abd71a266dee91599e41261b985fffe9497e2193c13f380ef0a577f10a90ad12"
     }
   ]
 }

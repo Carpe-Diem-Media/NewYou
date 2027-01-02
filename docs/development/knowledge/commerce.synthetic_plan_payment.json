@@ -4,11 +4,12 @@
   "purpose": "Prove synthetic payment application, financial correction, and component-right convergence in TEST.",
   "implementing_tickets": [
     "WELL-189",
-    "WELL-192"
+    "WELL-192",
+    "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "1e894666ccd5104c671f7e087e305d373b26e396",
-    "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
+    "git_sha": "08204679406664adebd82cdbe0fbb5657b0d8b78",
+    "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid. WELL-617 adds a separate qualifying TEST report availability owner, after payment/claim, not a payment-triggered consequence. Replay of original completed assessment right cannot create another consumption or monthly/annual anchor."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -816,6 +817,14 @@
       "source_ids": [
         "commerce"
       ]
+    },
+    {
+      "summary": "WELL-617 adds a separate qualifying TEST report availability owner, after payment/claim, not a payment-triggered consequence. Replay of original completed assessment right cannot create another consumption or monthly/annual anchor.",
+      "source_ids": [
+        "right",
+        "entitlements",
+        "right_convergence"
+      ]
     }
   ],
   "concurrency": [
@@ -1101,13 +1110,13 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "create :grant",
-      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+      "sha256": "a0c8b72d8864b7842ff87160d56440d56a3925c270191367c37bd8f3af36335a"
     },
     {
       "id": "identity",
@@ -1125,7 +1134,7 @@
       "id": "fixture",
       "path": "test/support/proof/plan_payment_observation.ex",
       "symbol": "def verify",
-      "sha256": "6cb7b55c9860fc1ac242320b2d215f772e14398c0cdabe5b1401aade860d07f4"
+      "sha256": "6424632555269561ee3afb9bf4e1aabe5c005773b36f6b17ca044007cd60c47a"
     },
     {
       "id": "cases",
@@ -1245,7 +1254,7 @@
       "id": "right_convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "def apply_correction",
-      "sha256": "d7b2f24e31484faecbab513ca87c4d56165cacfd12b4e7d879c1b429b16ddd23"
+      "sha256": "abd71a266dee91599e41261b985fffe9497e2193c13f380ef0a577f10a90ad12"
     },
     {
       "id": "synthetic_audit",

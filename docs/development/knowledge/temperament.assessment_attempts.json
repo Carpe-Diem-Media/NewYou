@@ -18,30 +18,31 @@
     "WELL-615",
     "WELL-613",
     "WELL-618",
-    "WELL-625"
+    "WELL-625",
+    "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "99eec010196a27c692563e3eed888fe6baa93303",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface. WELL-607 retains the generic TEST attempt publication pin/eligibility boundary as neutral-only even after a controlled external TEST owner publication. No external participant start, resume, score or source exposure is added. WELL-610 adds dedicated unmounted TEST-only external recipient admission, exact current owner source/original paid right pin, locale projection and partial progress. Generic neutral paths remain inaccessible; no external submission, accepted result, background expiry, reminder, recovery, participant browser route, real data, or production activation. WELL-609 composes the exact TEST owner submission, immutable raw result and original component ordinary-refund cutoff. Pending receipt is not report availability or credit consumption. Generic neutral submission/recovery excludes the separately receipt-bound W610 external progress; external submission, external accepted result and real releases remain disabled. WELL-609 physical TEST owner result loss/recovery witness uses the existing fresh isolated Mix/BEAM harness at actual outer transaction precommit vs top-level committed lost-ack cuts, exactly current source recovery without recreating rights, result or cutoff; separate existing contender proof now exercises both actual independent result producers after rollback. WELL-615 dedicated external complete persisted-choice acceptance and exact immutable raw result recovery via reviewed W609 original Commerce cutoff and W610 live external receipt/right/source/account/Privacy locks. Both current registries and exact current source reauthorization required. No ordinary generic external route or report availability/consumption/activation. This adds only the dedicated external final acceptance and accepted-result recovery boundary; earlier W610/W609 restrictions still apply to generic operations, and external unfinished expiry or technical-failure recovery remains separate. WELL-613 materializes one immutable native TEST-only complete fictional report candidate through a separate signed bounded Content interpretation authority and exact independent review, approval, release and withdrawal. No real interpretation, participant availability, delivery, consumption, annual success anchor or production. WELL-613 adds physical fresh isolated TEST Mix/BEAM owner report interruption proof at actual precommit and committed lost acknowledgement, retaining one immutable exact completed fictional report and its accepted result without availability, credit consumption or historical event. Current foreign owner, interpretation withdrawal and deletion deny fresh replay. WELL-613 remains neutral fictional report materialization only. The separate W615 externally sourced accepted result is denied by the generic report owner even under current registered receipt; dedicated external report authority is separate. WELL-618 distinct role-approved external fictional interpretation owner and exact recipient-bound report preparation/replay using existing W613 immutable 12-section contract. Questionnaire source locale pin distinct from fictional interpretation language version and digests; no real interpretation/advice, delivery/availability/credit consumption or ordinary generic external route. This only adds the dedicated external report path; earlier W613 neutral generic report denial for external accepted results remains in force. WELL-618 physical TEST public-fictional child proves actual before/after report commit fresh BEAM recovery with current exact registries, foreign/withdrawn/erased denial and no delivery/history/credit change. WELL-615 separate physical external raw-result recovery witness exercises actual fresh-BEAM TEST before outer commit interruption/rollback and after top-level result commit lost ACK, exact public fictional N2 registry metadata transferred privately via bounded closed JSON, independently reconstructed fixture and current exact owner recovery; no private questionnaire source or real processing. Fresh source/recipient receipt absence, foreign session, current restriction/withdrawal/erasure deny; parent exact immutable raw tie/accepted pin/original cutoff and claim, no annual or delivery. This is test-only proof, not a new runtime route or retroactive condition on the earlier scoped source merge. WELL-625 adds the separate explicit unmounted TEST external ordinary unfinished expiry owner. Current exact original receipt, source publication, session/Privacy, exercisable original right and elapsed deadline are required; no-answer terminal expiry leaves right unchanged, claimed expiry releases its same current cycle atomically. Exact terminal acknowledgment under live receipt only for unclaimed original right and no other active attempt; once both are terminal either exact historical acknowledgment is read-only. Post-effect owner re-read and reauthorization, accepted and technical storage fences; ordinary generic lifecycle, warning and technical owner remain closed. WELL-615 actual external accepted-submit remains independently owned; integrated conflict tests prove exact boundary and future current verification required. No clinical release or production."
+    "git_sha": "08204679406664adebd82cdbe0fbb5657b0d8b78",
+    "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface. WELL-607 retains the generic TEST attempt publication pin/eligibility boundary as neutral-only even after a controlled external TEST owner publication. No external participant start, resume, score or source exposure is added. WELL-610 adds dedicated unmounted TEST-only external recipient admission, exact current owner source/original paid right pin, locale projection and partial progress. Generic neutral paths remain inaccessible; no external submission, accepted result, background expiry, reminder, recovery, participant browser route, real data, or production activation. WELL-609 composes the exact TEST owner submission, immutable raw result and original component ordinary-refund cutoff. Pending receipt is not report availability or credit consumption. Generic neutral submission/recovery excludes the separately receipt-bound W610 external progress; external submission, external accepted result and real releases remain disabled. WELL-609 physical TEST owner result loss/recovery witness uses the existing fresh isolated Mix/BEAM harness at actual outer transaction precommit vs top-level committed lost-ack cuts, exactly current source recovery without recreating rights, result or cutoff; separate existing contender proof now exercises both actual independent result producers after rollback. WELL-615 dedicated external complete persisted-choice acceptance and exact immutable raw result recovery via reviewed W609 original Commerce cutoff and W610 live external receipt/right/source/account/Privacy locks. Both current registries and exact current source reauthorization required. No ordinary generic external route or report availability/consumption/activation. This adds only the dedicated external final acceptance and accepted-result recovery boundary; earlier W610/W609 restrictions still apply to generic operations, and external unfinished expiry or technical-failure recovery remains separate. WELL-613 materializes one immutable native TEST-only complete fictional report candidate through a separate signed bounded Content interpretation authority and exact independent review, approval, release and withdrawal. No real interpretation, participant availability, delivery, consumption, annual success anchor or production. WELL-613 adds physical fresh isolated TEST Mix/BEAM owner report interruption proof at actual precommit and committed lost acknowledgement, retaining one immutable exact completed fictional report and its accepted result without availability, credit consumption or historical event. Current foreign owner, interpretation withdrawal and deletion deny fresh replay. WELL-613 remains neutral fictional report materialization only. The separate W615 externally sourced accepted result is denied by the generic report owner even under current registered receipt; dedicated external report authority is separate. WELL-618 distinct role-approved external fictional interpretation owner and exact recipient-bound report preparation/replay using existing W613 immutable 12-section contract. Questionnaire source locale pin distinct from fictional interpretation language version and digests; no real interpretation/advice, delivery/availability/credit consumption or ordinary generic external route. This only adds the dedicated external report path; earlier W613 neutral generic report denial for external accepted results remains in force. WELL-618 physical TEST public-fictional child proves actual before/after report commit fresh BEAM recovery with current exact registries, foreign/withdrawn/erased denial and no delivery/history/credit change. WELL-615 separate physical external raw-result recovery witness exercises actual fresh-BEAM TEST before outer commit interruption/rollback and after top-level result commit lost ACK, exact public fictional N2 registry metadata transferred privately via bounded closed JSON, independently reconstructed fixture and current exact owner recovery; no private questionnaire source or real processing. Fresh source/recipient receipt absence, foreign session, current restriction/withdrawal/erasure deny; parent exact immutable raw tie/accepted pin/original cutoff and claim, no annual or delivery. This is test-only proof, not a new runtime route or retroactive condition on the earlier scoped source merge. WELL-625 adds the separate explicit unmounted TEST external ordinary unfinished expiry owner. Current exact original receipt, source publication, session/Privacy, exercisable original right and elapsed deadline are required; no-answer terminal expiry leaves right unchanged, claimed expiry releases its same current cycle atomically. Exact terminal acknowledgment under live receipt only for unclaimed original right and no other active attempt; once both are terminal either exact historical acknowledgment is read-only. Post-effect owner re-read and reauthorization, accepted and technical storage fences; ordinary generic lifecycle, warning and technical owner remain closed. WELL-615 actual external accepted-submit remains independently owned; integrated conflict tests prove exact boundary and future current verification required. No clinical release or production. WELL-617 adds only the neutral TEST native report availability, original held credit consumption and signed minimal successful history in one owner transaction; historic read and annual admission use exact retained receipts, never click/notice timestamps. This is not external private-source delivery or production release. WELL-617 separate follow-on refuses neutral report read from any enclosing transaction; nested delivery acknowledgement alone is technical, never durable retrieval. Exact physical TEST delivery before-commit rollback and after-commit lost-ACK witnesses require prospective execution. Physical synthetic fixture HMAC now canonical deterministic ETF for same compiled helper key across BEAMs; causal child input failure retained. No release or changed authority. Composed on reviewed W625 exact current-source candidate, preserving W618 external report and W625 expiry and physical proof donors. Current local and hosted evidence pending. Separate physical scoped tests passed on prior W625 prospective base; fresh exact current verification still required."
   },
   "sources": [
     {
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate start_attempt",
-      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
+      "sha256": "7308994551be85465600598669de55ad840ec3f2bf6120c9126926dae256d4be"
     },
     {
       "id": "attempt",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "create :start",
-      "sha256": "393a988242f87df23556f49486e25996ac66102014ef903d753a9056116cbd83"
+      "sha256": "82038dafbffe0c44f685396148fe5450c253372f6061a27a635ff527386cba05"
     },
     {
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "pin",
@@ -77,7 +78,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "purchase",
@@ -113,7 +114,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
+      "sha256": "49e39cb8b83442831c6783608fe3d63dfd49ec45e6cd9712edf97b79efde8b29"
     },
     {
       "id": "restart",
@@ -161,7 +162,7 @@
       "id": "right",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "update :claim",
-      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+      "sha256": "a0c8b72d8864b7842ff87160d56440d56a3925c270191367c37bd8f3af36335a"
     },
     {
       "id": "obligation",
@@ -203,13 +204,13 @@
       "id": "fault",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "def with_rejected_attempt_update",
-      "sha256": "31272a6fbb4b2fa4009611c471f4add0c8b7ba73e3fb4552fcece121480809a9"
+      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
     },
     {
       "id": "claim_status",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_claim",
-      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
     },
     {
       "id": "participant_route",
@@ -305,7 +306,7 @@
       "id": "freeze_storage",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "update :freeze_storage",
-      "sha256": "393a988242f87df23556f49486e25996ac66102014ef903d753a9056116cbd83"
+      "sha256": "82038dafbffe0c44f685396148fe5450c253372f6061a27a635ff527386cba05"
     },
     {
       "id": "freeze_schema",
@@ -329,7 +330,7 @@
       "id": "external_recipient_attempt",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_external_attempt",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_recipient_pin",
@@ -359,7 +360,7 @@
       "id": "submit_owner",
       "path": "lib/new_you/temperament/submissions.ex",
       "symbol": "def accept(",
-      "sha256": "3484d166cc176b348993c5ee93dc6da3c284b6bd6bd53f66286ab327de189fd7"
+      "sha256": "c9b26703b5128d9e2e3d03be155dc7fa2d6ee33730788713606a52cf9dcc0d37"
     },
     {
       "id": "raw_result",
@@ -395,7 +396,7 @@
       "id": "submission_financial_cutoff",
       "path": "lib/new_you/commerce/assessment_admissions.ex",
       "symbol": "def record_ordinary_cutoff_locked",
-      "sha256": "41a0e1a24dc20003393e6ee2112f649a385d9e6cac53eb6a131ad51a1f5eeccb"
+      "sha256": "c8ded65d8219b9777638ac7991879ff25dbb212f05c8f5e417f2e39103409932"
     },
     {
       "id": "submission_cutoff_guard",
@@ -413,7 +414,7 @@
       "id": "external_recipient_submit",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate submit_external_attempt",
-      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
+      "sha256": "7308994551be85465600598669de55ad840ec3f2bf6120c9126926dae256d4be"
     },
     {
       "id": "external_recipient_complete",
@@ -425,13 +426,13 @@
       "id": "external_submission_owner",
       "path": "lib/new_you/temperament/submissions.ex",
       "symbol": "def accept_external",
-      "sha256": "3484d166cc176b348993c5ee93dc6da3c284b6bd6bd53f66286ab327de189fd7"
+      "sha256": "c9b26703b5128d9e2e3d03be155dc7fa2d6ee33730788713606a52cf9dcc0d37"
     },
     {
       "id": "external_submission_recover",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def recover_external_submission",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_submission_tests",
@@ -479,7 +480,7 @@
       "id": "report_owner",
       "path": "lib/new_you/temperament/reports.ex",
       "symbol": "def prepare",
-      "sha256": "f112340e87a2f377231186ef229b37fa0878d65c761e1a0f324a57cb2f6e7be7"
+      "sha256": "28ef2e3d5f4b7e9f5cb7297b0ffddd45fa2033f184e2ac9af56a244dafc979e4"
     },
     {
       "id": "report_resource",
@@ -503,13 +504,13 @@
       "id": "report_native_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-613 separate exact interpretation approvals",
-      "sha256": "cf1bf3ca4e6ef25e175ebe044a23330429ea9e1ab1c14b46b341123e0b2d7e9c"
+      "sha256": "49e39cb8b83442831c6783608fe3d63dfd49ec45e6cd9712edf97b79efde8b29"
     },
     {
       "id": "report_fixture_teardown",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_interpretations",
-      "sha256": "31272a6fbb4b2fa4009611c471f4add0c8b7ba73e3fb4552fcece121480809a9"
+      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
     },
     {
       "id": "report_restart_child",
@@ -539,19 +540,19 @@
       "id": "external_report_prepare",
       "path": "lib/new_you/temperament/reports.ex",
       "symbol": "def prepare_external",
-      "sha256": "f112340e87a2f377231186ef229b37fa0878d65c761e1a0f324a57cb2f6e7be7"
+      "sha256": "28ef2e3d5f4b7e9f5cb7297b0ffddd45fa2033f184e2ac9af56a244dafc979e4"
     },
     {
       "id": "external_report_recover",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def recover_external_report",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_report_owner",
       "path": "lib/new_you/temperament/submissions.ex",
       "symbol": "def prepare_external_report",
-      "sha256": "3484d166cc176b348993c5ee93dc6da3c284b6bd6bd53f66286ab327de189fd7"
+      "sha256": "c9b26703b5128d9e2e3d03be155dc7fa2d6ee33730788713606a52cf9dcc0d37"
     },
     {
       "id": "external_report_tests",
@@ -587,25 +588,25 @@
       "id": "external_result_physical_discovery",
       "path": "mix.exs",
       "symbol": "well615_external_result_restart",
-      "sha256": "615fe2f44649d863bc8ae06501bfa33f8dc6a0cf3516e4cb0660f80656f06009"
+      "sha256": "5d3df25841d110aa1b216245bbc008f5e1487d51080b773f78b1520bdf3483e3"
     },
     {
       "id": "external_expiry_domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate expire_external_attempt",
-      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
+      "sha256": "7308994551be85465600598669de55ad840ec3f2bf6120c9126926dae256d4be"
     },
     {
       "id": "external_expiry_owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "defp expire_external_locked",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_expiry_reauth",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "defp expired_external_authority",
-      "sha256": "575a87a30a7e79a0b63a8362053d17771065db74579fa491981994395a4ba4d3"
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
     },
     {
       "id": "external_expiry_tests",
@@ -618,6 +619,78 @@
       "path": "test/new_you/temperament/external_assessment_participant_test.exs",
       "symbol": "WELL-625 integrated actual external submit/expiry",
       "sha256": "e7e105c80d33a0424bc2539feab34174c77f34ec87ac9e6349e75dfb8a758bcb"
+    },
+    {
+      "id": "native_delivery_owner",
+      "path": "lib/new_you/temperament/deliveries.ex",
+      "symbol": "def deliver(row",
+      "sha256": "c85fc49d1e2b3e1efb7ca4523f681ab4756a430b4f9fb64d862268262253a4c2"
+    },
+    {
+      "id": "native_delivery_entry",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "def deliver_report",
+      "sha256": "1e5a14d530d64c2ce04db82a559df823ddb6cbba9241bf10e28b31ce4e8ca49f"
+    },
+    {
+      "id": "native_delivery_availability",
+      "path": "lib/new_you/temperament/assessment_availability.ex",
+      "symbol": "defmodule NewYou.Temperament.AssessmentAvailability",
+      "sha256": "cc614338a8bace0bd425a3cf1dd64ec550c786b9f4f13a8f40110a5e10109c4d"
+    },
+    {
+      "id": "native_delivery_history",
+      "path": "lib/new_you/temperament/assessment_delivery_history.ex",
+      "symbol": "defmodule NewYou.Temperament.AssessmentDeliveryHistory",
+      "sha256": "6c0fcbf423482029b492c70b3e1b6fe7a3d4ae71189525a11c459dc63a4a1384"
+    },
+    {
+      "id": "native_consumption_owner",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def consume_assessment_locked",
+      "sha256": "28be822bb10dfb2fa0e16cf8c04ed671ec82e923ce4384b8aec82e03fd2d12b7"
+    },
+    {
+      "id": "native_consumption_action",
+      "path": "lib/new_you/entitlements/plan_right.ex",
+      "symbol": "update :consume_assessment",
+      "sha256": "a0c8b72d8864b7842ff87160d56440d56a3925c270191367c37bd8f3af36335a"
+    },
+    {
+      "id": "native_delivery_terminal",
+      "path": "lib/new_you/temperament/attempt.ex",
+      "symbol": "update :mark_delivered",
+      "sha256": "82038dafbffe0c44f685396148fe5450c253372f6061a27a635ff527386cba05"
+    },
+    {
+      "id": "native_delivery_test",
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "symbol": "WELL-617 actual complete native delivery",
+      "sha256": "49e39cb8b83442831c6783608fe3d63dfd49ec45e6cd9712edf97b79efde8b29"
+    },
+    {
+      "id": "native_delivery_schema",
+      "path": "priv/repo/migrations/20270102064040_well617_delivery_owner.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well617DeliveryOwner",
+      "sha256": "53fa0fae041d4c0c97834cb24b1f39666785c41486061ad82b66d91ad76aa26c"
+    },
+    {
+      "id": "native_delivery_migration_test",
+      "path": "test/proof/well617_delivery_owner_migration.exs",
+      "symbol": "WELL-617 populated previous owner state",
+      "sha256": "1d83e6fb66835b87dbc902a528ff8f415d7b15995c4097bd2281671c438a7207"
+    },
+    {
+      "id": "native_delivery_cleanup",
+      "path": "test/support/proof/p8_05.ex",
+      "symbol": "defp cleanup_native_delivery_history",
+      "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
+    },
+    {
+      "id": "native_delivery_restart",
+      "path": "test/proof/well617_delivery_restart.exs",
+      "symbol": "defmodule NewYou.Proof.Well617DeliveryRestart",
+      "sha256": "57876c8029a20235b7332123b3f2ea72fc18b81f959152c1872903187786e6ff"
     }
   ],
   "collaborating_domains": [
@@ -1278,6 +1351,63 @@
         "external_expiry_tests",
         "external_expiry_acceptance_tests"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "deliver_report",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials, exact attempt, operation, separately signed synthetic delivery retention authority"
+      ],
+      "returns": [
+        "Minimized immutable exact delivery acknowledgement or bounded denial"
+      ],
+      "side_effects": [
+        "Establish complete qualifying private availability, exact original held entitlement consumption and a minimal successful history in one transaction; terminal delivered attempt."
+      ],
+      "caller_constraints": [
+        "Current original purchase/claim, canonical identity/purpose/publication, exact result/report and separately signed TEST retention class; never trigger on user read/open."
+      ],
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "read_delivered_report",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials, exact delivery ID"
+      ],
+      "returns": [
+        "Exact current report view or bounded denial"
+      ],
+      "side_effects": [
+        "No consumption, regeneration or history clock change."
+      ],
+      "caller_constraints": [
+        "Current same recipient/right/method/report/interpretation and purpose; exact consumed receipt, not annual new-start eligibility.",
+        "Committed-only top-level owner read; any enclosing transaction is denied even if its technical delivery acknowledgement succeeded."
+      ],
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
     }
   ],
   "tests": [
@@ -1425,7 +1555,7 @@
         "AC006 a fictional 25-question draft survives a 37-question successor",
         "WELL-599 verified self-purchase checkout, denied pre-permission and foreign entry, same held-credit save and fresh resume (EN/AF)"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim. The fictional variable-size regression exercises both EN and AF through actual owner Start, confirmed save, Home and fresh resume. New admission rejects the retired binding and opens the eligible 37-question successor; the old 25-question pin, selected answer, original deadline, revision and credit claim remain unchanged. WELL-599 composes the existing TEST checkout endpoint, fixture provider verification/reconciliation and actual participant LiveView using the same verified eligible purchaser-recipient. Pre-permission and foreign entry fail without claim; after explicit existing synthetic purpose allowance one exact attempt and original held credit claim retain the pinned answer, revision and deadline across fresh-session resume. Exactly one original purchase/payment/consequence and two component rights remain; sibling plan unchanged, no refund or final-submit route.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023–1025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim. The fictional variable-size regression exercises both EN and AF through actual owner Start, confirmed save, Home and fresh resume. New admission rejects the retired binding and opens the eligible 37-question successor; the old 25-question pin, selected answer, original deadline, revision and credit claim remain unchanged. WELL-599 composes the existing TEST checkout endpoint, fixture provider verification/reconciliation and actual participant LiveView using the same verified eligible purchaser-recipient. Pre-permission and foreign entry fail without claim; after explicit existing synthetic purpose allowance one exact attempt and original held credit claim retain the pinned answer, revision and deadline across fresh-session resume. Exactly one original purchase/payment/consequence and two component rights remain; sibling plan unchanged, no refund or final-submit route.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof. No physical Chromium, Admin DOM, human acceptance, native submission, result/consumption or production rights are established by WELL-599.",
       "source_ids": [
         "participant_test",
@@ -1771,6 +1901,55 @@
         "external_expiry_tests",
         "external_expiry_acceptance_tests"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "Complete report availability and irreversible exact original claim once without participant open",
+        "Exact replays, foreign and stale denial, rollback between owner effects, both deletion and ordinary correction orders",
+        "Actual second annually separated delivery honors older consumed baseline"
+      ],
+      "proves": "Actual native TEST owner committed order and denial effects using independent PostgreSQL sessions.",
+      "limits": "Neutral fictional TEST only; actual annual progression through controlled internal clock, no real interpretation or participant release.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
+    },
+    {
+      "path": "test/proof/well617_delivery_owner_migration.exs",
+      "cases": [
+        "Populated old schema up/down/up",
+        "Deferred complete transaction, premature partial effects rejected; exact consumed marker and private deletion with retained minimal history",
+        "Populated downgrade protected"
+      ],
+      "proves": "Actual PostgreSQL owner constraints and retained minimal evidence.",
+      "limits": "Synthetic migration witnesses only; full parent W373 acceptance not established.",
+      "source_ids": [
+        "native_delivery_schema",
+        "native_delivery_migration_test"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "Actual enclosing delivery acknowledgement cannot expose provisional neutral report; rollback availability/history/consumed marker",
+        "Physical fresh BEAM loss before delivery commit and lost acknowledgement after commit, same original consumed marker/time/report/claim/minimum history, foreign/provider correction and restore/source withdrawal/erase current denial"
+      ],
+      "proves": "When executed, verifies real physical TEST cut and replay, original transaction commit semantics, and committed-only neutral delivery read.",
+      "limits": "Pending fresh scoped execution on private composed exact candidate; no clinical/production/real participant or legal retention authority.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_test",
+        "native_delivery_restart"
+      ]
     }
   ],
   "persistence": [
@@ -1900,6 +2079,29 @@
         "report_migration_test",
         "report_resource"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20270102064040_well617_delivery_owner.exs",
+      "tables": [
+        "temperament_assessment_availabilities",
+        "temperament_assessment_delivery_history",
+        "entitlements_plan_rights",
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "assessment_availability_receipt",
+        "native_successful_delivery_receipt",
+        "assessment_consumed_receipt",
+        "assessment_availability_completed_transaction"
+      ],
+      "source_ids": [
+        "native_delivery_schema",
+        "native_delivery_migration_test",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_action",
+        "native_delivery_terminal"
+      ]
     }
   ],
   "follow_up_tickets": [],
@@ -1983,6 +2185,30 @@
       "source_ids": [
         "interpretation_resource",
         "interpretation_owner"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "resource": "NewYou.Entitlements.PlanRight",
+      "actions": [
+        "consume_assessment"
+      ],
+      "caller_boundary": "Owner-only exact private TEST availability/history under original purchase/right lock, once irreversible consumed fact.",
+      "source_ids": [
+        "native_consumption_owner",
+        "native_consumption_action"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Attempt",
+      "actions": [
+        "mark_delivered"
+      ],
+      "caller_boundary": "Exact owner atomic complete availability/consumption/history only, never ordinary save or recovery.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_terminal"
       ]
     }
   ],
@@ -2137,6 +2363,28 @@
         "external_expiry_tests",
         "external_expiry_acceptance_tests"
       ]
+    },
+    {
+      "summary": "Current held exact report availability and exact consumed original claim, historical read gates and minimum retained signed receipt; privacy erasure removes private availability/report/result/attempt while retained minimum history cannot regenerate a result.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
+    },
+    {
+      "summary": "Neutral historic report read refuses enclosing transaction before starting its owner transaction. Technical nested delivery acknowledgement does not establish committed availability; only top-level exact current owner read may disclose the committed fictional report.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_test",
+        "native_delivery_restart"
+      ]
     }
   ],
   "concurrency": [
@@ -2167,6 +2415,19 @@
         "participant_live",
         "participant_test"
       ]
+    },
+    {
+      "summary": "Original purchase, right, publication, canonical account/purpose and attempt owner serialization plus actual deferred PostgreSQL full commit; correction or deletion wins deny availability, delivery wins retains irreversible minimal receipt.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
     }
   ],
   "idempotency_retry": [
@@ -2184,6 +2445,19 @@
       "source_ids": [
         "progress",
         "cuts"
+      ]
+    },
+    {
+      "summary": "Exact current historical consumed delivery replay retains original ID/time/report, never grants another right, resets annual clock or resurrects after deletion.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
       ]
     }
   ],
@@ -2229,14 +2503,33 @@
         "participant_live",
         "participant_test"
       ]
+    },
+    {
+      "summary": "Any failed cut rolls all of availability/history/consumption/terminal attempt together; newly corrected or withdrawn current scope denies historical read, no lost receipt reconstruction from user-visible events.",
+      "source_ids": [
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
+      ]
     }
   ],
   "safe_extensions": [
     {
-      "summary": "Keep actual final submission, cutoff arbitration, scoring, delivery and consumption outside this lifecycle until full T02 owner integration. Inert private storage is not admission or report preparation.",
+      "summary": "Extend recipient-specific private-source report delivery only through the same exact owner availability, consumption, and minimum receipt; keep actual external interpretation authority, human acceptance and product exposure separate.",
       "source_ids": [
-        "attempt",
-        "freeze_storage"
+        "native_delivery_owner",
+        "native_delivery_entry",
+        "native_delivery_availability",
+        "native_delivery_history",
+        "native_consumption_owner",
+        "native_consumption_action",
+        "native_delivery_terminal",
+        "native_delivery_test"
       ]
     }
   ],
@@ -2266,7 +2559,8 @@
       "expired",
       "erased",
       "recovery_required",
-      "closed"
+      "closed",
+      "delivered"
     ],
     "transitions": [
       {
@@ -2436,6 +2730,48 @@
           "right",
           "purpose"
         ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "delivered",
+        "guards": [
+          "Accepted full pin, exact current complete report, original held claim, separate signed synthetic retention authority, all atomic owner effects"
+        ],
+        "side_effects": [
+          "Commit private availability, minimal history, exact consumed marker and terminal attempt; free active uniqueness only on commit."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "native_delivery_owner",
+          "native_delivery_entry",
+          "native_delivery_availability",
+          "native_delivery_history",
+          "native_consumption_owner",
+          "native_consumption_action",
+          "native_delivery_terminal",
+          "native_delivery_test"
+        ]
+      },
+      {
+        "from_state": "delivered",
+        "to_state": "erased",
+        "guards": [
+          "Lawful private erasure under current owner locks"
+        ],
+        "side_effects": [
+          "Delete private availability/report/result/attempt; minimum exact signed native financial/annual receipt remains."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "native_delivery_owner",
+          "native_delivery_entry",
+          "native_delivery_availability",
+          "native_delivery_history",
+          "native_consumption_owner",
+          "native_consumption_action",
+          "native_delivery_terminal",
+          "native_delivery_test"
+        ]
       }
     ]
   },
@@ -2458,6 +2794,8 @@
     "WELL-613 proves complete neutral fictional TEST report candidate with separate exact authority and materialization only. External source participant/actual approved interpretation wording and T02 full acceptance remain separate; no T03 delivery, entitlement consumption, annual history, actual human/production release.",
     "WELL-618 exact dedicated unmounted external TEST fictional report candidate only; actual private approved questionnaire/source and independent result vector retained outside Git/hosted CI, interpretation content explicitly closed fictional test corpus with its own separate receipts. No real interpretation rights/advice, native paid availability/credit consumption, user-facing delivery or production qualification.",
     "WELL-615 separate physical external result proof uses only public fictional N2 and trusted bounded TEST metadata over existing private P815 stdin; no actual approved questionnaire words, live participant, provider, report availability/consumption or release. Earlier scoped source-only #592 did not claim this separate physical proof before its execution.",
-    "WELL-625 explicit external TEST expiry is not a worker or public route. External warning and actual technical recovery remain deferred, Actual W615 accepted-submit/expiry conflict source included in private prospective integrated tests; fresh current protected evidence still required. Inert accepted/technical fixtures are storage guard witnesses only. No actual real processing, result/report/consumption, full feature or production activation."
+    "WELL-625 explicit external TEST expiry is not a worker or public route. External warning and actual technical recovery remain deferred, Actual W615 accepted-submit/expiry conflict source included in private prospective integrated tests; fresh current protected evidence still required. Inert accepted/technical fixtures are storage guard witnesses only. No actual real processing, result/report/consumption, full feature or production activation.",
+    "WELL-617 is neutral fictional TEST qualifying availability and native consumption/history only. No mounted participant delivery, real licensed interpretation, real participant legal retention or production promotion. W373 full external integrated outcome remains open.",
+    "WELL-617 separate physical follow-on: only exact signed synthetic original delivery receipt, bounded private child transfer, actual before/after physical cuts and committed-only read; runtime evidence pending fresh execution, no licensed real content, legal retention, full W373 or production."
   ]
 }
