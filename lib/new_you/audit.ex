@@ -178,7 +178,11 @@ defmodule NewYou.Audit do
 
     @doc false
     def record_candidate_event(%resource{} = review, stage)
-        when resource in [CandidateReview, NewYou.Content.CandidateReview] and
+        when resource in [
+               CandidateReview,
+               NewYou.Content.CandidateReview,
+               NewYou.Content.AssessmentInterpretationReview
+             ] and
                stage in [:reviewed, :approved] do
       attrs = %{
         review_id: review.id,
@@ -192,6 +196,11 @@ defmodule NewYou.Audit do
            true <- source.actor_id == review.actor_id and source.grant_id == review.grant_id,
            true <- decision_present?(review, stage),
            {:ok, _} <- Ash.create(CandidateEvent, attrs, action: :record, authorize?: false) do
+        # TEST owner pre-commit checkpoint: no actor, source, content or
+        # credentials in telemetry. Exact concurrency proofs can hold the
+        # top-level transaction without violating its no-nested-review guard.
+        :telemetry.execute([:new_you, :audit, :candidate_event, :checkpoint], %{}, %{stage: stage})
+
         :ok
       else
         _ -> {:error, :unavailable}
@@ -205,8 +214,14 @@ defmodule NewYou.Audit do
     defp decision_present?(review, :approved) do
       resource =
         case review do
-          %CandidateReview{} -> CandidateApproval
-          %NewYou.Content.CandidateReview{} -> NewYou.Content.CandidateApproval
+          %CandidateReview{} ->
+            CandidateApproval
+
+          %NewYou.Content.CandidateReview{} ->
+            NewYou.Content.CandidateApproval
+
+          %NewYou.Content.AssessmentInterpretationReview{} ->
+            NewYou.Content.AssessmentInterpretationApproval
         end
 
       Ash.exists(Ash.Query.filter(resource, review_id == ^review.id), authorize?: false) ==

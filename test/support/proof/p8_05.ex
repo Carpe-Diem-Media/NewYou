@@ -1614,6 +1614,79 @@ defmodule NewYou.Proof.P805 do
     Process.delete({__MODULE__, :emails})
   end
 
+  # Only fixture-owned data. Delete private report rows for owned
+  # recipients first; an unrelated result referencing an owned interpretation
+  # still fails closed under the normal FK rather than being deleted.
+  defp cleanup_interpretations(emails) do
+    if scalar("SELECT to_regclass('content_assessment_interpretations') IS NOT NULL") do
+      Repo.query!(
+        """
+        DELETE FROM temperament_assessment_reports
+        WHERE result_id IN (
+          SELECT r.id FROM temperament_assessment_results r
+          JOIN temperament_attempts a ON a.id=r.attempt_id
+          WHERE a.recipient_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))
+        )
+        """,
+        [emails]
+      )
+
+      Repo.query!(
+        "DELETE FROM content_assessment_interpretation_publications WHERE author_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))",
+        [emails]
+      )
+
+      review_ids =
+        Repo.query!(
+          "SELECT id FROM content_assessment_interpretation_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))",
+          [emails]
+        ).rows
+        |> List.flatten()
+
+      for table <- ~w(content_assessment_interpretation_approvals audit_candidate_events) do
+        Repo.query!(
+          "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM content_assessment_interpretation_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[])))",
+          [emails]
+        )
+      end
+
+      for table <-
+            ~w(content_assessment_interpretation_reviews content_assessment_interpretations) do
+        Repo.query!(
+          "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))",
+          [emails]
+        )
+      end
+
+      for table <-
+            ~w(content_assessment_interpretations content_assessment_interpretation_reviews content_assessment_interpretation_publications) do
+        %{rows: [[0]]} =
+          Repo.query!(
+            "SELECT count(*) FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))",
+            [emails]
+          )
+      end
+
+      for table <- ~w(content_assessment_interpretation_approvals audit_candidate_events) do
+        %{rows: [[0]]} =
+          Repo.query!("SELECT count(*) FROM #{table} WHERE review_id=ANY($1::uuid[])", [
+            review_ids
+          ])
+      end
+
+      %{rows: [[0]]} =
+        Repo.query!(
+          """
+          SELECT count(*) FROM temperament_assessment_reports q
+          JOIN temperament_assessment_results r ON r.id=q.result_id
+          JOIN temperament_attempts a ON a.id=r.attempt_id
+          WHERE a.recipient_id IN (SELECT id FROM accounts WHERE email=ANY($1::text[]))
+          """,
+          [emails]
+        )
+    end
+  end
+
   defp cleanup_publications(emails) do
     if scalar("SELECT to_regclass('audit_assessment_disclosure_outcomes') IS NOT NULL") do
       Repo.query!(
@@ -1768,6 +1841,7 @@ defmodule NewYou.Proof.P805 do
       operations
     ])
 
+    cleanup_interpretations(emails)
     cleanup_publications(emails)
 
     for table <- ~w(audit_candidate_events content_candidate_approvals) do

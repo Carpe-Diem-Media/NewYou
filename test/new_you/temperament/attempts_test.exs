@@ -2521,6 +2521,573 @@ defmodule NewYou.Temperament.AttemptsTest do
     end
   end
 
+  alias NewYou.Content.{AssessmentInterpretationPackage, AssessmentInterpretations}
+  alias NewYou.Temperament.AssessmentReport
+
+  defp interpretation_authority(f, r, id, package) do
+    candidate = Ash.get!(NewYou.Temperament.Candidate, r.binding.id, authorize?: false)
+
+    assert {:ok, %{method_pin: pin}} =
+             NewYou.Temperament.CandidatePackage.scoring_method(
+               candidate.subject,
+               candidate.author_id
+             )
+
+    authorities =
+      for scope <- [:author, :methodology, :content, :en, :af, :editorial, :publish], into: %{} do
+        access =
+          case scope do
+            :author -> f.writer
+            :publish -> f.publisher
+            other -> Map.fetch!(f, other)
+          end
+
+        grant = Ash.get!(NewYou.Identity.IdentityGrant, access.grant_id, authorize?: false)
+
+        {Atom.to_string(scope),
+         %{
+           "actor_id" => grant.subject_account_id,
+           "author_id" => grant.target_account_id,
+           "grant_id" => grant.id,
+           "grant_version" => grant.version,
+           "scope" => Atom.to_string(scope)
+         }}
+      end
+
+    %{
+      scope: :assessment_interpretation_initial,
+      candidate_id: candidate.id,
+      candidate_version: candidate.version,
+      candidate_digest: candidate.digest,
+      method_pin: pin,
+      interpretation_id: id,
+      interpretation_version: package["version"],
+      interpretation_digest: AssessmentInterpretationPackage.digest(package),
+      authorities: authorities,
+      locale_digests: %{"en" => package["en"]["digest"], "af" => package["af"]["digest"]}
+    }
+  end
+
+  defp create_interpretation(f, r) do
+    package = AssessmentInterpretationPackage.neutral()
+    id = Ecto.UUID.generate()
+    fields = interpretation_authority(f, r, id, package)
+    assert @denied = AssessmentInterpretations.create(f.writer, r.binding.id, package, id)
+
+    assert @denied =
+             AssessmentInterpretations.create(
+               f.writer,
+               r.binding.id,
+               package,
+               id,
+               proof(%{fields | scope: :assessment_author})
+             )
+
+    assert @denied =
+             AssessmentInterpretations.create(
+               f.writer,
+               r.binding.id,
+               package,
+               id,
+               proof(put_in(fields.locale_digests["af"], String.duplicate("b", 64)))
+             )
+
+    assert {:ok, item} =
+             AssessmentInterpretations.create(f.writer, r.binding.id, package, id, proof(fields))
+
+    assert {:ok, ^item} =
+             AssessmentInterpretations.create(f.writer, r.binding.id, package, id, proof(fields))
+
+    second_id = Ecto.UUID.generate()
+
+    assert @denied =
+             AssessmentInterpretations.create(
+               f.writer,
+               r.binding.id,
+               package,
+               second_id,
+               proof(interpretation_authority(f, r, second_id, package))
+             )
+
+    assert @denied =
+             AssessmentInterpretations.create(
+               f.writer,
+               r.binding.id,
+               put_in(package["en"]["language_version"], "bad"),
+               id,
+               proof(fields)
+             )
+
+    assert @denied =
+             AssessmentInterpretations.review(
+               f.writer,
+               :content,
+               item.id,
+               item.digest,
+               Ecto.UUID.generate()
+             )
+
+    # Same reviewer and grant, old exact questionnaire UUID must not borrow
+    # that existing review/approval Audit evidence into interpretation.
+    original_id = r.binding.reviews["methodology"]
+
+    assert @denied =
+             AssessmentInterpretations.review(
+               f.methodology,
+               :methodology,
+               item.id,
+               item.digest,
+               original_id
+             )
+
+    assert is_nil(
+             Ash.get!(NewYou.Content.AssessmentInterpretationReview, original_id,
+               authorize?: false,
+               error?: false
+             )
+           )
+
+    item
+  end
+
+  defp interpretation_review(f, r) do
+    item = create_interpretation(f, r)
+
+    reviews =
+      for scope <- [:methodology, :content, :en, :af, :editorial], into: %{} do
+        request = Ecto.UUID.generate()
+
+        assert {:ok, %{id: ^request}} =
+                 AssessmentInterpretations.review(
+                   Map.fetch!(f, scope),
+                   scope,
+                   item.id,
+                   item.digest,
+                   request
+                 )
+
+        {Atom.to_string(scope), request}
+      end
+
+    {item, reviews}
+  end
+
+  defp approve_interpretation(f, item, reviews) do
+    for scope <- [:methodology, :content, :en, :af, :editorial] do
+      assert {:ok, _} =
+               AssessmentInterpretations.approve(
+                 Map.fetch!(f, scope),
+                 scope,
+                 reviews[Atom.to_string(scope)],
+                 item.digest
+               )
+    end
+
+    assert {:ok, ^item} =
+             AssessmentInterpretations.publish(f.publisher, item.id, item.digest, reviews)
+
+    item
+  end
+
+  defp complete_result(p, request) do
+    assert {:ok, a} = Temperament.start_attempt(p.credentials, request)
+    assert {:ok, _} = Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+    assert {:ok, _} = Temperament.submit_attempt(p.credentials, a.id, submission_request(a, 1))
+    assert {:ok, %{state: :result_prepared}} = Temperament.recover_submission(p.credentials, a.id)
+    a
+  end
+
+  defp stored_report(result_id) do
+    require Ash.Query
+
+    AssessmentReport
+    |> Ash.Query.filter(result_id == ^result_id)
+    |> Ash.read_one!(authorize?: false)
+  end
+
+  for locale <- ["en", "af"] do
+    @report_locale locale
+    test "WELL-613 separate exact interpretation approvals and immutable complete #{@report_locale} report" do
+      fixture(fn p, original, f ->
+        r = %{original | locale: @report_locale}
+        a = complete_result(p, r)
+        result = prepared_result(a)
+        original_right = credit(p)
+        original_history = Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+        assert @denied = Temperament.recover_report(p.credentials, a.id)
+        assert is_nil(stored_report(result.id))
+
+        {item, reviews} = interpretation_review(f, r)
+
+        assert @denied =
+                 AssessmentInterpretations.publish(
+                   f.publisher,
+                   item.id,
+                   item.digest,
+                   r.binding.reviews
+                 )
+
+        assert @denied =
+                 AssessmentInterpretations.publish(f.publisher, item.id, item.digest, reviews)
+
+        assert @denied = AssessmentInterpretations.approve(f.en, :af, reviews["af"], item.digest)
+
+        assert @denied =
+                 AssessmentInterpretations.approve(
+                   f.en,
+                   :en,
+                   reviews["en"],
+                   String.duplicate("c", 64)
+                 )
+
+        approve_interpretation(f, item, reviews)
+
+        assert {:ok, ^item} =
+                 AssessmentInterpretations.publish(f.publisher, item.id, item.digest, reviews)
+
+        assert @denied = Temperament.recover_report(f.payer.credentials, a.id)
+
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   assert {:ok, %{state: :report_prepared}} =
+                            Temperament.recover_report(p.credentials, a.id)
+
+                   assert stored_report(result.id)
+                   send(self(), :report_rollback_requested)
+                   Ash.DataLayer.rollback(Attempt, :report_abort)
+                 end)
+
+        assert_receive :report_rollback_requested
+        assert is_nil(stored_report(result.id))
+        assert prepared_result(a).id == result.id
+        assert {:ok, receipt} = Temperament.recover_report(p.credentials, a.id)
+        report = stored_report(result.id)
+        assert receipt == %{state: :report_prepared, id: a.id, report_ref: report.id}
+        assert report.result_id == result.id and report.interpretation_id == item.id
+
+        assert report.interpretation_digest == item.digest and
+                 report.source_digest == result.source_digest
+
+        source = AssessmentInterpretationPackage.neutral()[@report_locale]
+
+        assert report.locale == @report_locale and
+                 report.language_version == source["language_version"]
+
+        assert report.language_digest == source["digest"] and
+                 report.generated_on == Date.utc_today()
+
+        assert map_size(report.sections) == 12
+        assert report.sections["primary_temperament"] == %{"state" => "resolved", "axis" => "a"}
+        assert report.sections["secondary_temperament"] == %{"state" => "unresolved"}
+        assert report.sections["exact_score_breakdown"] == result.projection
+
+        for {name, section} <- source["sections"] do
+          materialized = report.sections[name]
+          assert materialized["text"] == section["text"]
+          assert materialized["reference"]["digest"] == section["digest"]
+          assert materialized["reference"]["locale"] == @report_locale
+          assert materialized["reference"]["interpretation_content_version"] == item.id <> "/1"
+        end
+
+        report_id = Ecto.UUID.dump!(report.id)
+        result_id = Ecto.UUID.dump!(result.id)
+
+        sql_rejected("UPDATE temperament_assessment_reports SET sections=sections WHERE id=$1", [
+          report_id
+        ])
+
+        sql_rejected(
+          """
+            INSERT INTO temperament_assessment_reports
+            (result_id,interpretation_id,interpretation_digest,language_version,language_digest,source_digest,locale,generated_on,sections)
+            SELECT result_id,interpretation_id,interpretation_digest,language_version,language_digest,source_digest,locale,generated_on,
+              jsonb_set(sections,'{strengths,text}','"bad"')
+            FROM temperament_assessment_reports WHERE result_id=$1
+          """,
+          [result_id]
+        )
+
+        task =
+          P805.independent_fixture_task(fn -> Temperament.recover_report(p.credentials, a.id) end)
+
+        assert {:ok, ^receipt} = Task.await(task)
+        assert stored_report(result.id).sections == report.sections
+        assert stored_report(result.id).generated_on == report.generated_on
+        assert original_right == credit(p)
+
+        assert original_history ==
+                 Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+        assert {:error, :temperament_scope_unavailable} =
+                 Temperament.review_identity_reconciliation(p.account_id, f.payer.account_id)
+
+        Ash.get!(NewYou.Identity.IdentityGrant, f.en.grant_id, authorize?: false)
+        |> Ash.update!(%{actor_id: f.signer.id, reason_code: :security_review},
+          action: :revoke,
+          authorize?: false
+        )
+
+        assert @denied = Temperament.recover_report(p.credentials, a.id)
+        assert stored_report(result.id).id == report.id
+
+        assert {:error, :content_scope_unavailable} =
+                 NewYou.Content.review_identity_reconciliation(f.author.id, f.signer.id)
+
+        restrict(p, :deletion)
+        assert is_nil(stored_report(result.id)) and is_nil(prepared_result(a))
+        assert @denied = Temperament.recover_report(p.credentials, a.id)
+        assert cutoff(r.purchase_id)
+        assert original_right == credit(p)
+      end)
+    end
+  end
+
+  # Real isolated fresh BEAM cuts reuse the existing process-group harness.
+  # Only signed synthetic fixture credentials cross stdin, never report text.
+  defp restart_report(p, a, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well613_report_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: a.id,
+        cut: cut,
+        credentials: p.credentials,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+      })
+
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp approved_report_source(p, r, f) do
+    a = complete_result(p, r)
+    result = prepared_result(a)
+    {item, reviews} = interpretation_review(f, r)
+    approve_interpretation(f, item, reviews)
+    assert is_nil(stored_report(result.id))
+
+    {a, result, item, Ash.get!(Attempt, a.id, authorize?: false), cutoff(r.purchase_id),
+     credit(p), Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)}
+  end
+
+  defp assert_report_restart_receipt(p, r, {a, result, item, row, accepted_at, right, history}) do
+    report = stored_report(result.id)
+    assert report.result_id == result.id and report.interpretation_id == item.id
+
+    assert report.interpretation_digest == item.digest and
+             report.source_digest == result.source_digest
+
+    source = AssessmentInterpretationPackage.neutral()[r.locale]
+    assert report.locale == r.locale and report.language_version == source["language_version"]
+    assert report.language_digest == source["digest"]
+    assert report.generated_on == Date.utc_today()
+    assert map_size(report.sections) == 12
+    assert report.sections["primary_temperament"] == %{"state" => "resolved", "axis" => "a"}
+    assert report.sections["secondary_temperament"] == %{"state" => "unresolved"}
+    assert report.sections["exact_score_breakdown"] == result.projection
+
+    for {name, section} <- source["sections"] do
+      materialized = report.sections[name]
+      assert materialized["text"] == section["text"]
+      assert materialized["reference"]["digest"] == section["digest"]
+      assert materialized["reference"]["locale"] == r.locale
+      assert materialized["reference"]["interpretation_content_version"] == item.id <> "/1"
+    end
+
+    assert prepared_result(a) == result
+    assert storage_fields(Ash.get!(Attempt, a.id, authorize?: false)) == storage_fields(row)
+    assert cutoff(r.purchase_id) == accepted_at
+    assert credit(p) == right
+    assert history.status == :none
+    assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+    report
+  end
+
+  @tag timeout: 180_000
+  test "WELL-613 actual BEAM loss before report commit preserves exact prepared result and fresh recovery" do
+    fixture(fn p, r, f ->
+      {a, result, _item, row, accepted_at, right, history} =
+        context = approved_report_source(p, r, f)
+
+      assert %{status: :interrupted, cleanup: :confirmed} = restart_report(p, a, "before")
+      assert is_nil(stored_report(result.id))
+      assert prepared_result(a) == result
+      assert storage_fields(Ash.get!(Attempt, a.id, authorize?: false)) == storage_fields(row)
+      assert cutoff(r.purchase_id) == accepted_at and credit(p) == right
+      assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(p, a, "retry")
+
+      report =
+        assert_report_restart_receipt(p, r, context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(p, a, "retry")
+
+      assert stored_report(result.id) == report
+    end)
+  end
+
+  @tag timeout: 240_000
+  test "WELL-613 actual BEAM lost acknowledgement after report commit reuses exact immutable report and current authority" do
+    fixture(fn p, original, f ->
+      r = %{original | locale: "af"}
+
+      {a, result, item, _row, accepted_at, right, history} =
+        context = approved_report_source(p, r, f)
+
+      assert %{status: :interrupted, cleanup: :confirmed} = restart_report(p, a, "after")
+
+      report =
+        assert_report_restart_receipt(p, r, context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(p, a, "retry")
+
+      assert stored_report(result.id) == report
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(f.payer, a, "denied")
+
+      assert {:ok, :withdrawn} =
+               AssessmentInterpretations.withdraw(f.publisher, item.id, item.digest)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(p, a, "denied")
+
+      assert stored_report(result.id) == report and prepared_result(a) == result
+      assert cutoff(r.purchase_id) == accepted_at and credit(p) == right
+      assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+      restrict(p, :deletion)
+      assert is_nil(stored_report(result.id)) and is_nil(prepared_result(a))
+      assert [] = rows(Attempt, p)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               restart_report(p, a, "denied")
+
+      assert is_nil(stored_report(result.id)) and is_nil(prepared_result(a))
+      assert cutoff(r.purchase_id) == accepted_at and credit(p) == right
+      assert history == Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+    end)
+  end
+
+  for winner <- [:report, :withdraw, :duplicate] do
+    @report_winner winner
+    test "WELL-613 real independent owner report preparation #{@report_winner} ordering" do
+      fixture(fn p, r, f ->
+        a = complete_result(p, r)
+        result = prepared_result(a)
+        {item, reviews} = interpretation_review(f, r)
+        approve_interpretation(f, item, reviews)
+        report = fn -> Temperament.recover_report(p.credentials, a.id) end
+        withdraw = fn -> AssessmentInterpretations.withdraw(f.publisher, item.id, item.digest) end
+
+        case @report_winner do
+          :report ->
+            assert {{:ok, response}, {:ok, :withdrawn}} = contend(report, withdraw)
+            assert stored_report(result.id).id == response.report_ref
+            assert @denied = report.()
+
+          :withdraw ->
+            assert {{:ok, :withdrawn}, @denied} = contend(withdraw, report)
+            assert is_nil(stored_report(result.id))
+
+          :duplicate ->
+            assert {{:ok, receipt}, {:ok, receipt2}} = contend(report, report)
+            assert receipt == receipt2 and stored_report(result.id).id == receipt.report_ref
+        end
+
+        assert prepared_result(a).id == result.id
+        assert cutoff(r.purchase_id)
+      end)
+    end
+  end
+
+  for winner <- [:interpretation, :questionnaire] do
+    @audit_owner_winner winner
+    test "WELL-613 cross-owner Audit UUID #{@audit_owner_winner} wins atomically" do
+      fixture(fn _p, r, f ->
+        item = create_interpretation(f, r)
+        successor = package(2)
+        assert {:ok, c2} = Temperament.create_candidate(f.writer, successor, Ecto.UUID.generate())
+        request = Ecto.UUID.generate()
+
+        interpretation = fn ->
+          AssessmentInterpretations.review(
+            f.methodology,
+            :methodology,
+            item.id,
+            item.digest,
+            request
+          )
+        end
+
+        questionnaire = fn ->
+          Temperament.review_candidate(f.methodology, c2.id, successor, request)
+        end
+
+        case @audit_owner_winner do
+          :interpretation ->
+            assert {{:ok, _}, @denied} =
+                     contend_at_commit(candidate_event_holder(interpretation), questionnaire)
+
+            assert is_nil(
+                     Ash.get!(NewYou.Temperament.CandidateReview, request,
+                       authorize?: false,
+                       error?: false
+                     )
+                   )
+
+          :questionnaire ->
+            assert {{:ok, _}, @denied} =
+                     contend_at_commit(candidate_event_holder(questionnaire), interpretation)
+
+            assert is_nil(
+                     Ash.get!(NewYou.Content.AssessmentInterpretationReview, request,
+                       authorize?: false,
+                       error?: false
+                     )
+                   )
+        end
+
+        require Ash.Query
+
+        assert [_] =
+                 NewYou.Audit.CandidateEvent
+                 |> Ash.Query.filter(review_id == ^request)
+                 |> Ash.read!(authorize?: false)
+      end)
+    end
+  end
+
+  defp candidate_event_holder(action) do
+    fn barrier ->
+      key = make_ref()
+      event = [:new_you, :audit, :candidate_event, :checkpoint]
+
+      :ok =
+        :telemetry.attach(key, event, &__MODULE__.candidate_event_checkpoint/4, {self(), barrier})
+
+      try do
+        action.()
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def candidate_event_checkpoint(_, _, %{stage: :reviewed}, {owner, barrier})
+      when owner == self(), do: barrier.()
+
+  def candidate_event_checkpoint(_, _, _, _), do: :ok
+
   defp paid_attempt(seconds, run, subject \\ package()) do
     f = with_publisher(parties(seconds))
     c = approved(f, subject)

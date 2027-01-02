@@ -1,0 +1,246 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"uuid_generate_v7()\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "interpretation_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "language_version",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "language_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "source_digest",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "locale",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "generated_on",
+      "type": "date"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "sections",
+      "type": "map"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_assessment_reports_result_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "temperament_assessment_results"
+      },
+      "scale": null,
+      "size": null,
+      "source": "result_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "temperament_assessment_reports_interpretation_id_fkey",
+        "on_delete": "restrict",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "content_assessment_interpretations"
+      },
+      "scale": null,
+      "size": null,
+      "source": "interpretation_id",
+      "type": "uuid"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "sections",
+        "locale",
+        "interpretation_digest"
+      ],
+      "base_filter": null,
+      "check": "(locale IN ('en','af') AND interpretation_digest ~ '^[a-f0-9]{64}$'\n  AND language_digest ~ '^[a-f0-9]{64}$' AND source_digest ~ '^[a-f0-9]{64}$'\n  AND jsonb_typeof(sections) = 'object' AND sections ?& ARRAY[\n  'primary_temperament','secondary_temperament','exact_score_breakdown','strengths','vulnerabilities',\n  'stress_response','eating_and_health_patterns','communication_style','practical_health_strategies',\n  'faith_reflection','next_recommended_product','limitations_and_disclaimer']) IS TRUE\n",
+      "name": "assessment_report_complete_shape"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_assessment_results",
+        "content_assessment_interpretations",
+        "content_assessment_interpretation_publications",
+        "content_assessment_interpretation_reviews",
+        "content_assessment_interpretation_approvals"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION temperament_report_exact_provenance();",
+      "global?": false,
+      "name": "exact_report_provenance_function",
+      "up": "CREATE FUNCTION temperament_report_exact_provenance() RETURNS trigger\nLANGUAGE plpgsql SET search_path = pg_catalog AS $$\nDECLARE\n  source public.content_assessment_interpretations%ROWTYPE;\n  result public.temperament_assessment_results%ROWTYPE;\n  section_key text;\n  section jsonb;\n  locale_source jsonb;\n  rank_groups jsonb;\n  primary_section jsonb;\n  secondary_section jsonb;\nBEGIN\n  SELECT * INTO source FROM public.content_assessment_interpretations WHERE id=NEW.interpretation_id;\n  SELECT * INTO result FROM public.temperament_assessment_results WHERE id=NEW.result_id;\n  IF source.id IS NULL OR result.id IS NULL OR\n     ROW(source.candidate_id,source.candidate_version,source.candidate_digest,source.method_id,source.method_version,source.method_digest)\n     IS DISTINCT FROM ROW(result.candidate_id,result.candidate_version,result.candidate_digest,result.method_id,result.method_version,result.method_digest)\n     OR NEW.locale IS DISTINCT FROM result.locale OR NEW.source_digest IS DISTINCT FROM result.source_digest\n     OR NEW.interpretation_digest IS DISTINCT FROM source.digest\n     OR NOT EXISTS (\n       SELECT 1 FROM public.content_assessment_interpretation_publications p\n       WHERE p.interpretation_id=source.id AND p.stage='published' AND p.digest=source.digest\n         AND p.actor_id::text=source.authority_bindings->'publish'->>'actor_id'\n         AND p.grant_id::text=source.authority_bindings->'publish'->>'grant_id'\n         AND p.grant_version=(source.authority_bindings->'publish'->>'grant_version')::bigint\n         AND (SELECT count(*) FROM jsonb_object_keys(p.reviews))=5\n         AND 5=(SELECT count(*) FROM public.content_assessment_interpretation_reviews v\n               JOIN public.content_assessment_interpretation_approvals a ON a.review_id=v.id\n               JOIN public.audit_candidate_events reviewed ON reviewed.review_id=v.id AND reviewed.stage='reviewed'\n                 AND reviewed.actor_id=v.actor_id AND reviewed.grant_id=v.grant_id\n               JOIN public.audit_candidate_events approved ON approved.review_id=v.id AND approved.stage='approved'\n                 AND approved.actor_id=v.actor_id AND approved.grant_id=v.grant_id\n               WHERE v.interpretation_id=source.id AND v.digest=source.digest AND v.author_id=source.author_id\n                 AND v.actor_id<>p.actor_id AND p.reviews->>v.scope=v.id::text\n                 AND v.actor_id::text=source.authority_bindings->v.scope->>'actor_id'\n                 AND v.grant_id::text=source.authority_bindings->v.scope->>'grant_id'\n                 AND v.grant_version=(source.authority_bindings->v.scope->>'grant_version')::bigint\n                 AND NOT EXISTS (SELECT 1 FROM public.temperament_candidate_reviews WHERE id=v.id)\n                 AND NOT EXISTS (SELECT 1 FROM public.content_candidate_reviews WHERE id=v.id))\n     )\n     OR EXISTS (SELECT 1 FROM public.content_assessment_interpretation_publications\n                      WHERE interpretation_id=source.id AND stage='withdrawn') THEN\n    RAISE EXCEPTION 'report requires exact current result and interpretation' USING ERRCODE='23514';\n  END IF;\n  locale_source := source.package->NEW.locale;\n  IF NEW.language_version IS DISTINCT FROM locale_source->>'language_version'\n     OR NEW.language_digest IS DISTINCT FROM locale_source->>'digest'\n     OR NEW.sections->'exact_score_breakdown' IS DISTINCT FROM result.projection\n     OR (SELECT count(*) FROM jsonb_object_keys(NEW.sections)) <> 12 THEN\n    RAISE EXCEPTION 'report language, score or mandatory section mismatch' USING ERRCODE='23514';\n  END IF;\n  FOR section_key, section IN SELECT key,value FROM jsonb_each(locale_source->'sections') LOOP\n    IF NEW.sections->section_key IS DISTINCT FROM\n      jsonb_build_object('text',section->>'text','reference',\n        jsonb_build_object('id',source.id::text||'/'||NEW.locale||'/'||section_key,\n          'digest',section->>'digest','locale',NEW.locale,'language_version',NEW.language_version,\n          'interpretation_content_version',source.id::text||'/1')) THEN\n      RAISE EXCEPTION 'report section does not match approved locale source' USING ERRCODE='23514';\n    END IF;\n  END LOOP;\n  rank_groups := result.projection->'rank_groups';\n  primary_section := CASE WHEN jsonb_array_length(rank_groups->0)=1\n    THEN jsonb_build_object('state','resolved','axis',rank_groups->0->>0)\n    ELSE jsonb_build_object('state','unresolved') END;\n  secondary_section := CASE WHEN jsonb_array_length(rank_groups->0)=1 AND jsonb_array_length(rank_groups->1)=1\n    THEN jsonb_build_object('state','resolved','axis',rank_groups->1->>0)\n    ELSE jsonb_build_object('state','unresolved') END;\n  IF NEW.sections->'primary_temperament' IS DISTINCT FROM primary_section\n     OR NEW.sections->'secondary_temperament' IS DISTINCT FROM secondary_section THEN\n    RAISE EXCEPTION 'report rank tie state must preserve exact result' USING ERRCODE='23514';\n  END IF;\n  RETURN NEW;\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [
+        "temperament_assessment_results",
+        "content_assessment_interpretations",
+        "content_assessment_interpretation_publications",
+        "content_assessment_interpretation_reviews",
+        "content_assessment_interpretation_approvals"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER exact_report_provenance ON temperament_assessment_reports;",
+      "global?": false,
+      "name": "exact_report_provenance_trigger",
+      "up": "CREATE TRIGGER exact_report_provenance BEFORE INSERT ON temperament_assessment_reports FOR EACH ROW EXECUTE FUNCTION temperament_report_exact_provenance();"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "DROP TRIGGER immutable_candidate ON temperament_assessment_reports;",
+      "global?": false,
+      "name": "immutable_evidence",
+      "up": "CREATE TRIGGER immutable_candidate BEFORE UPDATE ON temperament_assessment_reports FOR EACH ROW EXECUTE FUNCTION public.well328_immutable_candidate();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "57134D4697AAE50B9BC248858D28AFD7B7DA0ED6BA74858149D235C495172DA7",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "temperament_assessment_reports_result_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "result_id"
+        }
+      ],
+      "name": "result",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "temperament_assessment_reports",
+  "temporal": null
+}
