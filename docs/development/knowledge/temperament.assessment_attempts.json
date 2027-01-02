@@ -16,7 +16,7 @@
     "WELL-610"
   ],
   "implementation_revision": {
-    "git_sha": "4cb829773d57b5d255ab947bd018bc8c3817cdd6",
+    "git_sha": "2a3eefb89dbc4e550b33318ac1d98c3331244f0d",
     "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface. WELL-607 retains the generic TEST attempt publication pin/eligibility boundary as neutral-only even after a controlled external TEST owner publication. No external participant start, resume, score or source exposure is added. WELL-610 adds dedicated unmounted TEST-only external recipient admission, exact current owner source/original paid right pin, locale projection and partial progress. Generic neutral paths remain inaccessible; no external submission, accepted result, background expiry, reminder, recovery, participant browser route, real data, or production activation."
   },
   "sources": [
@@ -36,7 +36,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "4b9c163c68ff2a6a6cfebcde592e0655c1a624eac70a8a769c2fe1f0835013ad"
+      "sha256": "ace9753dfe00723c184fca48f909b829b23da43202341cc3ad4ff0aea850a5b9"
     },
     {
       "id": "pin",
@@ -324,7 +324,7 @@
       "id": "external_recipient_attempt",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_external_attempt",
-      "sha256": "4b9c163c68ff2a6a6cfebcde592e0655c1a624eac70a8a769c2fe1f0835013ad"
+      "sha256": "ace9753dfe00723c184fca48f909b829b23da43202341cc3ad4ff0aea850a5b9"
     },
     {
       "id": "external_recipient_pin",
