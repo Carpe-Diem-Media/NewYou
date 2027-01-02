@@ -209,14 +209,8 @@ if Mix.env() == :test do
     end
 
     defp exact_frozen_source?(row, candidate, binding) do
-      with true <-
-             row.state == :delivered and row.revision == row.frozen_revision and
-               row.frozen_candidate_digest == binding.digest,
-           true <-
-             candidate.id == row.candidate_id and candidate.id == binding.id and
-               candidate.author_id == row.author_id and candidate.version == binding.version and
-               candidate.digest == binding.digest and
-               candidate.subject["source"] == "neutral-test-v1",
+      with true <- frozen_input_matches?(row, binding),
+           true <- neutral_candidate_matches?(row, candidate, binding),
            {:ok, %{method: method, method_pin: pin}} <-
              CandidatePackage.scoring_method(candidate.subject, candidate.author_id) do
         pin.id == row.frozen_method_id and pin.version == row.frozen_method_version and
@@ -225,6 +219,17 @@ if Mix.env() == :test do
       else
         _ -> false
       end
+    end
+
+    defp frozen_input_matches?(row, binding) do
+      row.state == :delivered and row.revision == row.frozen_revision and
+        row.frozen_candidate_digest == binding.digest
+    end
+
+    defp neutral_candidate_matches?(row, candidate, binding) do
+      candidate.id == row.candidate_id and candidate.id == binding.id and
+        candidate.author_id == row.author_id and candidate.version == binding.version and
+        candidate.digest == binding.digest and candidate.subject["source"] == "neutral-test-v1"
     end
 
     @doc "Exact historical external report read only after original delivery and consumption."
