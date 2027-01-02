@@ -8,19 +8,23 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
   @route_id "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
   @delivery "docs/delivery/CURRENT_DELIVERY_ROUTER.json"
   @governance "docs/governance/CURRENT_GOVERNANCE_ROUTER.json"
-  @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json"
+  @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.6.0.json"
+  @predecessor_packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json"
+  @predecessor_packet_sha "9404a53c6027b399636861a44e156c953db47eafb49a177773b8f7529cdbc3ec"
   @historical_packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
   @historical_packet_sha "6e253758d72e3c3139fe01e806b1e0058988227abde663c59c616cbae8dd599b"
-  @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.5.0.json"
+  @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.6.0.json"
   @product_documents [
     "docs/governance/product/00_PLATFORM_v1.19.0.md",
     "docs/governance/product/00_PLATFORM_v1.20.0.md",
     "docs/governance/product/00_PLATFORM_v1.21.0.md",
     "docs/governance/product/00_PLATFORM_v1.22.0.md",
+    "docs/governance/product/00_PLATFORM_v1.23.0.md",
     "docs/governance/product/01_DECISIONS_v1.19.0.md",
     "docs/governance/product/01_DECISIONS_v1.20.0.md",
     "docs/governance/product/01_DECISIONS_v1.21.0.md",
-    "docs/governance/product/01_DECISIONS_v1.22.0.md"
+    "docs/governance/product/01_DECISIONS_v1.22.0.md",
+    "docs/governance/product/01_DECISIONS_v1.23.0.md"
   ]
 
   # Evidence is copied into a temporary root and read through the test-only seam.
@@ -29,7 +33,13 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     root =
       Path.join(System.tmp_dir!(), "recovery_browser_copy_#{System.unique_integer([:positive])}")
 
-    for relative <- [@delivery, @governance, @packet, @historical_packet | @product_documents] do
+    for relative <- [
+          @delivery,
+          @governance,
+          @packet,
+          @predecessor_packet,
+          @historical_packet | @product_documents
+        ] do
       destination = Path.join(root, relative)
       File.mkdir_p!(Path.dirname(destination))
       File.cp!(Path.join(@root, relative), destination)
@@ -115,6 +125,54 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     end
   end
 
+  test "unchanged 0.5.0 copy cannot authorize use under the current 1.23 pair", %{root: root} do
+    governance = Jason.decode!(File.read!(Path.join(root, @governance)))
+    predecessor_bytes = File.read!(Path.join(root, @predecessor_packet))
+    predecessor = Jason.decode!(predecessor_bytes)
+    current = Jason.decode!(File.read!(Path.join(root, @packet)))
+
+    assert Base.encode16(:crypto.hash(:sha256, predecessor_bytes), case: :lower) ==
+             @predecessor_packet_sha
+
+    assert current["candidate"]["copy_items"] == predecessor["candidate"]["copy_items"]
+    assert {:ok, _} = ProductAuthority.historical_bindings(governance, reader(root))
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             governance,
+             predecessor["candidate"]["authority_sha256"]
+           )
+
+    for locale <- ["en", "af"] do
+      assert {:ok, loaded} = RecoveryBrowserCopy.load(locale)
+
+      assert loaded ==
+               Map.new(predecessor["candidate"]["copy_items"], fn item ->
+                 {item["key"], item["locales"][locale]["text"]}
+               end)
+    end
+
+    filename = Path.basename(@predecessor_packet)
+
+    edit_json(root, @delivery, fn delivery ->
+      update_route(delivery, fn route ->
+        route
+        |> Map.put("canonical_filename", filename)
+        |> Map.put("repository_path", @predecessor_packet)
+        |> Map.put("sha256", @predecessor_packet_sha)
+      end)
+    end)
+
+    for locale <- ["en", "af"] do
+      assert {:error, :content_ineligible} =
+               RecoveryBrowserCopy.load_with_pins_for_test(
+                 locale,
+                 filename,
+                 @predecessor_packet,
+                 @predecessor_packet_sha
+               )
+    end
+  end
+
   test "rejects explicit historical Recovery bindings after ProductAuthority validates the current pair",
        %{
          root: root
@@ -150,14 +208,14 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     platform_only =
       Map.put(
         historical_bindings,
-        "docs/governance/product/00_PLATFORM_v1.22.0.md",
+        "docs/governance/product/00_PLATFORM_v1.23.0.md",
         String.duplicate("a", 64)
       )
 
     decisions_only =
       Map.put(
         historical_bindings,
-        "docs/governance/product/01_DECISIONS_v1.22.0.md",
+        "docs/governance/product/01_DECISIONS_v1.23.0.md",
         String.duplicate("b", 64)
       )
 
@@ -172,8 +230,8 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
            )
 
     exact_bindings = %{
-      "docs/governance/product/00_PLATFORM_v1.22.0.md" => String.duplicate("a", 64),
-      "docs/governance/product/01_DECISIONS_v1.22.0.md" => String.duplicate("b", 64)
+      "docs/governance/product/00_PLATFORM_v1.23.0.md" => String.duplicate("a", 64),
+      "docs/governance/product/01_DECISIONS_v1.23.0.md" => String.duplicate("b", 64)
     }
 
     assert RecoveryBrowserCopy.product_bindings_current?(
@@ -191,9 +249,9 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     documents = governance["governing_documents"]
 
     bindings = %{
-      "docs/governance/product/00_PLATFORM_v1.22.0.md" =>
+      "docs/governance/product/00_PLATFORM_v1.23.0.md" =>
         Enum.find(documents, &(&1["document_id"] == "PLATFORM_PRODUCT_LAW"))["sha256"],
-      "docs/governance/product/01_DECISIONS_v1.22.0.md" =>
+      "docs/governance/product/01_DECISIONS_v1.23.0.md" =>
         Enum.find(documents, &(&1["document_id"] == "PRODUCT_DECISIONS"))["sha256"]
     }
 
@@ -201,7 +259,7 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
 
     refute RecoveryBrowserCopy.product_bindings_current?(
              governance,
-             Map.delete(bindings, "docs/governance/product/01_DECISIONS_v1.22.0.md")
+             Map.delete(bindings, "docs/governance/product/01_DECISIONS_v1.23.0.md")
            )
 
     duplicate = Enum.find(documents, &(&1["document_id"] == "PLATFORM_PRODUCT_LAW"))
@@ -250,9 +308,14 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
   end
 
   test "denies when a current Product document changed under the packet", %{root: root} do
-    edit(root, "docs/governance/product/00_PLATFORM_v1.21.0.md", &(&1 <> "\n"))
-
-    assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
+    for version <- ["1.21.0", "1.22.0", "1.23.0"] do
+      path = "docs/governance/product/00_PLATFORM_v#{version}.md"
+      original = File.read!(Path.join(root, path))
+      edit(root, path, &(&1 <> "\n"))
+      assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
+      File.write!(Path.join(root, path), original)
+      assert {:ok, _} = RecoveryBrowserCopy.load("en")
+    end
   end
 
   test "denies a candidate file at the served path by its unpinned digest", %{root: root} do

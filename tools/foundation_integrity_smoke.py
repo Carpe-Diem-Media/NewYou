@@ -16,22 +16,22 @@ DEFAULT_GOVERNANCE_ROUTER = Path("docs/governance/CURRENT_GOVERNANCE_ROUTER.json
 DEFAULT_DELIVERY_ROUTER = Path("docs/delivery/CURRENT_DELIVERY_ROUTER.json")
 RECOVERY_COPY_ID = "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
 RECOVERY_COPY_FILE = Path(
-    f"docs/delivery/content-evidence/copy/evidence/{RECOVERY_COPY_ID}_v0.5.0.json"
+    f"docs/delivery/content-evidence/copy/evidence/{RECOVERY_COPY_ID}_v0.6.0.json"
 )
-RECOVERY_COPY_ARTIFACT_SHA256 = "9404a53c6027b399636861a44e156c953db47eafb49a177773b8f7529cdbc3ec"
-RECOVERY_COPY_CANDIDATE_SHA256 = "8880f15a15d0892a7c00c10260f6446f7f09cf714ff43eb399c4ed355bba2d78"
-RECOVERY_COPY_RECEIPTS_SHA256 = "9fee35fb4778fbd28a0cda6c2bf053a33bd3ce035c1a07a58510a82b6bb5bb1e"
+RECOVERY_COPY_ARTIFACT_SHA256 = "c4cd24d3951dacf3c16e6693d70c4dbac08928b74da4e4cf65307f7ac5349496"
+RECOVERY_COPY_CANDIDATE_SHA256 = "94d80d884ae9cf03b69238c5bd2e49371f167c8a9495d10c3841e09c76b474cf"
+RECOVERY_COPY_RECEIPTS_SHA256 = "6a2264d8ccc7d86a9ca4b73a3bfda6f43f6e52f1b4ec2a4adbd481cb385cd74e"
 RECOVERY_COPY_OWNER_RECEIPT_IDS = frozenset(
     {
-        "fe574f55-de00-4f18-b8d0-b2c120cb8ab6",
-        "4cf30c25-e594-48d3-83cd-c2b06920e256",
-        "e8d138a3-59df-474b-b9ce-f844ae52f654",
-        "a3711ffd-bed5-4b49-bbe9-0f0f71263e7c",
-        "1271b9b3-a12a-41fc-a850-8ddc47be0950",
+        "82ddbd60-d5a2-41e6-9b32-efa9b5081a80",
+        "affeed4a-48d8-4c7f-9be4-32e3c193b553",
+        "e918a57a-5f13-4955-a8a9-efa2a0603c4d",
+        "eef6e826-b3a2-474e-a3c3-cdfa952f9a0a",
+        "0d7cb042-6a13-4b19-a4bd-47e77325ee1a",
     }
 )
-RECOVERY_COPY_TECHNICAL_RECEIPT_ID = "fefbe52b-7e44-4230-9d96-6034d8e680f3"
-RECOVERY_COPY_TECHNICAL_RECEIPT_SHA256 = "3149fba6ee4f2f3a1cd7dcbe373726d9bfa73ef85ea3f02e3944f85d476e1a99"
+RECOVERY_COPY_TECHNICAL_RECEIPT_ID = "80052035-b52e-4597-8d26-575ae3250a01"
+RECOVERY_COPY_TECHNICAL_RECEIPT_SHA256 = "e8d6cb8d1f75342162a66acb4c2f84a9ad4b06db34f9120acc44f3caff5c736a"
 EXPECTED_GOVERNING_IDS = frozenset(
     {
         "NORTH_STAR_AND_MVP",
@@ -498,7 +498,7 @@ def validate_recovery_browser_copy(
             return "Recovery browser copy route must bind the one current approval file and digest"
 
         evidence = json.loads(data)
-        if evidence["version"] != "0.5.0":
+        if evidence["version"] != "0.6.0":
             return "Recovery browser copy approval version differs from the routed successor"
 
         if evidence["development_approval"] != {

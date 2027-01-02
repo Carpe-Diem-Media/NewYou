@@ -290,6 +290,10 @@ def validate_development(root: Path, packet: dict) -> list[str]:
                     "PLATFORM_PRODUCT_LAW": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
                     "PRODUCT_DECISIONS": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
                 }),
+                ("1.23.0", {
+                    "PLATFORM_PRODUCT_LAW": "77611277d3a79bfdddd0d789e3d0cd501389e1aa248dc3a752308fd0e98d0528",
+                    "PRODUCT_DECISIONS": "494e8d098ccc9a5f44e75c1788ad763768dfaa6e5edf7cdf89da8c6ea0ef9742",
+                }),
             ):
                 path = prior_authority["repository_path"].replace("v1.15.0", "v" + version)
                 successor_bytes = load_artifact({"path": path, "sha256": digests[document["document_id"]]})

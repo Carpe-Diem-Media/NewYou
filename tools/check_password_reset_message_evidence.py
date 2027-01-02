@@ -115,6 +115,16 @@ EXPECTED_PROMOTED_GOVERNANCE = {
 }
 EXPECTED_CURRENT_GOVERNANCE = {
     "PLATFORM_PRODUCT_LAW": {
+        "repository_path": "docs/governance/product/00_PLATFORM_v1.23.0.md",
+        "sha256": "77611277d3a79bfdddd0d789e3d0cd501389e1aa248dc3a752308fd0e98d0528", "semver": "1.23.0",
+    },
+    "PRODUCT_DECISIONS": {
+        "repository_path": "docs/governance/product/01_DECISIONS_v1.23.0.md",
+        "sha256": "494e8d098ccc9a5f44e75c1788ad763768dfaa6e5edf7cdf89da8c6ea0ef9742", "semver": "1.23.0",
+    },
+}
+EXPECTED_V1_22_GOVERNANCE = {
+    "PLATFORM_PRODUCT_LAW": {
         "repository_path": "docs/governance/product/00_PLATFORM_v1.22.0.md",
         "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a", "semver": "1.22.0",
     },
@@ -1261,6 +1271,17 @@ def validate_development(root: Path) -> dict[str, Any]:
         previous = safe_source_path(root, prior["repository_path"], findings)
         successor = safe_source_path(root, current["repository_path"], findings)
         immediate_predecessor = safe_source_path(root, current_predecessor["repository_path"], findings)
+        v1_22 = EXPECTED_V1_22_GOVERNANCE[document_id]
+        v1_22_path = safe_source_path(root, v1_22["repository_path"], findings)
+        if v1_22_path:
+            record(sha256(v1_22_path.read_bytes()) == v1_22["sha256"], "Product v1.22.0 digest mismatch", findings)
+            historical = v1_22_path.read_text(encoding="utf-8")
+            record(
+                f"**Predecessor:** `{current_predecessor['repository_path']}`" in historical
+                and "**SemVer transition:** `v1.21.0 → v1.22.0`" in historical,
+                "historical Product authority lineage mismatch: v1.22.0",
+                findings,
+            )
         if previous:
             record(sha256(previous.read_bytes()) == prior["sha256"], "prior Product authority digest mismatch", findings)
         if immediate_predecessor:
@@ -1320,8 +1341,8 @@ def validate_development(root: Path) -> dict[str, Any]:
         if successor:
             text = successor.read_text(encoding="utf-8")
             record(
-                f"**Predecessor:** `{current_predecessor['repository_path']}`" in text
-                and f"**SemVer transition:** `v1.21.0 → v1.22.0`" in text,
+                f"**Predecessor:** `{v1_22['repository_path']}`" in text
+                and "**SemVer transition:** `v1.22.0 → v1.23.0`" in text,
                 "current Product authority lineage mismatch",
                 findings,
             )

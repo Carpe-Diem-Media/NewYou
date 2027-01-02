@@ -314,9 +314,9 @@
     },
     {
       "document_id": "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED",
-      "canonical_filename": "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json",
-      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json",
-      "sha256": "9404a53c6027b399636861a44e156c953db47eafb49a177773b8f7529cdbc3ec",
+      "canonical_filename": "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.6.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.6.0.json",
+      "sha256": "c4cd24d3951dacf3c16e6693d70c4dbac08928b74da4e4cf65307f7ac5349496",
       "contract_type": "content_evidence",
       "status": "OWNER_APPROVED_BOUNDED_NONPRODUCTION_BROWSER_COPY; NO_IMPLEMENTATION_OR_RELEASE_AUTHORITY"
     },
@@ -501,6 +501,14 @@
       "repository_path": "docs/delivery/proof/fp-008/STUDIO_LESSON_DRAFT_PROOF_v0.1.0.md",
       "sha256": "372db8fc88714ae1f4a0d37ea433c1704d8b083942bf9d2bcdab87ae30346422",
       "contract_type": "proof"
+    },
+    {
+      "document_id": "FP003_VS05_T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM",
+      "canonical_filename": "FP-003-VS-05-T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-003/FP-003-VS-05-T01_EXPLICIT_PROFILE_CHOICE_ADDENDUM_v0.1.0.md",
+      "sha256": "d0ace4baa6456d435a04f476f27c7ae33920c4ebf7a25562e0a451a024750267",
+      "contract_type": "feature_contract",
+      "status": "OWNER_CONFIRMED_PRODUCT_SCOPE; VERIFIED_CANONICAL_INTEGRATION_REQUIRED; NO_IMPLEMENTATION_OR_RELEASE_AUTHORITY"
     }
   ]
 }
