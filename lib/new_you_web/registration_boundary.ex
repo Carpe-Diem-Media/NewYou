@@ -111,6 +111,34 @@ defmodule NewYouWeb.RegistrationBoundary do
     def call(%{path_info: ["participant-external" | _]} = conn, opts),
       do: protected_live_request(conn, opts, "/participant-external")
 
+    # No raw Health fixture payload reaches Router, framework logging or
+    # request-stop diagnostics. Accept exact original methods and bounded
+    # urlencoded form transport only, without query parameters or prefetch.
+    def call(%{path_info: ["health-fixture" | _]} = conn, opts) do
+      nonce = Base.encode64(:crypto.strong_rand_bytes(18))
+
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> Plug.Conn.put_resp_header(
+          "content-security-policy",
+          "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'nonce-#{nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        |> Plug.Conn.assign(:fixture_script_nonce, nonce)
+
+      response = health_fixture_response(conn, opts)
+
+      # The adapter has already sent the real response; remove its projection
+      # from request-stop metadata, including response body and opaque intents.
+      %{
+        scrub_support_response(response)
+        | request_path: "/health-fixture",
+          path_info: ["health-fixture"],
+          resp_body: ""
+      }
+    end
+
     def call(%{path_info: ["temperament" | _]} = conn, opts),
       do: protected_form(conn, opts, "/temperament", 1_000_000)
   end
@@ -118,6 +146,56 @@ defmodule NewYouWeb.RegistrationBoundary do
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
   if Mix.env() == :test do
+    defp health_fixture_response(conn, opts) do
+      case Plug.Conn.read_body(conn, length: 4096) do
+        {:ok, body, conn} -> dispatch_health_fixture(conn, opts, body)
+        {:more, _, conn} -> fail_closed_response(conn, 413)
+        {:error, _} -> fail_closed_response(conn, 400)
+      end
+    end
+
+    defp dispatch_health_fixture(conn, opts, body) do
+      if health_fixture_path?(conn) and health_fixture_method?(conn, body) do
+        NewYou.Repo.without_query_telemetry(fn ->
+          parse_and_dispatch(conn, opts,
+            parsers: [:urlencoded],
+            body_reader: {__MODULE__, :declaration_body, [body]}
+          )
+        end)
+      else
+        fail_closed_response(conn, 404)
+      end
+    end
+
+    defp health_fixture_path?(conn) do
+      conn.request_path in ["/health-fixture/en", "/health-fixture/af"] and
+        conn.query_string == "" and
+        Enum.all?(~w(purpose sec-purpose x-moz), &(Plug.Conn.get_req_header(conn, &1) == []))
+    end
+
+    defp health_fixture_method?(%{method: "GET"}, ""), do: true
+
+    defp health_fixture_method?(%{method: "POST"} = conn, body) do
+      health_fixture_form_keys?(body) and
+        Enum.any?(Plug.Conn.get_req_header(conn, "content-type"), fn type ->
+          match?(
+            {:ok, "application", "x-www-form-urlencoded", _},
+            Plug.Conn.Utils.media_type(type)
+          )
+        end)
+    end
+
+    defp health_fixture_method?(_, _), do: false
+
+    # Reject duplicate/overridden or extra transport fields before
+    # Plug.MethodOverride or parser normalization can change their meaning.
+    defp health_fixture_form_keys?(body) do
+      keys = Enum.map(URI.query_decoder(body), &elem(&1, 0))
+      Enum.sort(keys) in [~w(_csrf_token intent), ~w(_csrf_token intent value)]
+    rescue
+      ArgumentError -> false
+    end
+
     defp protected_live_request(conn, opts, path) do
       conn =
         conn
@@ -490,6 +568,24 @@ defmodule NewYouWeb.RegistrationBoundary do
       |> dispatch_browser_request(
         if(method == "GET", do: :index, else: :submit),
         NewYouWeb.MethodologyController
+      )
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: method,
+             request_path: "/health-fixture/" <> locale,
+             query_string: ""
+           } =
+             conn,
+           _
+         )
+         when locale in ["en", "af"] and method in ["GET", "POST"] do
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> dispatch_browser_request(
+        if(method == "GET", do: :show, else: :submit),
+        NewYouWeb.HealthFixtureController
       )
     end
 

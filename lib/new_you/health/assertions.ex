@@ -50,6 +50,26 @@ defmodule NewYou.Health.Assertions do
       end)
     end
 
+    def intake_fixture_context(credentials, purchase) do
+      authorized(credentials, purchase, fn source ->
+        with {:ok, records} <- intake_rows(source) do
+          %{source: source, participation: IntakeCatalogue.project(records)}
+        end
+      end)
+    end
+
+    def record_bound_intake(credentials, purchase, expected, input)
+        when is_map(expected) and map_size(expected) == 4 do
+      with {:ok, input} <- validate_intake(input) do
+        authorized(credentials, purchase, fn
+          ^expected -> record_locked(expected, input)
+          _ -> @unavailable
+        end)
+      end
+    end
+
+    def record_bound_intake(_, _, _, _), do: @unavailable
+
     defp authorized(credentials, purchase, operation) do
       run = fn -> apply_locked(credentials, purchase, operation) end
 
