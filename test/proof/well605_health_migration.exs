@@ -9,11 +9,34 @@ import NewYou.Proof.DeclarationFixtures, only: [with_source: 2]
 :test = Mix.env()
 System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 :ok = NewYou.LocalConfig.verify_disposable_test!(NewYou.LocalConfig.repo(:test))
-Mix.Task.run("ecto.migrate", ["--to", "20261230044322", "--quiet"])
-Mix.Task.run("app.start")
 version = 20_270_102_052_108
 
+versions =
+  Path.wildcard("priv/repo/migrations/*.exs")
+  |> Enum.map(fn file ->
+    file |> Path.basename() |> String.split("_", parts: 2) |> hd() |> String.to_integer()
+  end)
+  |> Enum.sort()
+
+true = version in versions
+^versions = Enum.uniq(versions)
+prefix = Enum.filter(versions, &(&1 < version))
+predecessor = List.last(prefix)
+true = is_integer(predecessor)
+expected = prefix ++ [version]
+
+Mix.Task.run("ecto.migrate", ["--to", Integer.to_string(predecessor), "--quiet"])
+Mix.Task.run("app.start")
+
 Sandbox.unboxed_run(Repo, fn ->
+  applied = fn ->
+    Repo.query!("SELECT version FROM schema_migrations ORDER BY version").rows
+    |> List.flatten()
+  end
+
+  # Establish the exact checked-in predecessor prefix, including any newly
+  # landed earlier migration, before proving only the W605 transition.
+  ^prefix = applied.()
   # Seed predecessor-schema synthetic state only; the current Resource has
   # the additional field, so historical setup cannot use its future shape.
   subject = Ecto.UUID.dump!(Ecto.UUID.generate())
@@ -32,6 +55,7 @@ Sandbox.unboxed_run(Repo, fn ->
 
   prior = before.()
   [^version] = Ecto.Migrator.run(Repo, :up, to: version, log: false)
+  ^expected = applied.()
   ^prior = before.()
 
   [["unset"]] =
@@ -42,9 +66,11 @@ Sandbox.unboxed_run(Repo, fn ->
 
   [[0]] = Repo.query!("SELECT count(*) FROM health_assertions").rows
   :ok = Ecto.Migrator.down(Repo, version, Well605NativeHealthAssertions, log: false)
+  ^prefix = applied.()
   ^prior = before.()
   [[nil]] = Repo.query!("SELECT to_regclass('health_assertions')").rows
   [^version] = Ecto.Migrator.run(Repo, :up, to: version, log: false)
+  ^expected = applied.()
   ^prior = before.()
 end)
 
