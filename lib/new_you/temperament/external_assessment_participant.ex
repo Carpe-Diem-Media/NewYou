@@ -109,6 +109,87 @@ if Mix.env() == :test do
 
     defp matching_receipt?(_, _, _, _), do: false
 
+    @doc """
+    Verify the explicit synthetic TEST warning fixture proof only for its exact
+    current registered recipient/source. All fields are bounded before HMAC;
+    the owning warning transaction must still match the actual attempt, right,
+    claim, publication, Identity, Privacy and current due interval.
+    """
+    @spec warning_authority(term()) :: {:ok, map()} | {:error, :unavailable}
+    def warning_authority(
+          %NewYou.Proof.PlanPaymentObservation{
+            fields:
+              %{
+                scope: :external_assessment_warning,
+                attempt_id: id,
+                claim_id: claim,
+                warning_at_us: warning,
+                deadline_us: deadline,
+                recipient_receipt: %{recipient_id: recipient} = entry
+              } = fields
+          } = evidence
+        )
+        when map_size(fields) == 6 and is_integer(warning) and is_integer(deadline) and
+               warning >= 0 and warning <= 253_402_300_799_999_999 and
+               deadline >= 0 and deadline <= 253_402_300_799_999_999 and
+               deadline - warning == 172_800_000_000 do
+      with true <- uuid?(id) and (is_nil(claim) or uuid?(claim)),
+           true <- valid?(entry, recipient),
+           {:ok, ^entry} <- receipt(recipient),
+           {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
+        {:ok, fields}
+      else
+        _ -> @denied
+      end
+    end
+
+    def warning_authority(_), do: @denied
+
+    @doc "Match a verified warning proof to the actual locked original attempt and right."
+    @spec warning_matches?(term(), term(), term(), term()) :: boolean()
+    def warning_matches?(
+          %{
+            attempt_id: id,
+            claim_id: claim,
+            warning_at_us: warning,
+            deadline_us: deadline,
+            recipient_receipt: %{
+              recipient_id: recipient,
+              purchase_id: purchase,
+              payment_id: payment,
+              right_id: credit,
+              author_id: author,
+              binding: binding,
+              locale: locale
+            }
+          },
+          %{
+            id: id,
+            claim_id: claim,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            right_id: credit,
+            author_id: author,
+            candidate_id: candidate,
+            locale: locale,
+            warning_at: %DateTime{} = warning_at,
+            deadline: %DateTime{} = deadline_at
+          },
+          %{id: candidate} = binding,
+          %{
+            id: credit,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            payment_id: payment,
+            claim_id: claim
+          }
+        ) do
+      DateTime.to_unix(warning_at, :microsecond) == warning and
+        DateTime.to_unix(deadline_at, :microsecond) == deadline
+    end
+
+    def warning_matches?(_, _, _, _), do: false
+
     @doc "Check an actual persisted attempt and locked right refer to the identical original source."
     @spec same_attempt_right?(term(), term()) :: boolean()
     def same_attempt_right?(

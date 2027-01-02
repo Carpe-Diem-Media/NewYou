@@ -612,6 +612,42 @@ if Mix.env() == :test do
       end
     end
 
+    # The external warning has no generic id-only worker entry. Its signed
+    # bounded fixture authority is checked before source locks and again under
+    # the actual current owner/receipt/claim and clock. It returns no answers.
+    @doc false
+    def external_warning_post_locked(evidence) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt),
+           {:ok, fields} <- ExternalAssessmentParticipant.warning_authority(evidence),
+           {:ok, row, binding, at, right} <- locked_source(fields.attempt_id, {:external, :post}),
+           true <- external_warning_open?(row, at, right),
+           true <- ExternalAssessmentParticipant.warning_matches?(fields, row, binding, right),
+           {:ok, ^fields} <- ExternalAssessmentParticipant.warning_authority(evidence) do
+        {:ok, Map.take(row, [:id, :locale, :deadline])}
+      else
+        _ -> @denied
+      end
+    end
+
+    # Reading the same committed receipt remains currently eligible after a
+    # first valid claim, but never reuses stale posting authority.
+    @doc false
+    def external_warning_read_locked(credentials, id) do
+      with true <-
+             Ash.DataLayer.in_transaction?(Attempt) and uuid?(id) and credentials?(credentials),
+           {:ok, row, _, at, right} <- locked_source(id, {:external, {:inbox, credentials}}),
+           true <- external_warning_open?(row, at, right) do
+        {:ok, Map.take(row, [:id, :locale, :deadline])}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_warning_open?(row, at, right),
+      do:
+        open?(row, at) and right.claim_id == row.claim_id and
+          not DateTime.before?(at, row.warning_at)
+
     defp warning_access?(:post), do: true
     defp warning_access?({:inbox, credentials}), do: credentials?(credentials)
     defp warning_access?(_), do: false

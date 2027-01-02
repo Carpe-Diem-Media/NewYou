@@ -3,6 +3,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
 
   alias NewYou.{Commerce, Communications, Identity, Temperament}
   alias NewYou.Commerce.PaidFixtureBundle
+  alias NewYou.Communications.AssessmentReminder
   alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
@@ -24,7 +25,7 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   import NewYou.ExternalInterpretationFixtures
 
   import NewYou.Proof.DeclarationFixtures,
-    only: [rows: 2, contend: 2, contend_at_commit: 2, contend_at_commit: 3]
+    only: [rows: 2, contend: 2, contend: 3, contend_at_commit: 2, contend_at_commit: 3]
 
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
 
@@ -1454,6 +1455,285 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     end
   end
 
+  @tag timeout: 420_000
+  test "WELL-621 physical external delivery before commit rolls back and first fresh owner recovers" do
+    fixture("en", 2, fn f, paid, _, binding, entry, right ->
+      context = external_delivery_restart_context(f, paid.recipient, binding, entry, right)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_delivery_restart(context, "before")
+
+      assert_external_delivery_pending(context)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_delivery_restart(context, "recover")
+
+      assert [availability] = warning_delivery_availabilities(context)
+      committed = external_delivery_committed(context, availability.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_delivery_restart(context, "retry", availability.id)
+
+      assert external_delivery_committed(context, availability.id) == committed
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_delivery_restart(context, "deny_current", availability.id)
+
+      assert_external_delivery_retained(context, committed)
+      assert warning_delivery_availabilities(context) == [committed.availability]
+      assert rows(Attempt, context.p) == [committed.row]
+      assert_external_delivery_original(context)
+    end)
+  end
+
+  @tag timeout: 720_000
+  test "WELL-621 physical external lost ACK after commit preserves consumption and current denial" do
+    external_dispute_fixture("af", 2, fn f, p, binding, entry, right ->
+      context = external_delivery_restart_context(f, p, binding, entry, right)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_delivery_restart(context, "after")
+
+      [availability] = warning_delivery_availabilities(context)
+      id = availability.id
+      committed = external_delivery_committed(context, id)
+      assert_external_delivery_retries(context, committed, id)
+      assert_external_delivery_restriction(context, committed, id)
+      assert_external_delivery_withdrawal(f, context, committed, id)
+    end)
+  end
+
+  defp external_delivery_restart_context(f, p, binding, entry, right) do
+    attempt = complete_external_result(p, binding, entry, entry.locale, 2)
+    raw = result(attempt)
+    {item, reviews} = external_interpretation_review(f, binding)
+    approve_external_interpretation(f, item, reviews)
+    assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+    report = stored_external_report(raw.id)
+    held = reload(right)
+    operation = uuid()
+    authority = proof(external_delivery_fields(p, attempt, binding, raw, report, held, operation))
+
+    context = %{
+      p: p,
+      attempt: attempt,
+      raw: raw,
+      item: item,
+      report: report,
+      right: held,
+      row: Ash.get!(Attempt, attempt.id, authorize?: false),
+      operation: operation,
+      authority: authority,
+      source: Application.fetch_env!(:new_you, @source),
+      entry: entry,
+      cutoff: raw.accepted_at,
+      other_rights: Enum.reject(rows(PlanRight, p), &(&1.component == :assessment))
+    }
+
+    assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+    assert context.row.claim_id == held.claim_id
+    assert_external_delivery_pending(context)
+    context
+  end
+
+  defp external_delivery_restart(context, cut, delivery \\ nil) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well621_external_delivery_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        id: context.attempt.id,
+        cut: cut,
+        operation: context.operation,
+        delivery_ref: delivery,
+        credentials: Map.take(context.p.credentials, [:session_id, :token]),
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: context.source,
+        recipient_receipt: context.entry,
+        authority: %{
+          fields: context.authority.fields,
+          signature: Base.encode64(context.authority.signature)
+        }
+      })
+
+    assert byte_size(payload) < 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
+  defp assert_external_delivery_pending(context) do
+    assert rows(Attempt, context.p) == [context.row]
+    assert reload(context.right) == context.right
+    assert warning_delivery_availabilities(context) == []
+    assert delivery_history(context.p.account_id) == []
+    assert external_report_history(context.p).status == :none
+    assert external_delivery_annual(context.p) == :none
+    assert_external_delivery_original(context)
+  end
+
+  defp assert_external_delivery_original(context) do
+    assert result(context.attempt) == context.raw
+    assert stored_external_report(context.raw.id) == context.report
+    assert_external_delivery_financial(context)
+  end
+
+  defp assert_external_delivery_financial(context) do
+    assert Enum.reject(rows(PlanRight, context.p), &(&1.component == :assessment)) ==
+             context.other_rights
+
+    assert Ash.get!(Commerce.AssessmentAdmission, context.row.purchase_id, authorize?: false).ordinary_refund_cutoff_at ==
+             context.cutoff
+  end
+
+  defp external_delivery_committed(context, id) do
+    assert [availability] = warning_delivery_availabilities(context)
+    assert [history] = delivery_history(context.p.account_id)
+    assert [row] = rows(Attempt, context.p)
+    right = reload(context.right)
+    assert_external_delivery_committed_facts(context, id, availability, history, row, right)
+    assert_external_delivery_original(context)
+
+    assert {:ok, projection} =
+             Temperament.read_external_delivered_report(context.p.credentials, id)
+
+    assert projection.state == :available and projection.delivery_ref == id
+
+    assert projection.sections == context.report.sections and
+             projection.report_ref == context.report.id
+
+    assert projection.successful_at == history.successful_at
+    annual = external_delivery_annual(context.p)
+    assert annual.delivered_at == history.successful_at
+
+    %{
+      availability: availability,
+      history: history,
+      row: row,
+      right: right,
+      projection: projection,
+      annual: annual
+    }
+  end
+
+  defp assert_external_delivery_committed_facts(context, id, availability, history, row, right) do
+    assert availability.id == id and availability.report_id == context.report.id
+    assert availability.operation_id == context.operation
+    assert history.id == id and history.successful_at == availability.successful_at
+    assert history.retention_class == :synthetic_minimum_history
+    assert history.right_id == context.right.id and history.claim_id == context.right.claim_id
+
+    assert history.purchase_id == context.row.purchase_id and
+             history.recipient_id == context.p.account_id
+
+    assert history.authority_receipt_digest == availability.authority_receipt_digest
+    assert row.state == :delivered and row.delivery_id == id
+    assert row.accepted_at == context.row.accepted_at and row.claim_id == context.right.claim_id
+
+    assert right.state == :consumed and right.id == context.right.id and
+             right.claim_id == context.right.claim_id
+
+    assert right.consumed_delivery_id == id and right.consumed_at == history.successful_at
+  end
+
+  defp assert_external_delivery_retries(context, committed, id) do
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(context, "retry", id)
+
+    assert external_delivery_committed(context, id) == committed
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(%{context | p: verified_party()}, "deny_current", id)
+
+    assert external_delivery_committed(context, id) == committed
+
+    for cut <- ["deny_source", "deny_recipient"] do
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_delivery_restart(context, cut, id)
+
+      assert external_delivery_committed(context, id) == committed
+    end
+
+    assert {:ok, :checked} =
+             Ash.transact(Attempt, fn ->
+               assert @denied =
+                        Temperament.read_external_delivered_report(context.p.credentials, id)
+
+               :checked
+             end)
+
+    assert external_delivery_committed(context, id) == committed
+  end
+
+  defp assert_external_delivery_restriction(context, committed, id) do
+    payment = Ash.get!(Commerce.VerifiedPayment, context.right.payment_id, authorize?: false)
+    provider_id = NewYou.Commerce.OfferFixtures.large_provider_id()
+
+    assert {:ok, dispute} =
+             Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(context, "deny_current", id)
+
+    assert_external_delivery_retained(context, committed)
+    assert warning_delivery_availabilities(context) == [committed.availability]
+    qualify_delivery_dispute(dispute, payment, provider_id, :restored)
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(context, "retry", id)
+
+    assert external_delivery_committed(context, id) == committed
+  end
+
+  defp external_delivery_annual(p) do
+    assert {:ok, {:ok, evidence}} =
+             Ash.transact(Attempt, fn ->
+               Temperament.latest_paid_assessment_delivery(p.account_id)
+             end)
+
+    evidence
+  end
+
+  defp assert_external_delivery_retained(context, committed) do
+    assert delivery_history(context.p.account_id) == [committed.history]
+    assert external_delivery_annual(context.p) == committed.annual
+    assert reload(context.right) == committed.right
+    assert_external_delivery_financial(context)
+  end
+
+  defp assert_external_delivery_withdrawal(f, context, committed, id) do
+    assert {:ok, :withdrawn} =
+             AssessmentInterpretations.withdraw_external(
+               f.publisher,
+               context.item.id,
+               context.item.digest
+             )
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(context, "deny_current", id)
+
+    assert_external_delivery_retained(context, committed)
+    assert warning_delivery_availabilities(context) == [committed.availability]
+    assert_external_delivery_original(context)
+
+    assert :ok =
+             SyntheticSuppression.withdraw_attempts(
+               proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+             )
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             external_delivery_restart(context, "deny_current", id)
+
+    assert rows(Attempt, context.p) == [] and warning_delivery_availabilities(context) == []
+    assert is_nil(result(context.attempt)) and is_nil(stored_external_report(context.raw.id))
+    assert_external_delivery_retained(context, committed)
+  end
+
   test "WELL-621 revoked recipient session denies both historical read and exact replay" do
     fixture("en", fn f, paid, _, binding, entry, right ->
       p = paid.recipient
@@ -1678,10 +1958,12 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     end
   end
 
-  defp external_dispute_fixture(run) do
+  defp external_dispute_fixture(run), do: external_dispute_fixture("en", 1, run)
+
+  defp external_dispute_fixture(locale, count, run) do
     P805.with_credential_fixture(fn ->
       f = with_publisher(parties())
-      {subject, _} = external_fixture(1)
+      {subject, _} = external_fixture(count)
       register(subject, f.author.id)
       binding = approved(f, subject)
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
@@ -1702,8 +1984,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
         author_id: f.author.id,
         binding: binding,
         method_pin: pin,
-        locale: "en",
-        source_digest: method.locale_digests["en"]
+        locale: locale,
+        source_digest: method.locale_digests[locale]
       }
 
       run.(f, p, binding, entry, right)
@@ -2695,6 +2977,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     assert %{ordinary_refund_cutoff_at: nil} =
              Ash.get!(NewYou.Commerce.AssessmentAdmission, entry.purchase_id, authorize?: false)
 
+    assert_warning_no_native_delivery(p, entry)
+
     ids = Enum.map(rows(Attempt, p), & &1.id)
 
     refute NewYou.Temperament.AssessmentResult
@@ -2961,6 +3245,840 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
 
     assert reload(context.right) == context.right
     assert is_nil(cutoff(context.paid)) and is_nil(result(context.a))
+  end
+
+  for locale <- ~w(en af) do
+    test "WELL-626 exact due warning proof and current same attempt while claimed (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+        [row] = rows(Attempt, p)
+        fields = warning_fields(row, entry)
+        signed = proof(fields)
+        before_right = right_revision(right)
+        foreign = verified_party()
+
+        at_warning(row, -1, fn ->
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+          assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+          assert is_nil(warning_receipt(a.id))
+        end)
+
+        at_warning(row, 0, fn ->
+          assert @denied = Communications.execute_assessment_warning(a.id)
+
+          for invalid <- [
+                proof(Map.put(fields, :unexpected, true)),
+                proof(%{fields | scope: :assessment_technical_failure}),
+                proof(%{fields | attempt_id: uuid()}),
+                proof(%{fields | claim_id: uuid()}),
+                proof(%{fields | warning_at_us: fields.warning_at_us - 1}),
+                proof(%{fields | deadline_us: fields.deadline_us + 1}),
+                proof(%{fields | warning_at_us: -1, deadline_us: 172_800_000_000 - 1}),
+                proof(%{
+                  fields
+                  | warning_at_us: 253_402_300_799_999_999,
+                    deadline_us: 253_402_300_799_999_999 + 172_800_000_000
+                }),
+                proof(put_in(fields.recipient_receipt.right_id, uuid())),
+                proof(put_in(fields.recipient_receipt.binding.digest, String.duplicate("f", 64))),
+                proof(
+                  put_in(fields.recipient_receipt.source_digest, String.duplicate("f", 4096))
+                ),
+                proof(put_in(fields.recipient_receipt.locale, opposite(locale))),
+                %{signed | signature: <<0::256>>},
+                %{fields: fields}
+              ] do
+            assert @denied = Communications.execute_external_assessment_warning(invalid)
+            assert is_nil(warning_receipt(a.id))
+          end
+
+          assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+          assert %{outcome: :posted} = warning_receipt(a.id)
+          receipt_version = warning_receipt_revision(a.id)
+          assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+          assert warning_receipt_revision(a.id) == receipt_version
+          assert {:ok, message} = Communications.external_assessment_warning(p.credentials, a.id)
+          assert message == exact_warning_copy(locale, row.deadline)
+          assert @denied = Communications.external_assessment_warning(foreign.credentials, a.id)
+          assert @denied = Communications.assessment_warning(p.credentials, a.id)
+          assert reload(right) == right and right_revision(right) == before_right
+          assert [^row] = rows(Attempt, p)
+
+          assert {:ok, _} = save_external(p, a, 0, "o1")
+          [claimed] = rows(Attempt, p)
+          held = reload(right)
+          held_version = right_revision(right)
+          assert held.claim_id == claimed.claim_id and is_binary(held.claim_id)
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+
+          assert {:ok, :posted} =
+                   Communications.execute_external_assessment_warning(
+                     proof(warning_fields(claimed, entry))
+                   )
+
+          assert warning_receipt_revision(a.id) == receipt_version
+          assert {:ok, ^message} = Communications.external_assessment_warning(p.credentials, a.id)
+          assert reload(right) == held and right_revision(right) == held_version
+          assert [^claimed] = rows(Attempt, p)
+
+          at_attempt(a, 0, fn ->
+            assert @denied =
+                     Communications.execute_external_assessment_warning(
+                       proof(warning_fields(claimed, entry))
+                     )
+
+            assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+          end)
+
+          assert warning_receipt_revision(a.id) == receipt_version
+          assert reload(right) == held and right_revision(right) == held_version
+          assert [^claimed] = rows(Attempt, p)
+        end)
+
+        assert_no_delivery(p, entry)
+      end)
+    end
+
+    test "WELL-626 committed-only warning read and exact rollback/lost ACK (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, locale, uuid())
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+        version = right_revision(right)
+
+        at_warning(row, 0, fn ->
+          P805.with_rejected_insert("communications_assessment_reminders", fn reached? ->
+            assert @denied = Communications.execute_external_assessment_warning(signed)
+            assert reached?.()
+          end)
+
+          assert is_nil(warning_receipt(a.id))
+
+          assert {:error, _} =
+                   Ash.transact(AssessmentReminder, fn ->
+                     assert {:ok, :posted} =
+                              Communications.execute_external_assessment_warning(signed)
+
+                     assert %{outcome: :posted} = warning_receipt(a.id)
+
+                     assert @denied =
+                              Communications.external_assessment_warning(p.credentials, a.id)
+
+                     Ash.DataLayer.rollback(AssessmentReminder, :abort_external_warning)
+                   end)
+
+          assert is_nil(warning_receipt(a.id))
+        end)
+
+        first =
+          P805.independent_fixture_task(fn ->
+            at_warning(row, 0, fn ->
+              assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+              :discarded_warning_ack
+            end)
+          end)
+
+        assert :discarded_warning_ack = Task.await(first, 15_000)
+        receipt_version = warning_receipt_revision(a.id)
+
+        assert {:ok, message} =
+                 P805.independent_fixture_task(fn ->
+                   at_warning(row, 1, fn ->
+                     assert {:ok, :posted} =
+                              Communications.execute_external_assessment_warning(signed)
+
+                     Communications.external_assessment_warning(p.credentials, a.id)
+                   end)
+                 end)
+                 |> Task.await(15_000)
+
+        assert message == exact_warning_copy(locale, row.deadline)
+        assert warning_receipt_revision(a.id) == receipt_version
+        assert reload(right) == right and right_revision(right) == version
+        assert [^row] = rows(Attempt, p)
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  for order <- [:post_first, :claim_first] do
+    test "WELL-626 independent original warning/claim order #{order}" do
+      order = unquote(order)
+
+      fixture("en", fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+
+        post = fn ->
+          at_warning(row, 0, fn -> Communications.execute_external_assessment_warning(signed) end)
+        end
+
+        save = fn -> at_warning(row, 0, fn -> save_external(p, a, 0, "o1") end) end
+
+        assert_warning_claim_order(order, post, save, a)
+        [claimed] = rows(Attempt, p)
+        held = reload(right)
+        assert is_binary(held.claim_id) and held.claim_id == claimed.claim_id
+        version = right_revision(right)
+
+        at_warning(row, 1, fn ->
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+
+          assert {:ok, :posted} =
+                   Communications.execute_external_assessment_warning(
+                     proof(warning_fields(claimed, entry))
+                   )
+
+          assert {:ok, message} = Communications.external_assessment_warning(p.credentials, a.id)
+          assert message == exact_warning_copy("en", row.deadline)
+        end)
+
+        assert %{outcome: :posted} = warning_receipt(a.id)
+        assert reload(right) == held and right_revision(right) == version
+        assert [^claimed] = rows(Attempt, p)
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp assert_warning_claim_order(:post_first, post, save, a) do
+    assert {{:ok, :posted}, {:ok, %{revision: 1}}} = contend(post, save)
+    assert %{outcome: :posted} = warning_receipt(a.id)
+  end
+
+  defp assert_warning_claim_order(:claim_first, post, save, a) do
+    assert {{:ok, %{revision: 1}}, @denied} = contend(save, post)
+    assert is_nil(warning_receipt(a.id))
+  end
+
+  for order <- [:post_first, :expiry_first] do
+    test "WELL-626 independent warning versus exact ordinary expiry #{order}" do
+      order = unquote(order)
+
+      fixture("af", fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "af", uuid())
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+        version = right_revision(right)
+
+        post = fn ->
+          at_attempt(a, -1, fn -> Communications.execute_external_assessment_warning(signed) end)
+        end
+
+        expire = fn ->
+          at_attempt(a, 0, fn -> Temperament.expire_external_attempt(p.credentials, a.id) end)
+        end
+
+        assert_warning_expiry_order(order, post, expire, a)
+        assert @denied = post.()
+
+        at_attempt(a, -1, fn ->
+          assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        end)
+
+        assert [%{state: :expired, deadline: deadline, claim_id: nil}] = rows(Attempt, p)
+        assert deadline == row.deadline
+        assert reload(right) == right and right_revision(right) == version
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp assert_warning_expiry_order(:post_first, post, expire, a) do
+    assert {{:ok, :posted}, {:ok, :expired}} = contend(post, expire)
+    assert %{outcome: :posted} = warning_receipt(a.id)
+  end
+
+  defp assert_warning_expiry_order(:expiry_first, post, expire, a) do
+    assert {{:ok, :expired}, @denied} = contend(expire, post)
+    assert is_nil(warning_receipt(a.id))
+  end
+
+  for order <- [:post_first, :correction_first] do
+    test "WELL-626 independent warning versus distinct payer refund commitment #{order}" do
+      order = unquote(order)
+
+      expiry_distinct_payer_fixture(fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        refund = expiry_refund(paid)
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+
+        post = fn ->
+          at_warning(row, 0, fn -> Communications.execute_external_assessment_warning(signed) end)
+        end
+
+        dispatch = fn -> Commerce.dispatch_fixture_refund(paid.payer.credentials, refund.id) end
+
+        at_warning(row, 0, fn ->
+          assert @denied =
+                   Communications.external_assessment_warning(paid.payer.credentials, a.id)
+        end)
+
+        assert_warning_correction_order(order, post, dispatch, a)
+        assert @denied = post.()
+
+        at_warning(row, 1, fn ->
+          assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        end)
+
+        assert [^row] = rows(Attempt, p)
+        assert reload(right).id == right.id and is_nil(reload(right).claim_id)
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  defp assert_warning_correction_order(:post_first, post, dispatch, a) do
+    assert {{:ok, :posted}, {:ok, %{claim_id: claim}}} = contend(post, dispatch)
+    assert is_binary(claim)
+    assert %{outcome: :posted} = warning_receipt(a.id)
+  end
+
+  defp assert_warning_correction_order(:correction_first, post, dispatch, a) do
+    assert {{:ok, %{claim_id: claim}}, @denied} =
+             contend_at_commit(expiry_refund_holder(dispatch), post)
+
+    assert is_binary(claim)
+    assert is_nil(warning_receipt(a.id))
+  end
+
+  test "WELL-626 revoked reader, missing source/receipt, suspension and withdrawal hide warning" do
+    fixture("en", fn f, paid, _, binding, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+      [row] = rows(Attempt, p)
+      signed = proof(warning_fields(row, entry))
+
+      at_warning(row, 0, fn ->
+        assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+        version = warning_receipt_revision(a.id)
+        Application.delete_env(:new_you, @registry)
+        assert @denied = Communications.execute_external_assessment_warning(signed)
+        assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        register_recipient(p, entry)
+        source_registry = Application.fetch_env!(:new_you, @source)
+        Application.delete_env(:new_you, @source)
+        assert @denied = Communications.execute_external_assessment_warning(signed)
+        assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        Application.put_env(:new_you, @source, source_registry)
+
+        assert {:ok, suspended} =
+                 Ash.update(right, %{}, action: :suspend_component, authorize?: false)
+
+        assert @denied = Communications.execute_external_assessment_warning(signed)
+        assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+
+        assert {:ok, _} =
+                 Ash.update(suspended, %{}, action: :restore_component, authorize?: false)
+
+        assert :ok = Identity.revoke_session(p.credentials)
+        assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        # The signed owner fixture does not borrow one user session. Current
+        # synthetic subject/source authority still permits an idempotent ACK.
+        assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+        account = Ash.get!(Identity.Account, p.account_id, authorize?: false)
+        assert {:ok, fresh} = Identity.PasswordSession.issue_current(account)
+        assert {:ok, _} = Communications.external_assessment_warning(fresh, a.id)
+
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+        assert @denied = Communications.execute_external_assessment_warning(signed)
+        assert @denied = Communications.external_assessment_warning(fresh, a.id)
+        assert warning_receipt_revision(a.id) == version
+      end)
+
+      assert [^row] = rows(Attempt, p)
+      assert reload(right) == right
+      assert_no_delivery(p, entry)
+    end)
+  end
+
+  test "WELL-626 current purpose erasure removes committed warning and denies old proof" do
+    fixture("af", fn _, paid, _, _, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "af", uuid())
+      [row] = rows(Attempt, p)
+      signed = proof(warning_fields(row, entry))
+
+      at_warning(row, 0, fn ->
+        assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+        assert {:ok, _} = Communications.external_assessment_warning(p.credentials, a.id)
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                 )
+
+        assert [] == rows(Attempt, p)
+        assert is_nil(warning_receipt(a.id))
+        assert @denied = Communications.execute_external_assessment_warning(signed)
+        assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+      end)
+
+      assert reload(right) == right
+    end)
+  end
+
+  for state <- [:technical_storage, :accepted_storage] do
+    test "WELL-626 inert #{state} fence hides already posted warning" do
+      state = unquote(state)
+
+      fixture("af", fn _, paid, _, binding, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "af", uuid())
+        assert {:ok, _} = save_external(p, a, 0, "o1")
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+        held = reload(right)
+
+        at_warning(row, 0, fn ->
+          assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+          assert {:ok, _} = Communications.external_assessment_warning(p.credentials, a.id)
+        end)
+
+        version = warning_receipt_revision(a.id)
+        protect_expiry_storage(state, row, binding)
+        [protected] = rows(Attempt, p)
+
+        at_warning(row, 1, fn ->
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+          assert @denied = Communications.external_assessment_warning(p.credentials, a.id)
+        end)
+
+        assert warning_receipt_revision(a.id) == version
+        assert [^protected] = rows(Attempt, p)
+        assert reload(right) == held
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  for boundary <- [:owner_lock, :receipt_write_lock] do
+    test "WELL-626 actual deadline passes during #{boundary}" do
+      boundary = unquote(boundary)
+
+      fixture("en", fn _, paid, _, _, entry, right ->
+        p = paid.recipient
+        grant_external(p, entry)
+        assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+        deadline = DateTime.add(DateTime.utc_now(), 3, :second)
+        shift_warning_deadline(a.id, deadline)
+        [row] = rows(Attempt, p)
+        signed = proof(warning_fields(row, entry))
+        version = right_revision(right)
+        lock = fn -> hold_warning_boundary(boundary, p.account_id) end
+        post = fn -> Communications.execute_external_assessment_warning(signed) end
+
+        assert {_, @denied} =
+                 contend(lock, post, fn ->
+                   now = DateTime.utc_now()
+                   assert DateTime.before?(now, deadline)
+                   Process.sleep(DateTime.diff(deadline, now, :millisecond) + 20)
+                 end)
+
+        assert is_nil(warning_receipt(a.id))
+        assert [^row] = rows(Attempt, p)
+        assert reload(right) == right and right_revision(right) == version
+        assert_no_delivery(p, entry)
+      end)
+    end
+  end
+
+  test "WELL-626 committed inbox becomes stale while the receipt read waits past deadline" do
+    fixture("en", fn _, paid, _, _, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+      deadline = DateTime.add(DateTime.utc_now(), 3, :second)
+      shift_warning_deadline(a.id, deadline)
+      [row] = rows(Attempt, p)
+      signed = proof(warning_fields(row, entry))
+      version = right_revision(right)
+      assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+      receipt_version = warning_receipt_revision(a.id)
+      lock = fn -> hold_warning_boundary(:receipt_read_lock, p.account_id) end
+      read = fn -> Communications.external_assessment_warning(p.credentials, a.id) end
+
+      assert {_, @denied} =
+               contend(lock, read, fn ->
+                 now = DateTime.utc_now()
+                 assert DateTime.before?(now, deadline)
+                 Process.sleep(DateTime.diff(deadline, now, :millisecond) + 20)
+               end)
+
+      assert %{outcome: :posted} = warning_receipt(a.id)
+      assert warning_receipt_revision(a.id) == receipt_version
+      assert [^row] = rows(Attempt, p)
+      assert reload(right) == right and right_revision(right) == version
+      assert_no_delivery(p, entry)
+    end)
+  end
+
+  defp hold_warning_boundary(:owner_lock, recipient) do
+    Ash.get!(NewYou.Privacy.SyntheticDeletionScope, recipient,
+      lock: :for_update,
+      authorize?: false
+    )
+  end
+
+  defp hold_warning_boundary(:receipt_write_lock, _recipient) do
+    # SHARE ROW EXCLUSIVE allows the existing receipt lookup (AccessShare),
+    # but blocks the subsequent insert until after the authoritative deadline.
+    NewYou.Repo.query!(
+      "LOCK TABLE communications_assessment_reminders IN SHARE ROW EXCLUSIVE MODE"
+    )
+  end
+
+  defp hold_warning_boundary(:receipt_read_lock, _recipient) do
+    NewYou.Repo.query!("LOCK TABLE communications_assessment_reminders IN ACCESS EXCLUSIVE MODE")
+  end
+
+  defp shift_warning_deadline(id, deadline) do
+    NewYou.Repo.query!(
+      "UPDATE temperament_attempts SET started_at=$1, warning_at=$2, deadline=$3 WHERE id=$4",
+      [
+        DateTime.add(deadline, -720, :hour),
+        DateTime.add(deadline, -48, :hour),
+        deadline,
+        Ecto.UUID.dump!(id)
+      ]
+    )
+  end
+
+  defp warning_fields(row, entry) do
+    %{
+      scope: :external_assessment_warning,
+      attempt_id: row.id,
+      claim_id: row.claim_id,
+      warning_at_us: DateTime.to_unix(row.warning_at, :microsecond),
+      deadline_us: DateTime.to_unix(row.deadline, :microsecond),
+      recipient_receipt: entry
+    }
+  end
+
+  defp warning_receipt(id),
+    do: Ash.get!(AssessmentReminder, id, authorize?: false, error?: false)
+
+  defp warning_receipt_revision(id) do
+    P805.scalar(
+      "SELECT xmin::text FROM communications_assessment_reminders WHERE attempt_id = $1",
+      [
+        Ecto.UUID.dump!(id)
+      ]
+    )
+  end
+
+  defp at_warning(row, offset, run) do
+    key = {Attempts, :clock}
+    previous = Process.get(key)
+    Process.put(key, DateTime.add(row.warning_at, offset, :microsecond))
+
+    try do
+      run.()
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  defp exact_warning_copy("en", deadline) do
+    time = deadline |> DateTime.add(2, :hour) |> Calendar.strftime("%d/%m/%Y %H:%M:%S.%f SAST")
+
+    %{
+      subject: "Assessment reminder",
+      body:
+        "Your unfinished assessment expires at #{time}. Complete and submit it before this deadline."
+    }
+  end
+
+  defp exact_warning_copy("af", deadline) do
+    time = deadline |> DateTime.add(2, :hour) |> Calendar.strftime("%Y-%m-%d %H:%M:%S.%f SAST")
+
+    %{
+      subject: "Herinnering aan jou assessering",
+      body:
+        "Jou onvoltooide assessering verval op #{time}. Voltooi en dien dit voor hierdie sperdatum in."
+    }
+  end
+
+  for locale <- ~w(en af), order <- [:submit_first, :post_first] do
+    test "WELL-626 actual external accepted submit versus warning #{locale} #{order}" do
+      locale = unquote(locale)
+      order = unquote(order)
+
+      fixture(locale, 2, fn _, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        signed = proof(warning_fields(context.active, entry))
+
+        post = fn ->
+          at_attempt(context.a, -1, fn ->
+            Communications.execute_external_assessment_warning(signed)
+          end)
+        end
+
+        submit = fn -> timely_external_submit(context) end
+        {receipt, warning} = assert_warning_submit_order(order, post, submit, context.a)
+        assert receipt.state == :accepted_pending
+        assert receipt.operation_id == context.request.operation_id
+        assert receipt.accepted_at == DateTime.add(context.a.deadline, -1, :microsecond)
+        assert cutoff(paid) == receipt.accepted_at
+        assert [frozen] = rows(Attempt, context.p)
+        assert frozen.accepted_at == receipt.accepted_at
+        assert frozen.claim_id == context.held.claim_id
+        assert frozen.frozen_revision == 2
+        assert frozen.frozen_candidate_digest == binding.digest
+        assert frozen.frozen_method_digest == entry.method_pin.digest
+        assert frozen.frozen_source_digest == entry.source_digest
+        assert frozen.answers == context.active.answers
+        assert frozen.deadline == context.active.deadline
+        warning_version = warning_revision(warning, context.a.id)
+        assert is_nil(result(context.a))
+
+        at_attempt(context.a, -1, fn ->
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+
+          assert @denied =
+                   Communications.external_assessment_warning(context.p.credentials, context.a.id)
+
+          assert @denied = Communications.execute_assessment_warning(context.a.id)
+          assert @denied = Communications.assessment_warning(context.p.credentials, context.a.id)
+        end)
+
+        at_attempt(context.a, 1, fn ->
+          assert {:ok, ^receipt} =
+                   Temperament.submit_external_attempt(
+                     context.p.credentials,
+                     context.a.id,
+                     context.request
+                   )
+
+          assert {:ok, %{state: :result_prepared}} =
+                   Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+          actual = result(context.a)
+          assert actual.submission_operation_id == receipt.operation_id
+          assert actual.method_digest == entry.method_pin.digest
+          assert actual.source_digest == entry.source_digest
+
+          assert actual.projection["raw"] == %{
+                   "axis_w" => 1,
+                   "axis_x" => 1,
+                   "axis_y" => 0,
+                   "axis_z" => 0
+                 }
+
+          assert is_nil(stored_external_report(actual.id))
+          assert @denied = Communications.execute_external_assessment_warning(signed)
+
+          assert @denied =
+                   Communications.external_assessment_warning(context.p.credentials, context.a.id)
+        end)
+
+        assert_warning_unchanged(warning, context.a.id, warning_version)
+        assert [^frozen] = rows(Attempt, context.p)
+        assert reload(right) == context.held
+        assert right_revision(right) == context.right_version
+        assert cutoff(paid) == receipt.accepted_at
+        assert %{status: :none} = external_report_history(context.p)
+        assert_warning_no_native_delivery(context.p, entry)
+      end)
+    end
+  end
+
+  defp assert_warning_no_native_delivery(p, entry) do
+    assert delivery_history(p.account_id) == []
+    right = Ash.get!(PlanRight, entry.right_id, authorize?: false)
+    assert is_nil(right.consumed_delivery_id) and is_nil(right.consumed_at)
+
+    refute AssessmentAvailability
+           |> Ash.Query.filter(recipient_id == ^p.account_id)
+           |> Ash.exists?(authorize?: false)
+  end
+
+  for locale <- ~w(en af) do
+    test "WELL-626 posted warning remains immutable and hidden after actual external delivery #{locale}" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn f, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        signed = proof(warning_fields(context.active, entry))
+
+        at_warning(context.active, 0, fn ->
+          assert {:ok, :posted} = Communications.execute_external_assessment_warning(signed)
+
+          assert {:ok, message} =
+                   Communications.external_assessment_warning(context.p.credentials, context.a.id)
+
+          assert message == exact_warning_copy(locale, context.active.deadline)
+        end)
+
+        assert %{outcome: :posted} = warning = warning_receipt(context.a.id)
+        warning_version = warning_receipt_revision(context.a.id)
+        assert_warning_no_native_delivery(context.p, entry)
+        assert {:ok, accepted} = timely_external_submit(context)
+        assert accepted.accepted_at == DateTime.add(context.a.deadline, -1, :microsecond)
+        assert cutoff(paid) == accepted.accepted_at
+
+        at_attempt(context.a, -1, fn ->
+          assert_hidden_warning(context, signed)
+        end)
+
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        at = DateTime.add(context.a.deadline, 1, :microsecond)
+
+        with_warning_delivery_clock(at, fn ->
+          at_attempt(context.a, 1, fn ->
+            assert_actual_warning_delivery(context, signed, warning, warning_version, at)
+          end)
+        end)
+      end)
+    end
+  end
+
+  defp with_warning_delivery_clock(at, run) do
+    key = {NewYou.Temperament.Deliveries, :clock}
+    previous = Process.get(key)
+    Process.put(key, at)
+
+    try do
+      run.()
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  defp assert_hidden_warning(context, signed) do
+    assert @denied = Communications.execute_external_assessment_warning(signed)
+
+    assert @denied =
+             Communications.external_assessment_warning(context.p.credentials, context.a.id)
+
+    assert @denied = Communications.execute_assessment_warning(context.a.id)
+    assert @denied = Communications.assessment_warning(context.p.credentials, context.a.id)
+  end
+
+  defp assert_actual_warning_delivery(context, signed, warning, warning_version, at) do
+    assert {:ok, %{state: :result_prepared}} =
+             Temperament.recover_external_submission(context.p.credentials, context.a.id)
+
+    raw = result(context.a)
+
+    assert {:ok, %{state: :report_prepared}} =
+             Temperament.recover_external_report(context.p.credentials, context.a.id)
+
+    report = stored_external_report(raw.id)
+    operation = uuid()
+
+    authority =
+      proof(
+        external_delivery_fields(
+          context.p,
+          context.a,
+          context.request.binding,
+          raw,
+          report,
+          context.held,
+          operation
+        )
+      )
+
+    deliver = fn ->
+      Temperament.deliver_external_report(
+        context.p.credentials,
+        context.a.id,
+        operation,
+        authority
+      )
+    end
+
+    assert {:ok, receipt} = deliver.()
+    id = receipt.delivery_ref
+    assert receipt.successful_at == at
+
+    {history, delivered, consumed, right_version} =
+      assert_warning_delivery_facts(context, id, at)
+
+    assert [availability] = warning_delivery_availabilities(context)
+    assert availability.id == id and availability.report_id == report.id
+    assert availability.operation_id == operation
+
+    assert {:ok, read} = Temperament.read_external_delivered_report(context.p.credentials, id)
+    assert read.sections == report.sections and read.report_ref == report.id
+    assert {:ok, ^receipt} = P805.independent_fixture_task(deliver) |> Task.await(15_000)
+    assert {:ok, ^read} = Temperament.read_external_delivered_report(context.p.credentials, id)
+
+    # Deny even at the original still-due pre-deadline clock: the actual
+    # consumed/accepted state, not merely elapsed time, bars warning access.
+    at_attempt(context.a, -1, fn -> assert_hidden_warning(context, signed) end)
+    assert_hidden_warning(context, signed)
+    assert_warning_unchanged(warning, context.a.id, warning_version)
+    assert reload(context.right) == consumed and right_revision(context.right) == right_version
+    assert [^history] = delivery_history(context.p.account_id)
+    assert [^availability] = warning_delivery_availabilities(context)
+    assert [^delivered] = rows(Attempt, context.p)
+    assert cutoff(context.paid) == raw.accepted_at
+    assert result(context.a) == raw
+    assert stored_external_report(raw.id) == report
+  end
+
+  defp warning_delivery_availabilities(context) do
+    AssessmentAvailability
+    |> Ash.Query.filter(recipient_id == ^context.p.account_id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp assert_warning_delivery_facts(context, id, at) do
+    assert [history] = delivery_history(context.p.account_id)
+    assert history.id == id and history.successful_at == at
+    assert history.right_id == context.held.id and history.claim_id == context.held.claim_id
+    assert [delivered] = rows(Attempt, context.p)
+    assert delivered.state == :delivered and delivered.delivery_id == id
+    consumed = reload(context.right)
+    assert consumed.state == :consumed and consumed.id == context.held.id
+    assert consumed.claim_id == context.held.claim_id and consumed.consumed_delivery_id == id
+    assert consumed.consumed_at == at
+    right_version = right_revision(context.right)
+    {history, delivered, consumed, right_version}
+  end
+
+  defp warning_revision(nil, _id), do: nil
+  defp warning_revision(%AssessmentReminder{}, id), do: warning_receipt_revision(id)
+
+  defp assert_warning_unchanged(nil, id, nil), do: assert(is_nil(warning_receipt(id)))
+
+  defp assert_warning_unchanged(%AssessmentReminder{} = warning, id, revision) do
+    assert warning_receipt(id) == warning
+    assert warning_receipt_revision(id) == revision
+  end
+
+  defp assert_warning_submit_order(:submit_first, post, submit, attempt) do
+    assert {{:ok, receipt}, @denied} = contend(submit, post)
+    assert is_nil(warning_receipt(attempt.id))
+    {receipt, nil}
+  end
+
+  defp assert_warning_submit_order(:post_first, post, submit, attempt) do
+    assert {{:ok, :posted}, {:ok, receipt}} = contend(post, submit)
+    assert %{outcome: :posted} = warning = warning_receipt(attempt.id)
+    {receipt, warning}
   end
 
   defp fixture(locale, run), do: fixture(locale, 1, run)
