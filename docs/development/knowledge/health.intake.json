@@ -3,11 +3,12 @@
   "capability_id": "health.intake",
   "purpose": "Native TEST-only structured fictional Health intake and committed participation, explicitly not clinical Safety or Eligibility.",
   "implementing_tickets": [
-    "WELL-608"
+    "WELL-608",
+    "WELL-611"
   ],
   "implementation_revision": {
-    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
-    "semantics": "Scoped FP-004 VS-01-T02 preparation reuses WELL-297 donor shape/currentness and WELL-605 owner. One table, fixed fictional 19 required and 7 optional categories, legacy sentinel. No actual clinical catalogue or full WELL-297 acceptance. Never-landed W608 migration and generated snapshot reissued after actual W617 latest landed migration; byte-identical DDL/snapshot and dynamic exact applied prefix preservation; current actual scoped proof pending."
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "Scoped FP-004 VS-01-T02 preparation reuses WELL-297 donor shape/currentness and WELL-605 owner. One table, fixed fictional 19 required and 7 optional categories, legacy sentinel. No actual clinical catalogue or full WELL-297 acceptance. Never-landed W608 migration and generated snapshot reissued after actual W617 latest landed migration; byte-identical DDL/snapshot and dynamic exact applied prefix preservation; current actual scoped proof pending. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -128,6 +129,59 @@
         "projection",
         "epoch",
         "catalogue"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "intake_fixture_context",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID"
+      ],
+      "returns": [
+        "{:ok, exact source plus participation}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Same locked current owner observation; no mutation."
+      ],
+      "caller_constraints": [
+        "TEST server-only transport; exact source remains internal or encrypted."
+      ],
+      "source_ids": [
+        "context",
+        "actions",
+        "projection"
+      ]
+    },
+    {
+      "module": "NewYou.Health",
+      "function": "record_bound_intake_assertion",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical TEST session",
+        "Original paid Plan purchase UUID",
+        "Encrypted transport expected recipient/right/payment/purchase identity",
+        "Closed fictional event"
+      ],
+      "returns": [
+        "{:ok, assertion_id}",
+        "{:error, :health_unavailable}"
+      ],
+      "side_effects": [
+        "Append or replay only if exact locked source equals expected."
+      ],
+      "caller_constraints": [
+        "Preserves current session, right, purpose, pin, lineage and epoch. No client-selected source authority."
+      ],
+      "source_ids": [
+        "bound",
+        "actions",
+        "replay",
+        "activation"
       ]
     }
   ],
@@ -293,6 +347,14 @@
         "privacy",
         "intake_test"
       ]
+    },
+    {
+      "summary": "Browser context binds exact owner source and current locked comparison before replay/append, not merely purchase ID. Direct existing APIs unchanged.",
+      "source_ids": [
+        "context",
+        "bound",
+        "actions"
+      ]
     }
   ],
   "concurrency": [
@@ -422,31 +484,31 @@
       "id": "domain",
       "path": "lib/new_you/health.ex",
       "symbol": "defdelegate record_assertion",
-      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
     },
     {
       "id": "review",
       "path": "lib/new_you/health.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
     },
     {
       "id": "actions",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp apply_locked",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "lineage",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_lineage",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "replay",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp record_locked",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "resource",
@@ -470,7 +532,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
     },
     {
       "id": "session",
@@ -494,19 +556,19 @@
       "id": "intake_domain",
       "path": "lib/new_you/health.ex",
       "symbol": "defdelegate record_intake_assertion",
-      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
     },
     {
       "id": "intake_input",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp validate_intake(",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "activation",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_activation",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "catalogue",
@@ -549,6 +611,18 @@
       "path": "test/proof/well608_intake_restart.exs",
       "symbol": "Health.record_intake_assertion",
       "sha256": "bfcba6dec69bab87ded8111143567d1f4e08117cfb4e799dfbe24250e9e8c00a"
+    },
+    {
+      "id": "context",
+      "path": "lib/new_you/health.ex",
+      "symbol": "defdelegate intake_fixture_context",
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
+    },
+    {
+      "id": "bound",
+      "path": "lib/new_you/health/assertions.ex",
+      "symbol": "def record_bound_intake(",
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     }
   ]
 }

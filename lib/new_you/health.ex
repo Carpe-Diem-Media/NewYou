@@ -101,6 +101,26 @@ defmodule NewYou.Health do
     defdelegate intake_progress(credentials, purchase_id), to: NewYou.Health.Assertions
 
     @doc """
+    Internal TEST browser transport only. Return exact current original source
+    and participation from the same locked owner observation. The source
+    identity must remain server-side or inside an encrypted intent.
+    """
+    @spec intake_fixture_context(map(), Ecto.UUID.t()) ::
+            {:ok, %{source: map(), participation: participation()}} | unavailable()
+    defdelegate intake_fixture_context(credentials, purchase_id), to: NewYou.Health.Assertions
+
+    @doc """
+    Append or replay a synthetic intake event only when the encrypted browser
+    intent's exact original source still matches current locked owner truth.
+    This cannot substitute for current session, right or Privacy authority.
+    """
+    @spec record_bound_intake_assertion(map(), Ecto.UUID.t(), map(), intake_assertion_input()) ::
+            {:ok, Ecto.UUID.t()} | unavailable()
+    defdelegate record_bound_intake_assertion(credentials, purchase_id, source, input),
+      to: NewYou.Health.Assertions,
+      as: :record_bound_intake
+
+    @doc """
     Erase all fictional assertions only inside the actual terminal Privacy
     transaction. This never changes another purpose or any paid right.
     """

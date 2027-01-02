@@ -283,7 +283,18 @@ defmodule NewYou.Entitlements do
     The caller must still check exercise authority under the purchase lock.
     """
     @spec declaration_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
-    def declaration_purchase(credentials) do
+    def declaration_purchase(credentials), do: unique_visible_plan_purchase(credentials)
+
+    @doc """
+    Resolve exactly one visible original TEST Plan candidate for the private
+    synthetic Health fixture screen. The Health owner must independently
+    recheck current exercisability and its own Privacy purpose on every effect.
+    No real Health permission or component consumption is implied.
+    """
+    @spec health_fixture_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def health_fixture_purchase(credentials), do: unique_visible_plan_purchase(credentials)
+
+    defp unique_visible_plan_purchase(credentials) do
       case Ash.transact(PlanRight, fn -> recipient_rights(credentials, 3) end) do
         {:ok, [%PlanRight{purchase_id: id}]} -> {:ok, id}
         _ -> {:error, :rights_unavailable}

@@ -8,8 +8,8 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
-    "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid. WELL-617 adds a separate qualifying TEST report availability owner, after payment/claim, not a payment-triggered consequence. Replay of original completed assessment right cannot create another consumption or monthly/annual anchor."
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid. WELL-617 adds a separate qualifying TEST report availability owner, after payment/claim, not a payment-triggered consequence. Replay of original completed assessment right cannot create another consumption or monthly/annual anchor. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -1110,7 +1110,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
     },
     {
       "id": "right",

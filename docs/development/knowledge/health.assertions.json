@@ -7,8 +7,8 @@
     "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "eaa2ba7e6e65516f56e86392f80f238624a6b963",
-    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface."
+    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -548,31 +548,31 @@
       "id": "domain",
       "path": "lib/new_you/health.ex",
       "symbol": "defdelegate record_assertion",
-      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
     },
     {
       "id": "review",
       "path": "lib/new_you/health.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
+      "sha256": "3bd31221e992ba699249e9f8ca0e24612b30abbe44ff0357f88eb1bad95d6138"
     },
     {
       "id": "actions",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp apply_locked",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "lineage",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_lineage",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "replay",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp record_locked",
-      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
+      "sha256": "661310d80363c58cbb8c809f8c9eaf8538db2a41cd14355bee639fd6f82bc090"
     },
     {
       "id": "resource",
@@ -602,7 +602,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "30b21911556b90d940681b587be21c70ae64175da300278b4dfab777f4dcf23e"
+      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
     },
     {
       "id": "session",

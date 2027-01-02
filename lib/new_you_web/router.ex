@@ -55,6 +55,12 @@ defmodule NewYouWeb.Router do
   end
 
   if Mix.env() == :test do
+    scope "/health-fixture", NewYouWeb do
+      pipe_through :browser
+      get "/:locale", HealthFixtureController, :show, log: false
+      post "/:locale", HealthFixtureController, :submit, log: false
+    end
+
     scope "/temperament", NewYouWeb do
       pipe_through :browser
       get "/:locale", DeclaredProfileController, :show, log: false
