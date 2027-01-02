@@ -10,7 +10,7 @@
     "WELL-609"
   ],
   "implementation_revision": {
-    "git_sha": "cab8f6c5f919196c7785876cd7b0baa442d3825f",
+    "git_sha": "cd274d12e16fa48c00d62c3706a5255c759e1ebb",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1399,7 +1399,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "43f5f6bcb5670fdd43616006bf7cf7c4cd2ee14315a0a1023844dd8b5faf4acd"
+      "sha256": "dd3397bcb844aee91fbd098f781cece209085c0a99207aab64946393e3bd4626"
     },
     {
       "id": "delivery_resource",
