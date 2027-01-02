@@ -211,6 +211,96 @@ if Mix.env() == :test do
 
     def warning_matches?(_, _, _, _), do: false
 
+    @doc "Verify a bounded, exact synthetic technical-failure certificate; no participant flag."
+    @spec technical_authority(term()) :: {:ok, map()} | {:error, :unavailable}
+    def technical_authority(
+          %NewYou.Proof.PlanPaymentObservation{
+            fields:
+              %{
+                scope: :external_assessment_technical_failure,
+                failure_operation: :external_progress_unavailable,
+                attempt_id: id,
+                claim_id: claim,
+                attempt_operation_id: operation,
+                revision: revision,
+                deadline_us: deadline,
+                recipient_receipt: %{recipient_id: recipient} = entry
+              } = fields
+          } = evidence
+        )
+        when map_size(fields) == 8 do
+      with true <- valid_technical_pin?(id, claim, operation, revision, deadline),
+           true <- valid?(entry, recipient),
+           {:ok, ^entry} <- receipt(recipient),
+           {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
+        {:ok, fields}
+      else
+        _ -> @denied
+      end
+    end
+
+    def technical_authority(_), do: @denied
+
+    defp valid_technical_pin?(id, claim, operation, revision, deadline)
+         when is_integer(revision) and revision in 1..2_147_483_647 and
+                is_integer(deadline) and deadline in 0..253_402_300_799_999_999,
+         do: Enum.all?([id, claim, operation], &uuid?/1)
+
+    defp valid_technical_pin?(_, _, _, _, _), do: false
+
+    @doc "Match the exact saved claim/operation/revision/deadline and live external source."
+    @spec technical_matches?(term(), term(), term(), term()) :: boolean()
+    def technical_matches?(
+          %{
+            attempt_id: id,
+            claim_id: claim,
+            attempt_operation_id: operation,
+            revision: revision,
+            deadline_us: deadline,
+            recipient_receipt: %{
+              recipient_id: recipient,
+              purchase_id: purchase,
+              payment_id: payment,
+              right_id: credit,
+              author_id: author,
+              binding: binding,
+              locale: locale
+            }
+          },
+          %{
+            id: id,
+            claim_id: claim,
+            operation_id: operation,
+            revision: revision,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            right_id: credit,
+            author_id: author,
+            candidate_id: candidate,
+            locale: locale,
+            state: :active,
+            accepted_at: nil,
+            delivery_id: nil,
+            started_scoring_at: %DateTime{},
+            deadline: %DateTime{} = deadline_at,
+            answers: answers
+          },
+          %{id: candidate} = binding,
+          %{
+            id: credit,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            payment_id: payment,
+            claim_id: claim,
+            state: :held_unconsumed,
+            consumed_delivery_id: nil
+          }
+        )
+        when is_binary(claim) and is_map(answers) and map_size(answers) > 0,
+        do: DateTime.to_unix(deadline_at, :microsecond) == deadline
+
+    def technical_matches?(_, _, _, _), do: false
+
     @doc "Check an actual persisted attempt and locked right refer to the identical original source."
     @spec same_attempt_right?(term(), term()) :: boolean()
     def same_attempt_right?(

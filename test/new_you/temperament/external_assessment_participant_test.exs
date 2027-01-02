@@ -4371,6 +4371,524 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
     token
   end
 
+  for locale <- ~w(en af) do
+    test "WELL-629 exact external technical preserve and read-only current replay (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn f, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        signed = technical_proof(context)
+        assert_technical_negative_proofs(context, signed)
+        assert [context.active] == rows(Attempt, context.p)
+        assert_no_delivery(context.p, entry)
+
+        # A late first preserve is outside the narrowly authorized scope.
+        for offset <- [0, 1] do
+          at_attempt(context.a, offset, fn ->
+            assert @denied = Temperament.preserve_external_attempt(signed)
+          end)
+        end
+
+        assert [context.active] == rows(Attempt, context.p)
+        warning = proof(warning_fields(context.active, entry))
+
+        at_warning(context.active, 0, fn ->
+          assert {:ok, :posted} = Communications.execute_external_assessment_warning(warning)
+        end)
+
+        posted = warning_receipt(context.a.id)
+        posted_version = warning_receipt_revision(context.a.id)
+        assert {:ok, %{state: :recovery_required}} = timely_technical_preserve(context, signed)
+        preserved = assert_technical_preserved(context)
+        revision = technical_row_revision(context.a.id)
+
+        for offset <- [-1, 0, 1] do
+          at_attempt(context.a, offset, fn ->
+            assert {:ok, %{state: :recovery_required}} =
+                     Temperament.preserve_external_attempt(signed)
+
+            assert_technical_access_denied(context, warning)
+          end)
+
+          assert technical_row_revision(context.a.id) == revision
+          assert [^preserved] = rows(Attempt, context.p)
+          assert warning_receipt(context.a.id) == posted
+          assert warning_receipt_revision(context.a.id) == posted_version
+        end
+
+        # A subject logout invalidates user operations, but the independently
+        # signed worker does not borrow the user session. Live source and
+        # subject purpose are still required, even for a read-only replay.
+        assert :ok = Identity.revoke_session(context.p.credentials)
+        assert @denied = Temperament.resume_external_attempt(context.p.credentials, context.a.id)
+        assert {:ok, %{state: :recovery_required}} = Temperament.preserve_external_attempt(signed)
+
+        assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+        assert @denied = Temperament.preserve_external_attempt(signed)
+        assert [^preserved] = rows(Attempt, context.p)
+        assert technical_row_revision(context.a.id) == revision
+        assert reload(right) == context.held
+        assert_no_delivery(context.p, entry)
+      end)
+    end
+  end
+
+  defp technical_proof(context), do: proof(technical_fields(context))
+
+  defp technical_fields(context) do
+    %{
+      scope: :external_assessment_technical_failure,
+      failure_operation: :external_progress_unavailable,
+      attempt_id: context.active.id,
+      claim_id: context.held.claim_id,
+      attempt_operation_id: context.active.operation_id,
+      revision: context.active.revision,
+      deadline_us: DateTime.to_unix(context.active.deadline, :microsecond),
+      recipient_receipt: context.entry
+    }
+  end
+
+  defp timely_technical_preserve(context, signed) do
+    at_attempt(context.a, -1, fn -> Temperament.preserve_external_attempt(signed) end)
+  end
+
+  defp technical_row_revision(id) do
+    P805.scalar("SELECT xmin::text FROM temperament_attempts WHERE id = $1", [Ecto.UUID.dump!(id)])
+  end
+
+  defp assert_technical_preserved(context) do
+    assert [preserved] = rows(Attempt, context.p)
+    assert preserved == %{context.active | recovery_required: true}
+    assert reload(context.right) == context.held
+    assert right_revision(context.right) == context.right_version
+    assert is_nil(cutoff(context.paid)) and is_nil(result(context.a))
+    assert_no_delivery(context.p, context.entry)
+    preserved
+  end
+
+  defp assert_technical_negative_proofs(context, signed) do
+    fields = technical_fields(context)
+    assert @denied = Temperament.preserve_external_attempt(fields)
+    assert @denied = Temperament.preserve_external_attempt(%{signed | signature: <<0::256>>})
+    assert @denied = Temperament.preserve_attempt(signed)
+
+    assert @denied =
+             Temperament.preserve_attempt(
+               proof(%{
+                 scope: :assessment_technical_failure,
+                 attempt_id: context.a.id,
+                 claim_id: context.held.claim_id
+               })
+             )
+
+    for wrong <- [
+          %{fields | scope: :assessment_technical_failure},
+          %{fields | failure_operation: :unknown},
+          %{fields | attempt_id: uuid()},
+          %{fields | claim_id: uuid()},
+          %{fields | attempt_operation_id: uuid()},
+          %{fields | revision: 0},
+          %{fields | revision: fields.revision + 1},
+          %{fields | revision: 2_147_483_648},
+          %{fields | deadline_us: fields.deadline_us + 1},
+          %{fields | deadline_us: 253_402_300_800_000_000},
+          Map.put(fields, :extra, true),
+          Map.delete(fields, :recipient_receipt),
+          %{
+            fields
+            | recipient_receipt: %{context.entry | source_digest: String.duplicate("x", 4_097)}
+          }
+        ] do
+      assert @denied = Temperament.preserve_external_attempt(proof(wrong))
+    end
+
+    foreign = verified_party()
+    foreign_entry = %{context.entry | recipient_id: foreign.account_id}
+    registry = Application.fetch_env!(:new_you, @registry)
+    Application.put_env(:new_you, @registry, Map.put(registry, foreign.account_id, foreign_entry))
+
+    assert @denied =
+             Temperament.preserve_external_attempt(
+               proof(%{fields | recipient_receipt: foreign_entry})
+             )
+
+    Application.put_env(:new_you, @registry, registry)
+
+    Application.delete_env(:new_you, @registry)
+    assert @denied = Temperament.preserve_external_attempt(signed)
+    Application.put_env(:new_you, @registry, registry)
+    source = Application.fetch_env!(:new_you, @source)
+    Application.delete_env(:new_you, @source)
+    assert @denied = Temperament.preserve_external_attempt(signed)
+    Application.put_env(:new_you, @source, source)
+    assert reload(context.right) == context.held
+    assert right_revision(context.right) == context.right_version
+  end
+
+  defp assert_technical_access_denied(context, warning) do
+    p = context.p
+    a = context.a
+    assert @denied = Temperament.external_attempt_status(p.credentials, a.id)
+    assert @denied = Temperament.resume_external_attempt(p.credentials, a.id)
+    assert @denied = Temperament.external_assessment_screen(p.credentials, a.id)
+    # W627 browser read/reconnect owner must not present held technical work
+    # as editing, complete review, available or accepted-pending.
+    assert @denied = Temperament.external_participant_assessment(p.credentials, a.locale, :home)
+
+    assert @denied =
+             Temperament.external_participant_assessment(p.credentials, a.locale, {:screen, a.id})
+
+    assert @denied =
+             Temperament.external_participant_review(
+               p.credentials,
+               a.locale,
+               a.id,
+               context.active.revision
+             )
+
+    assert @denied =
+             Temperament.external_participant_pending(p.credentials, a.locale, {:screen, a.id})
+
+    assert @denied = save_external(p, a, context.active.revision, "o2")
+    assert @denied = Temperament.submit_external_attempt(p.credentials, a.id, context.request)
+    assert @denied = Temperament.recover_external_submission(p.credentials, a.id)
+    assert @denied = Temperament.expire_external_attempt(p.credentials, a.id)
+    assert @denied = Attempts.expire(a.id)
+    assert @denied = Attempts.reconcile(a.id)
+
+    assert @denied =
+             Temperament.start_external_attempt(
+               p.credentials,
+               a.locale,
+               context.active.operation_id
+             )
+
+    assert @denied = Temperament.start_external_attempt(p.credentials, a.locale, uuid())
+    assert_hidden_warning(context, warning)
+  end
+
+  for {locale, winner} <- [{"en", :preserve_first}, {"af", :submit_first}] do
+    test "WELL-629 actual technical preservation versus timely external submit #{winner} (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn _, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        signed = technical_proof(context)
+        preserve = fn -> timely_technical_preserve(context, signed) end
+        submit = fn -> timely_external_submit(context) end
+        assert_technical_submit_order(unquote(winner), context, preserve, submit)
+      end)
+    end
+  end
+
+  defp assert_technical_submit_order(:preserve_first, context, preserve, submit) do
+    assert {{:ok, %{state: :recovery_required}}, @denied} = contend(preserve, submit)
+    assert_technical_preserved(context)
+  end
+
+  defp assert_technical_submit_order(:submit_first, context, preserve, submit) do
+    assert_integrated_submit_expiry(:submit_first, submit, preserve, context)
+    assert [row] = rows(Attempt, context.p)
+    refute row.recovery_required
+    assert @denied = preserve.()
+  end
+
+  for {locale, winner} <- [{"af", :preserve_first}, {"en", :expiry_first}] do
+    test "WELL-629 actual technical preservation versus ordinary expiry #{winner} (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn _, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, locale)
+        signed = technical_proof(context)
+        preserve = fn -> timely_technical_preserve(context, signed) end
+        expire = fn -> boundary_external_expire(context) end
+        assert_technical_expiry_order(unquote(winner), context, preserve, expire)
+      end)
+    end
+  end
+
+  defp assert_technical_expiry_order(:preserve_first, context, preserve, expire) do
+    assert {{:ok, %{state: :recovery_required}}, @denied} = contend(preserve, expire)
+    assert_technical_preserved(context)
+  end
+
+  defp assert_technical_expiry_order(:expiry_first, context, preserve, expire) do
+    assert {{:ok, :expired}, @denied} = contend(expire, preserve)
+    assert_expired_without_acceptance(context)
+
+    at_attempt(context.a, 1, fn ->
+      assert {:ok, b} =
+               Temperament.start_external_attempt(context.p.credentials, context.a.locale, uuid())
+
+      assert b.id != context.a.id
+      assert @denied = preserve.()
+      assert reload(context.right) == context.right
+      assert {:ok, _} = save_external(context.p, b, 0, "o1")
+      successor = reload(context.right)
+      assert successor.id == context.held.id and successor.claim_id != context.held.claim_id
+      successor_version = right_revision(successor)
+      assert @denied = preserve.()
+      assert reload(context.right) == successor and right_revision(successor) == successor_version
+      assert_no_delivery(context.p, context.entry)
+    end)
+  end
+
+  for winner <- [:preserve_first, :restrict_first] do
+    test "WELL-629 actual qualified source restriction versus technical preservation #{winner}" do
+      external_dispute_fixture("en", 2, fn _, p, binding, entry, right ->
+        paid = %{recipient: p, accepted: %{purchase_id: right.purchase_id}}
+        context = external_submit_expiry_context(paid, binding, entry, right, "en")
+        signed = technical_proof(context)
+        preserve = fn -> timely_technical_preserve(context, signed) end
+        payment = Ash.get!(Commerce.VerifiedPayment, right.payment_id, authorize?: false)
+        provider_id = NewYou.Commerce.OfferFixtures.large_provider_id()
+
+        restrict = fn ->
+          Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+        end
+
+        dispute = assert_technical_restriction_order(unquote(winner), context, preserve, restrict)
+        [before] = rows(Attempt, p)
+        assert @denied = preserve.()
+        assert [^before] = rows(Attempt, p)
+        qualify_delivery_dispute(dispute, payment, provider_id, :restored)
+        assert reload(right) == context.held
+        restored_context = %{context | right_version: right_revision(right)}
+        assert {:ok, %{state: :recovery_required}} = preserve.()
+        assert_technical_preserved(restored_context)
+      end)
+    end
+  end
+
+  defp assert_technical_restriction_order(:preserve_first, context, preserve, restrict) do
+    assert {{:ok, %{state: :recovery_required}}, {:ok, dispute}} = contend(preserve, restrict)
+    assert [row] = rows(Attempt, context.p)
+    assert row == %{context.active | recovery_required: true}
+    dispute
+  end
+
+  defp assert_technical_restriction_order(:restrict_first, context, preserve, restrict) do
+    assert {{:ok, dispute}, @denied} = contend(restrict, preserve)
+    assert [context.active] == rows(Attempt, context.p)
+    dispute
+  end
+
+  test "WELL-629 actual uncommitted technical marker rolls back while ordinary expiry waits" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "en")
+      signed = technical_proof(context)
+
+      holder = fn barrier ->
+        Ash.transact(Attempt, fn ->
+          assert {:ok, %{state: :recovery_required}} = timely_technical_preserve(context, signed)
+          assert_technical_preserved(context)
+          barrier.()
+          Ash.DataLayer.rollback(Attempt, :abort_external_preservation)
+        end)
+      end
+
+      assert {{:error, _}, {:ok, :expired}} =
+               contend_at_commit(holder, fn -> boundary_external_expire(context) end, fn ->
+                 assert [context.active] == rows(Attempt, context.p)
+                 assert reload(right) == context.held
+                 assert_no_delivery(context.p, entry)
+               end)
+
+      assert_expired_without_acceptance(context)
+      assert @denied = timely_technical_preserve(context, signed)
+    end)
+  end
+
+  test "WELL-629 unclaimed and stale saved technical tuple cannot preserve work" do
+    fixture("en", 2, fn _, paid, _, binding, entry, right ->
+      p = paid.recipient
+      grant_external(p, entry)
+      assert {:ok, a} = Temperament.start_external_attempt(p.credentials, "en", uuid())
+      [unclaimed] = rows(Attempt, p)
+
+      fields = %{
+        scope: :external_assessment_technical_failure,
+        failure_operation: :external_progress_unavailable,
+        attempt_id: a.id,
+        claim_id: uuid(),
+        attempt_operation_id: unclaimed.operation_id,
+        revision: 1,
+        deadline_us: DateTime.to_unix(unclaimed.deadline, :microsecond),
+        recipient_receipt: entry
+      }
+
+      assert @denied = Temperament.preserve_external_attempt(proof(fields))
+      assert [^unclaimed] = rows(Attempt, p)
+      assert reload(right) == right
+
+      assert {:ok, %{revision: 1}} = save_external(p, a, 0, "o1")
+      [saved] = rows(Attempt, p)
+      held = reload(right)
+      stale = proof(%{fields | claim_id: held.claim_id})
+
+      assert {:ok, %{revision: 2}} =
+               Temperament.save_external_progress(p.credentials, a.id, %{
+                 binding: binding,
+                 locale: "en",
+                 revision: 1,
+                 change: %{"q2" => "o2"}
+               })
+
+      [current] = rows(Attempt, p)
+      assert current.revision == saved.revision + 1
+      assert @denied = Temperament.preserve_external_attempt(stale)
+      assert [^current] = rows(Attempt, p)
+      assert reload(right) == held
+      assert_no_delivery(p, entry)
+    end)
+  end
+
+  for boundary <- [:owner_lock, :marker_write_lock] do
+    test "WELL-629 initial technical preserve rolls back when actual deadline crosses #{boundary}" do
+      boundary = unquote(boundary)
+
+      fixture("en", 2, fn _, paid, _, binding, entry, right ->
+        context = external_submit_expiry_context(paid, binding, entry, right, "en")
+        deadline = DateTime.add(DateTime.utc_now(), 3, :second)
+        shift_warning_deadline(context.a.id, deadline)
+        [active] = rows(Attempt, context.p)
+        context = %{context | active: active, a: %{context.a | deadline: deadline}}
+        signed = technical_proof(context)
+        revision = technical_row_revision(context.a.id)
+        lock = fn -> hold_technical_boundary(boundary, context.p.account_id) end
+
+        assert {_, @denied} =
+                 contend(lock, fn -> Temperament.preserve_external_attempt(signed) end, fn ->
+                   now = DateTime.utc_now()
+                   assert DateTime.before?(now, deadline)
+                   Process.sleep(DateTime.diff(deadline, now, :millisecond) + 20)
+                 end)
+
+        assert [^active] = rows(Attempt, context.p)
+        assert technical_row_revision(context.a.id) == revision
+        assert reload(right) == context.held
+        assert right_revision(right) == context.right_version
+        assert_no_delivery(context.p, entry)
+      end)
+    end
+  end
+
+  defp hold_technical_boundary(:owner_lock, recipient),
+    do: hold_warning_boundary(:owner_lock, recipient)
+
+  defp hold_technical_boundary(:marker_write_lock, _recipient) do
+    # SHARE permits the owner's SELECT / SELECT FOR UPDATE (ACCESS SHARE and
+    # ROW SHARE), but blocks the actual UPDATE (ROW EXCLUSIVE) until released.
+    NewYou.Repo.query!("LOCK TABLE temperament_attempts IN SHARE MODE")
+  end
+
+  @tag timeout: 420_000
+  test "WELL-629 physical loss before external preserve commit and first fresh recovery" do
+    fixture("en", 2, fn f, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "en")
+      signed = technical_proof(context)
+      source = Application.fetch_env!(:new_you, @source)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_technical_restart(context, signed, source, "before")
+
+      assert [context.active] == rows(Attempt, context.p)
+      assert reload(right) == context.held
+      assert right_revision(right) == context.right_version
+      assert_no_delivery(context.p, entry)
+
+      # First recovery is physically fresh; the parent never performs the
+      # successful marker write. Later replay crosses the deadline in the
+      # child's exact TEST clock and must not write the retained row again.
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_technical_restart(context, signed, source, "recover")
+
+      preserved = assert_technical_preserved(context)
+      revision = technical_row_revision(context.a.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_technical_restart(context, signed, source, "retry")
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert technical_row_revision(context.a.id) == revision
+      assert_technical_preserved(context)
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, binding)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_technical_restart(context, signed, source, "deny_current")
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert technical_row_revision(context.a.id) == revision
+      assert_technical_preserved(context)
+    end)
+  end
+
+  @tag timeout: 480_000
+  test "WELL-629 physical lost ACK after external technical preserve retains exact original claim" do
+    fixture("af", 2, fn _, paid, _, binding, entry, right ->
+      context = external_submit_expiry_context(paid, binding, entry, right, "af")
+      signed = technical_proof(context)
+      source = Application.fetch_env!(:new_you, @source)
+
+      assert %{status: :interrupted, cleanup: :confirmed, checkpoint?: true} =
+               external_technical_restart(context, signed, source, "after")
+
+      preserved = assert_technical_preserved(context)
+      revision = technical_row_revision(context.a.id)
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_technical_restart(context, signed, source, "retry")
+
+      assert [^preserved] = rows(Attempt, context.p)
+      assert technical_row_revision(context.a.id) == revision
+
+      for cut <- ["deny_source", "deny_recipient"] do
+        assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                 external_technical_restart(context, signed, source, cut)
+
+        assert [^preserved] = rows(Attempt, context.p)
+        assert technical_row_revision(context.a.id) == revision
+        assert_technical_preserved(context)
+      end
+
+      assert :ok =
+               SyntheticSuppression.withdraw_attempts(
+                 proof(%{scope: :withdraw_attempts, subject_id: context.p.account_id})
+               )
+
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+               external_technical_restart(context, signed, source, "deny_current")
+
+      assert rows(Attempt, context.p) == []
+      assert reload(right) == context.held
+      assert right_revision(right) == context.right_version
+      assert_no_delivery(context.p, entry)
+    end)
+  end
+
+  defp external_technical_restart(context, signed, source, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command([
+        "run",
+        "--no-compile",
+        "test/proof/well629_external_technical_restart.exs"
+      ])
+
+    payload =
+      Jason.encode!(%{
+        cut: cut,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret)),
+        source_registration: source,
+        recipient_receipt: context.entry,
+        authority: %{fields: signed.fields, signature: Base.encode64(signed.signature)}
+      })
+
+    assert byte_size(payload) < 16_384
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
   defp fixture(locale, run), do: fixture(locale, 1, run)
 
   defp fixture(locale, count, run) do

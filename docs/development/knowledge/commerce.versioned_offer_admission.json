@@ -12,7 +12,7 @@
     "WELL-623"
   ],
   "implementation_revision": {
-    "git_sha": "7e1784f716c528c422343f9cb96870d5b5f74c64",
+    "git_sha": "14c8c71e4352df740586029814988fef747cff54",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-617 distinguishes verify-only proof of an already delivered full-pin accepted cutoff from new active-only cutoff recording. No ordinary refund bypass or new acceptance on a historic delivered row. WELL-623 exercises actual native-origin completed fictional TEST delivery and original consumption on the existing Commerce owner annual purchase boundary, exact Johannesburg leap clamp, independent Plan-only and unused ordinary credit cap, unavailable native history failure-closed and both real competing payable product orders. No new runtime path, actual provider/Premium or completed parent W378 acceptance."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1424,7 +1424,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
+      "sha256": "2ae0ee0063947687c46cadd5aa94b3941eecfe28cf1e0d3c5d541a765ba1b7bd"
     },
     {
       "id": "delivery_resource",
