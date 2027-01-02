@@ -16,7 +16,7 @@
     "WELL-610"
   ],
   "implementation_revision": {
-    "git_sha": "2a3eefb89dbc4e550b33318ac1d98c3331244f0d",
+    "git_sha": "b9353f24a829e4b70c6ab4af6cbf14d78d574751",
     "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-603 adds an inert native frozen-input storage tuple on the existing Attempt row: explicit pending marker distinct from technical failure; no owner submit, scoring, result, report, credit consumption or release interface. WELL-607 retains the generic TEST attempt publication pin/eligibility boundary as neutral-only even after a controlled external TEST owner publication. No external participant start, resume, score or source exposure is added. WELL-610 adds dedicated unmounted TEST-only external recipient admission, exact current owner source/original paid right pin, locale projection and partial progress. Generic neutral paths remain inaccessible; no external submission, accepted result, background expiry, reminder, recovery, participant browser route, real data, or production activation."
   },
   "sources": [
@@ -66,13 +66,13 @@
       "id": "purpose",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def attempt_status_locked",
-      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
+      "sha256": "53a5b7184938419bf6f5ccc5b3f6a3d4fb584ca9cd9cdfbe3b928a625605f604"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "purchase",
@@ -198,13 +198,13 @@
       "id": "fault",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "def with_rejected_attempt_update",
-      "sha256": "1140f279769a142de501b85faeaa161e39249b7d1c317bb3a35de16860139357"
+      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
     },
     {
       "id": "claim_status",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_claim",
-      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
     },
     {
       "id": "participant_route",

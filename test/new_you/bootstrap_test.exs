@@ -23,6 +23,7 @@ defmodule NewYou.BootstrapTest do
              NewYou.Content,
              NewYou.Entitlements,
              NewYou.Temperament,
+             NewYou.Health,
              NewYou.Identity,
              NewYou.Learning,
              NewYou.Audit,
