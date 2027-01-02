@@ -107,6 +107,12 @@ if Mix.env() == :test do
 
     def pinned_external_delivery(_, _), do: @denied
 
+    @doc "Separate terminal-only pin for the positively qualified ended original TEST claim."
+    def pinned_external_terminal(%Attempt{} = row, right),
+      do: pinned_source(row, {:external_terminal, row, right})
+
+    def pinned_external_terminal(_, _), do: @denied
+
     @doc """
     Internal Content owner source pin for the distinct external fictional
     interpretation approval lane. Caller separately verifies exact original
@@ -168,6 +174,9 @@ if Mix.env() == :test do
 
     defp source_allowed?(candidate, binding, {:external_delivery, row, right}),
       do: ExternalAssessmentParticipant.delivery_allowed?(candidate, binding, row, right)
+
+    defp source_allowed?(candidate, binding, {:external_terminal, row, right}),
+      do: ExternalAssessmentParticipant.terminal_allowed?(candidate, binding, row, right)
 
     defp source_allowed?(_, _, _), do: false
 

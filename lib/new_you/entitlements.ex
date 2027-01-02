@@ -343,6 +343,74 @@ defmodule NewYou.Entitlements do
       with {:ok, _, _} <- locked_component(id, expected), do: {:ok, :outstanding}
     end
 
+    @doc """
+    Resolve only the positively qualified terminal local TEST Assessment
+    settlement for the exact original reconciled, unconsumed claim. This
+    deliberately does not treat the generic obsolete result as evidence.
+    """
+    @spec locked_external_terminal_claim(
+            Ecto.UUID.t(),
+            {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()},
+            Ecto.UUID.t(),
+            Ecto.UUID.t()
+          ) ::
+            {:ok, PlanRight.t(), map()} | {:error, :rights_unavailable}
+    def locked_external_terminal_claim(id, expected, refund_id, receipt_id) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %{recipient_id: recipient} = purchase} <-
+             NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
+           {:ok, %{product: product, components: %{assessment: _}}}
+           when product in [:assessment, :bundle] <-
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
+           {:ok, %{state: :reconciled, recipient_id: ^recipient, resolution_id: credit}} <-
+             Ash.get(NewYou.Commerce.AssessmentAdmission, id, authorize?: false),
+           {:ok,
+            %PlanRight{
+              component: :assessment,
+              recipient_id: ^recipient,
+              purchase_id: ^id,
+              payment_id: payment,
+              claim_id: claim,
+              state: :ended,
+              consumed_delivery_id: nil,
+              consumed_at: nil
+            } = right} <-
+             PlanRight
+             |> Ash.Query.filter(id == ^credit)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           true <- is_binary(claim) and expected == {recipient, credit, claim, payment},
+           {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id) do
+        qualified_terminal_claim(right, refund_id, receipt_id)
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp qualified_terminal_claim(right, refund_id, receipt_id) do
+      case NewYou.Commerce.FixtureRefunds.terminal_assessment_receipt_locked(
+             right.purchase_id,
+             right.payment_id,
+             refund_id,
+             receipt_id
+           ) do
+        {:ok, terminal} ->
+          {:ok, right, terminal}
+
+        _ ->
+          # TEST-only proof checkpoint: the exact original Purchase and ended
+          # claim are already locked, but the actual Commerce qualification
+          # denied. Hold only the observer before the owner's final rollback.
+          :telemetry.execute(
+            [:new_you, :entitlements, :external_terminal, :checkpoint],
+            %{count: 1},
+            %{stage: :denied_before_rollback}
+          )
+
+          {:error, :rights_unavailable}
+      end
+    end
+
     @doc false
     def locked_delivery_source(id, {_, _, cycle} = expected) when not is_nil(cycle) do
       with {:ok, %PlanRight{payment_id: payment} = right, effect}

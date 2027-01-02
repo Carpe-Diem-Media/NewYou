@@ -301,6 +301,119 @@ if Mix.env() == :test do
 
     def technical_matches?(_, _, _, _), do: false
 
+    @doc "Verify the exact bounded signed local terminal-reconciliation worker fixture."
+    @spec terminal_authority(term()) :: {:ok, map()} | {:error, :unavailable}
+    def terminal_authority(
+          %NewYou.Proof.PlanPaymentObservation{
+            fields:
+              %{
+                scope: :external_assessment_terminal_reconciliation,
+                attempt_id: id,
+                claim_id: claim,
+                attempt_operation_id: operation,
+                revision: revision,
+                deadline_us: deadline,
+                recipient_receipt: %{recipient_id: recipient} = entry,
+                refund_id: refund_id,
+                processed_receipt_id: receipt_id
+              } = fields
+          } = evidence
+        )
+        when map_size(fields) == 9 do
+      with true <- valid_technical_pin?(id, claim, operation, revision, deadline),
+           true <- uuid?(refund_id) and uuid?(receipt_id),
+           true <- valid?(entry, recipient),
+           {:ok, ^entry} <- receipt(recipient),
+           {:ok, ^fields} <- NewYou.Proof.PlanPaymentObservation.verify(evidence) do
+        {:ok, fields}
+      else
+        _ -> @denied
+      end
+    end
+
+    def terminal_authority(_), do: @denied
+
+    @doc "Terminal-only source matching; never an exercisable or consumed right."
+    @spec terminal_allowed?(term(), term(), term(), term()) :: boolean()
+    def terminal_allowed?(candidate, binding, row, right) do
+      terminal_state?(row, right) and matching_receipt?(candidate, binding, right, row.locale)
+    end
+
+    defp terminal_state?(
+           %{state: :active, recovery_required: true} = row,
+           right
+         ),
+         do: terminal_original?(row, right)
+
+    defp terminal_state?(
+           %{state: :closed, recovery_required: false} = row,
+           right
+         ),
+         do: terminal_original?(row, right)
+
+    defp terminal_state?(_, _), do: false
+
+    defp terminal_original?(
+           %{
+             claim_id: claim,
+             accepted_at: nil,
+             delivery_id: nil,
+             started_scoring_at: %DateTime{},
+             answers: answers
+           } = row,
+           %{state: :ended, claim_id: claim, consumed_delivery_id: nil, consumed_at: nil} = right
+         )
+         when is_binary(claim) and is_map(answers) and map_size(answers) > 0,
+         do: same_attempt_right?(row, right)
+
+    defp terminal_original?(_, _), do: false
+
+    @doc "Bind terminal authority to the exact immutable saved attempt tuple."
+    @spec terminal_matches?(term(), term(), term(), term()) :: boolean()
+    def terminal_matches?(
+          %{
+            attempt_id: id,
+            claim_id: claim,
+            attempt_operation_id: operation,
+            revision: revision,
+            deadline_us: deadline,
+            recipient_receipt: %{
+              recipient_id: recipient,
+              purchase_id: purchase,
+              right_id: right_id,
+              payment_id: payment,
+              author_id: author,
+              binding: binding,
+              locale: locale
+            }
+          },
+          %{
+            id: id,
+            claim_id: claim,
+            operation_id: operation,
+            revision: revision,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            right_id: right_id,
+            author_id: author,
+            candidate_id: candidate,
+            locale: locale,
+            deadline: %DateTime{} = deadline_at
+          } = row,
+          %{id: candidate} = binding,
+          %{
+            id: right_id,
+            recipient_id: recipient,
+            purchase_id: purchase,
+            payment_id: payment,
+            claim_id: claim
+          } = right
+        ),
+        do:
+          terminal_state?(row, right) and DateTime.to_unix(deadline_at, :microsecond) == deadline
+
+    def terminal_matches?(_, _, _, _), do: false
+
     @doc "Check an actual persisted attempt and locked right refer to the identical original source."
     @spec same_attempt_right?(term(), term()) :: boolean()
     def same_attempt_right?(

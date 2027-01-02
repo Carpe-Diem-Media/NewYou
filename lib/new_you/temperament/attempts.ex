@@ -647,6 +647,56 @@ if Mix.env() == :test do
       end
     end
 
+    # A positively qualified staff settlement is required, not generic
+    # obsolete status or a participant-supplied terminal flag.
+    @doc false
+    def reconcile_external_attempt(evidence) do
+      case ExternalAssessmentParticipant.terminal_authority(evidence) do
+        {:ok, _} -> transaction(fn -> reconcile_external_locked(evidence) end)
+        _ -> @denied
+      end
+    end
+
+    defp reconcile_external_locked(evidence) do
+      with {:ok, fields} <- ExternalAssessmentParticipant.terminal_authority(evidence),
+           {:ok, row, binding, right, terminal} <- external_terminal_source(fields),
+           :closed <- close_obligation(row),
+           {:ok, %{state: :closed, recovery_required: false} = closed, ^binding, ^right,
+            ^terminal} <-
+             external_terminal_source(fields),
+           true <- expiry_identity(row) == expiry_identity(closed),
+           {:ok, ^fields} <- ExternalAssessmentParticipant.terminal_authority(evidence) do
+        :closed
+      else
+        _ -> @denied
+      end
+    end
+
+    defp external_terminal_source(fields) do
+      entry = fields.recipient_receipt
+      expected = {entry.recipient_id, entry.right_id, fields.claim_id, entry.payment_id}
+
+      with {:ok, original} <- Ash.get(Attempt, fields.attempt_id, authorize?: false),
+           true <- original.purchase_id == entry.purchase_id,
+           {:ok, right, terminal} <-
+             Entitlements.locked_external_terminal_claim(
+               entry.purchase_id,
+               expected,
+               fields.refund_id,
+               fields.processed_receipt_id
+             ),
+           {:ok, binding} <- Publications.pinned_external_terminal(original, right),
+           :ok <- access({:external, :post}, entry.recipient_id),
+           {:ok, row} <- Ash.get(Attempt, fields.attempt_id, lock: :for_update, authorize?: false),
+           true <- ExternalAssessmentParticipant.terminal_matches?(fields, row, binding, right),
+           {:ok, ^binding} <- Publications.pinned_external_terminal(row, right),
+           :ok <- access({:external, :post}, entry.recipient_id) do
+        {:ok, row, binding, right, terminal}
+      else
+        _ -> @denied
+      end
+    end
+
     defp claim_source(row) do
       Entitlements.locked_attempt_claim(
         row.purchase_id,
