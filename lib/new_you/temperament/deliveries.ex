@@ -18,6 +18,7 @@ if Mix.env() == :test do
       Candidate,
       CandidatePackage,
       Reports,
+      PresentedQuestions,
       SubmissionInput
     }
 
@@ -202,6 +203,50 @@ if Mix.env() == :test do
       else
         _ -> @denied
       end
+    end
+
+    @doc """
+    Internal external-only committed own original submitted-label projection.
+    Both current owner reads stay inside this exact transaction; no report body,
+    score, feedback, selected identifier or raw receipt escapes this boundary.
+    Ordinary held-only rendering and all existing neutral reads are unchanged.
+    """
+    def read_external_answers(row, right, binding, delivery_id, reauthorize) do
+      locale = row.locale
+
+      with %{state: :available, locale: ^locale} <-
+             read_external(row, right, binding, delivery_id, reauthorize),
+           {:ok, %Candidate{} = candidate} <-
+             Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- exact_external_frozen_source?(row, candidate, binding),
+           {:ok, labels} <-
+             PresentedQuestions.review_external_delivered(candidate, binding, row, right),
+           :ok <- retained_labels_checkpoint(),
+           %{state: :available, locale: ^locale} <-
+             read_external(row, right, binding, delivery_id, reauthorize) do
+        %{locale: locale, rows: labels}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp exact_external_frozen_source?(row, candidate, binding) do
+      with true <- frozen_input_matches?(row, binding),
+           true <- external_candidate_matches?(row, candidate, binding),
+           {:ok, %{method: method, method_pin: pin}} <-
+             CandidatePackage.scoring_method(candidate.subject, candidate.author_id) do
+        pin.id == row.frozen_method_id and pin.version == row.frozen_method_version and
+          pin.digest == row.frozen_method_digest and
+          method.locale_digests[row.locale] == row.frozen_source_digest
+      else
+        _ -> false
+      end
+    end
+
+    defp external_candidate_matches?(row, candidate, binding) do
+      candidate.id == row.candidate_id and candidate.id == binding.id and
+        candidate.author_id == row.author_id and candidate.version == binding.version and
+        candidate.digest == binding.digest and candidate.subject["source"] == "external-test-v1"
     end
 
     # TEST-only stage witness before the final live owner check; an actual

@@ -93,6 +93,36 @@ if Mix.env() == :test do
       end
     end
 
+    @doc """
+    Project ordered chosen labels for the exact already-delivered external TEST
+    owner, not for ordinary held progress. The transaction must independently
+    establish current committed availability, consumed right and Content authority.
+    """
+    def review_external_delivered(
+          candidate,
+          %{id: id, version: version, digest: digest} = binding,
+          %{state: :delivered, delivery_id: delivered} = row,
+          %{state: :consumed, consumed_delivery_id: delivered} = right
+        )
+        when is_binary(delivered) do
+      with true <- Ash.DataLayer.in_transaction?(NewYou.Temperament.Attempt),
+           true <-
+             candidate.id == id and candidate.version == version and candidate.digest == digest,
+           true <- candidate.author_id == row.author_id and candidate.id == row.candidate_id,
+           true <- ExternalAssessmentParticipant.delivery_allowed?(candidate, binding, row, right),
+           true <- is_map(row.answers) and map_size(row.answers) in 1..128,
+           labels <- Map.fetch!(candidate.subject, row.locale),
+           questions <- Enum.map(candidate.subject["scored"], &question(labels, &1)),
+           true <- length(questions) == map_size(row.answers),
+           {:ok, rows} <- selection(questions, row.answers) do
+        {:ok, Enum.reverse(rows)}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def review_external_delivered(_, _, _, _), do: @unavailable
+
     @doc "Project only the ordered fictional question and selected choice labels."
     @spec review(term(), term(), term(), term()) ::
             {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}

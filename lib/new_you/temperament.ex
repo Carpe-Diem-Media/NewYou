@@ -113,6 +113,12 @@ defmodule NewYou.Temperament do
     @spec read_delivered_answers(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate read_delivered_answers(credentials, delivery_id), to: NewYou.Temperament.Attempts
 
+    @doc "Read only one exact own committed external TEST delivery's original submitted labels."
+    @spec read_external_delivered_answers(map(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate read_external_delivered_answers(credentials, delivery_id),
+      to: NewYou.Temperament.Attempts
+
     @doc "Read only the exact delivered external TEST report under current receipt authority."
     @spec read_external_delivered_report(map(), Ecto.UUID.t()) ::
             {:ok, map()} | {:error, :unavailable}
