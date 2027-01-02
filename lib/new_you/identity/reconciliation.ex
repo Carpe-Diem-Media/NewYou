@@ -568,6 +568,7 @@ defmodule NewYou.Identity.Reconciliation do
                NewYou.Content,
                NewYou.Entitlements,
                NewYou.Temperament,
+               NewYou.Health,
                NewYou.Learning
              ]),
          {:ok, communications} <-
@@ -597,6 +598,11 @@ defmodule NewYou.Identity.Reconciliation do
            NewYou.Temperament.review_identity_reconciliation(
              current.candidate_id,
              current.canonical_id
+           ),
+         {:ok, health} <-
+           NewYou.Health.review_identity_reconciliation(
+             current.candidate_id,
+             current.canonical_id
            ) do
       {:ok,
        %{
@@ -605,7 +611,8 @@ defmodule NewYou.Identity.Reconciliation do
          "commerce" => commerce,
          "entitlements" => entitlements,
          "content" => content,
-         "temperament" => temperament
+         "temperament" => temperament,
+         "health" => health
        }}
     else
       _ -> unavailable()
