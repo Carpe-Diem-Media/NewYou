@@ -14,7 +14,7 @@
     "WELL-600"
   ],
   "implementation_revision": {
-    "git_sha": "3d98956f1dff8cf12e8c9ebc116ac96a1b416e28",
+    "git_sha": "81c111630ffa517ae28c9d4bcd03bdf8d2cf3658",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces. WELL-600 adds separately scoped TEST-only physical Chromium proof of the same authenticated verified purchaser through actual checkout and assessment Start/save/Home/resume, with explicitly local focused identity and contained browser cleanup."
   },
   "sources": [
@@ -298,13 +298,13 @@
       "id": "same_customer_browser_test",
       "path": "test/new_you_web/live/same_customer_browser_proof_test.exs",
       "symbol": "WELL-600 real Chromium same customer checkout",
-      "sha256": "aa38ba9ce4af9b9623cac42e3fa13fcec7308d0bb3a958ed760edc9252f8b1d9"
+      "sha256": "1553d01a26199c544c7299f40dfa8d3949c56f01274710bb1ed1caa0f121accc"
     },
     {
       "id": "same_customer_browser_owner",
       "path": "test/support/temperament/same_customer_browser_proof.ex",
       "symbol": "defmodule NewYou.Temperament.SameCustomerBrowserProof",
-      "sha256": "3f8825632cccff2c2992f2e124cbe74313d723d1ea17126f06a9f73c51349ff9"
+      "sha256": "dce3a6464ddb4d3d6acb3773d6b3cdbac3fbd1ce7a37eb470d053684026d1ba0"
     },
     {
       "id": "same_customer_browser_driver",
@@ -878,11 +878,11 @@
     {
       "path": "test/new_you_web/live/same_customer_browser_proof_test.exs",
       "cases": [
-        "WELL-600 pure fixed phase, canonical operation, deadline/frame and strict loopback origin controls, browser child ambient authority removal, stock short browser temp and fixed terminal diagnostic classification",
+        "WELL-600 pure fixed phase, canonical operation, deadline/frame and strict loopback origin controls, browser child ambient authority removal, stock short browser temp and fixed terminal diagnostic classification, cleanup-only vanished-group authority and rebound negatives",
         "WELL-600 local-only explicit owned DevCore focus: nested fixture owner loss and physical Chrome cleanup",
         "WELL-600 local-only explicit owned DevCore focus: physical same verified purchaser native checkout, pre-purpose denial, Start/save/Home/resume and foreign denial in EN and AF"
       ],
-      "proves": "The TEST fixture uses the exact original owner, payment and held assessment credit through actual Chromium HTTP and connected WebSocket. The bounded private parent protocol registers the native form operation before POST, derives exact owner/payment/right and calls the existing verified fixture delivery only, then confirms the same durable claim, binding, revision and deadline. Pure controls run in ordinary and hosted suites; physical browser and owner-loss cases are distinct explicitly authorized, live dual focus-only identities requiring actual contained process and cleanup evidence. The owned adapter short-temp alias is validated against its live scoped ancestry and backing directory. Fixed child failure categories and completed frame counts are separate from exact physical cleanup and never claim a failed test as passing.",
+      "proves": "The TEST fixture uses the exact original owner, payment and held assessment credit through actual Chromium HTTP and connected WebSocket. The bounded private parent protocol registers the native form operation before POST, derives exact owner/payment/right and calls the existing verified fixture delivery only, then confirms the same durable claim, binding, revision and deadline. Pure controls run in ordinary and hosted suites; physical browser and owner-loss cases are distinct explicitly authorized, live dual focus-only identities requiring actual contained process and cleanup evidence. The owned adapter short-temp alias is validated against its live scoped ancestry and backing directory. Fixed child failure categories and completed frame counts are separate from exact physical cleanup and never claim a failed test as passing. Cleanup distinguishes fresh exact group/PID absence from unknown or rebound process identity without signalling an absent or unverified group, and preserves the original failure category separately.",
       "limits": "Source declares supplemental physical browser proof; exact execution and independent receipt are separate. No native methodology, real provider, final submission, production, human accessibility or promotion clearance. No generic runtime or guard change.",
       "source_ids": [
         "same_customer_browser_test",
