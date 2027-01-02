@@ -11,7 +11,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "6057267a29157b9d142a52dce0964a3c37a776e3",
+    "git_sha": "1e8b8276ae944f87438d2b956981f6c18a636ea0",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms. The WELL-198 source-only offer presentation continues to omit comparative savings where no verified standalone price set is bound, including the offer cards for legacy or variable terms. Offer eligibility, exact price and allocation, quote acceptance and authority remain unchanged. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-617 distinguishes verify-only proof of an already delivered full-pin accepted cutoff from new active-only cutoff recording. No ordinary refund bypass or new acceptance on a historic delivered row."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1407,7 +1407,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "49ee9c99e8f9060945770ef44faad83db2313acbbc1b7520fa0e277b19dfa115"
+      "sha256": "c7d67e9044ce6a5b575ec4f4daee3f90fa17a7e6e356a18c544c4ed7469cdcf9"
     },
     {
       "id": "delivery_resource",
@@ -1671,7 +1671,7 @@
       "id": "submission_cutoff_test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "WELL-609 independent original purchase commitment",
-      "sha256": "73830b1cf6d400b0aaa9f1beda32d0e93bd6dc199ed327809152fa86d8126cef"
+      "sha256": "1bac4ec68d1292c1b9e02c43893e65e03b907466fe6ade170c39a82c4cceacbf"
     },
     {
       "id": "submission_refund_logic",
