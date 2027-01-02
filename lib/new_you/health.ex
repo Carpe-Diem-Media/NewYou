@@ -35,6 +35,29 @@ defmodule NewYou.Health do
 
   @type unavailable :: {:error, :health_unavailable}
 
+  @type intake_assertion_input :: %{
+          required(:operation_id) => Ecto.UUID.t(),
+          required(:kind) => :observation | :correction | :retraction,
+          required(:field_key) => atom(),
+          required(:catalogue_version) => :fixture_v1,
+          required(:effective_at) => DateTime.t(),
+          optional(:value) =>
+            :present | :negative | :unknown | :not_tested | :prefer_not_to_answer | nil,
+          optional(:parent_id) => Ecto.UUID.t() | nil,
+          optional(:activation_id) => Ecto.UUID.t() | nil
+        }
+
+  @type participation :: %{
+          status: :partial | :complete,
+          catalogue_version: :fixture_v1,
+          required: [atom()],
+          unresolved: [atom()],
+          fields: %{atom() => atom()},
+          current_ids: %{atom() => [Ecto.UUID.t()]},
+          activation_id: Ecto.UUID.t() | nil,
+          revision: non_neg_integer()
+        }
+
   if Mix.env() == :test do
     @doc """
     Append a bounded fictional assertion for the verified recipient. Equivalent
@@ -56,6 +79,26 @@ defmodule NewYou.Health do
     defdelegate assertion_history(credentials, purchase_id),
       to: NewYou.Health.Assertions,
       as: :history
+
+    @doc """
+    Append one closed fictional catalogue assertion through the same protected
+    owner transaction. A new conditional-detail effect requires the exact
+    current activation; an authorized identical historical replay acknowledges
+    its original ID without making that detail current again.
+    """
+    @spec record_intake_assertion(map(), Ecto.UUID.t(), intake_assertion_input()) ::
+            {:ok, Ecto.UUID.t()} | unavailable()
+    defdelegate record_intake_assertion(credentials, purchase_id, input),
+      to: NewYou.Health.Assertions,
+      as: :record_intake
+
+    @doc """
+    Rebuild fictional participation from committed current catalogue lineage
+    for the current original source. Completion is capture only, never positive
+    clinical readiness, treatment, Eligibility or a paid-right decision.
+    """
+    @spec intake_progress(map(), Ecto.UUID.t()) :: {:ok, participation()} | unavailable()
+    defdelegate intake_progress(credentials, purchase_id), to: NewYou.Health.Assertions
 
     @doc """
     Erase all fictional assertions only inside the actual terminal Privacy

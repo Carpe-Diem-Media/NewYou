@@ -6,6 +6,12 @@ defmodule NewYou.Health.Assertion do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
+  alias NewYou.Health.IntakeCatalogue
+  @field_keys IntakeCatalogue.all_fields()
+  @catalogue_versions IntakeCatalogue.versions()
+  @values IntakeCatalogue.values()
+  @catalogue_shape IntakeCatalogue.database_shape()
+
   postgres do
     table "health_assertions"
     repo NewYou.Repo
@@ -16,7 +22,19 @@ defmodule NewYou.Health.Assertion do
           recipient_id: :recipient_id,
           purchase_id: :purchase_id,
           right_id: :right_id,
-          payment_id: :payment_id
+          payment_id: :payment_id,
+          catalogue_version: :catalogue_version,
+          field_key: :field_key
+        ],
+        on_delete: :delete
+
+      reference :activation,
+        match_with: [
+          recipient_id: :recipient_id,
+          purchase_id: :purchase_id,
+          right_id: :right_id,
+          payment_id: :payment_id,
+          catalogue_version: :catalogue_version
         ],
         on_delete: :delete
     end
@@ -24,10 +42,13 @@ defmodule NewYou.Health.Assertion do
     check_constraints do
       check_constraint [:kind, :value, :parent_id], "health_assertion_shape",
         check: """
-        (kind = 'observation' AND value IS NOT NULL AND value IN ('fixture_a', 'fixture_b') AND parent_id IS NULL) OR
-        (kind = 'correction' AND value IS NOT NULL AND value IN ('fixture_a', 'fixture_b') AND parent_id IS NOT NULL) OR
+        (kind = 'observation' AND value IS NOT NULL AND parent_id IS NULL) OR
+        (kind = 'correction' AND value IS NOT NULL AND parent_id IS NOT NULL) OR
         (kind = 'retraction' AND value IS NULL AND parent_id IS NOT NULL)
         """
+
+      check_constraint [:value, :field_key, :catalogue_version, :activation_id],
+                       "health_assertion_catalogue_shape", check: @catalogue_shape
 
       check_constraint [:origin, :version], "health_assertion_provenance",
         check: "origin = 'member_reported' AND version > 0"
@@ -54,7 +75,10 @@ defmodule NewYou.Health.Assertion do
           :value,
           :parent_id,
           :effective_at,
-          :version
+          :version,
+          :field_key,
+          :catalogue_version,
+          :activation_id
         ]
       end
 
@@ -90,8 +114,21 @@ defmodule NewYou.Health.Assertion do
       sensitive?: true
 
     attribute :value, :atom,
-      constraints: [one_of: [:fixture_a, :fixture_b]],
+      constraints: [one_of: @values],
       sensitive?: true
+
+    attribute :field_key, :atom,
+      allow_nil?: false,
+      default: :fixture_observation,
+      constraints: [one_of: @field_keys],
+      sensitive?: true
+
+    attribute :catalogue_version, :atom,
+      allow_nil?: false,
+      default: :fixture_observation_v1,
+      constraints: [one_of: @catalogue_versions]
+
+    attribute :activation_id, :uuid, sensitive?: true
 
     attribute :parent_id, :uuid, sensitive?: true
     attribute :effective_at, :utc_datetime_usec, allow_nil?: false, sensitive?: true
@@ -105,12 +142,37 @@ defmodule NewYou.Health.Assertion do
       define_attribute? false
       attribute_writable? true
     end
+
+    belongs_to :activation, __MODULE__ do
+      allow_nil? true
+      define_attribute? false
+      attribute_writable? true
+    end
   end
 
   identities do
     identity :operation, [:recipient_id, :operation_id]
     identity :subject_version, [:recipient_id, :version]
-    identity :exact_owner, [:id, :recipient_id, :purchase_id, :right_id, :payment_id]
+
+    identity :exact_owner, [
+      :id,
+      :recipient_id,
+      :purchase_id,
+      :right_id,
+      :payment_id,
+      :catalogue_version,
+      :field_key
+    ]
+
+    identity :activation_target, [
+      :id,
+      :recipient_id,
+      :purchase_id,
+      :right_id,
+      :payment_id,
+      :catalogue_version
+    ]
+
     identity :lineage_child, [:parent_id], nils_distinct?: true
   end
 end

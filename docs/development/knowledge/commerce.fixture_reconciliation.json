@@ -10,7 +10,7 @@
     "WELL-321"
   ],
   "implementation_revision": {
-    "git_sha": "952092be7103c8257fb72b0ea05b7a1803c044e2",
+    "git_sha": "1c095f71b33d9628c11ef1002a1d119e952821a5",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a payment count, qualified refund status counts or a sanitized rejection. It cannot enter the scanner. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -951,7 +951,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "a63c23231b011cf58e3892392ec5636ddbf3c3aa75a1707705312d027b58ca74"
+      "sha256": "c5dd2f0b5a3fd81ab70b9b281e8592f5116a0fea54fe02468eaae2b8912529fa"
     },
     {
       "id": "roundtrip",

@@ -1,0 +1,422 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"uuid_generate_v7()\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "purchase_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "right_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "payment_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "operation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "kind",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"member_reported\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "origin",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "value",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"fixture_observation\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "field_key",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"fixture_observation_v1\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "catalogue_version",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "catalogue_version": "catalogue_version",
+          "payment_id": "payment_id",
+          "purchase_id": "purchase_id",
+          "recipient_id": "recipient_id",
+          "right_id": "right_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "health_assertions_activation_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "health_assertions"
+      },
+      "scale": null,
+      "size": null,
+      "source": "activation_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": {
+          "catalogue_version": "catalogue_version",
+          "field_key": "field_key",
+          "payment_id": "payment_id",
+          "purchase_id": "purchase_id",
+          "recipient_id": "recipient_id",
+          "right_id": "right_id"
+        },
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "health_assertions_parent_id_fkey",
+        "on_delete": "delete",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "health_assertions"
+      },
+      "scale": null,
+      "size": null,
+      "source": "parent_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "effective_at",
+      "type": "utc_datetime_usec"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "version",
+      "type": "bigint"
+    },
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "known_at",
+      "type": "utc_datetime_usec"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "kind",
+        "value",
+        "parent_id"
+      ],
+      "base_filter": null,
+      "check": "(kind = 'observation' AND value IS NOT NULL AND parent_id IS NULL) OR\n(kind = 'correction' AND value IS NOT NULL AND parent_id IS NOT NULL) OR\n(kind = 'retraction' AND value IS NULL AND parent_id IS NOT NULL)\n",
+      "name": "health_assertion_shape"
+    },
+    {
+      "attribute": [
+        "value",
+        "field_key",
+        "catalogue_version",
+        "activation_id"
+      ],
+      "base_filter": null,
+      "check": "(\n  field_key = 'fixture_observation' AND catalogue_version = 'fixture_observation_v1'\n  AND activation_id IS NULL AND (value IS NULL OR value IN ('fixture_a', 'fixture_b'))\n) OR (\n  catalogue_version = 'fixture_v1' AND field_key IN ('birth_date_marker', 'height', 'weight', 'outcome', 'weight_change', 'pregnancy', 'breastfeeding', 'allergy', 'intolerance', 'condition', 'medication', 'screening', 'symptoms', 'activity', 'meals', 'frequency', 'hunger', 'energy', 'sleep', 'ethical_exclusion', 'religious_exclusion', 'dislike', 'preference', 'supplement', 'conditional_trigger', 'conditional_detail')\n  AND (\n    (field_key = 'conditional_detail' AND activation_id IS NOT NULL) OR\n    (field_key <> 'conditional_detail' AND activation_id IS NULL)\n  )\n  AND (\n    value IS NULL OR value IN ('negative', 'present', 'unknown') OR\n    (field_key = 'supplement' AND value = 'not_tested') OR\n    (field_key IN ('allergy', 'intolerance', 'supplement') AND value = 'prefer_not_to_answer')\n  )\n)\n",
+      "name": "health_assertion_catalogue_shape"
+    },
+    {
+      "attribute": [
+        "origin",
+        "version"
+      ],
+      "base_filter": null,
+      "check": "origin = 'member_reported' AND version > 0",
+      "name": "health_assertion_provenance"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [],
+  "custom_statements": [],
+  "has_create_action": true,
+  "hash": "C9B3AD6D19EA75277218FA0264953958CEE6630C09EFB00E4077797158A917EF",
+  "identities": [
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "health_assertions_exact_owner_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "id"
+        },
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "purchase_id"
+        },
+        {
+          "type": "atom",
+          "value": "right_id"
+        },
+        {
+          "type": "atom",
+          "value": "payment_id"
+        },
+        {
+          "type": "atom",
+          "value": "catalogue_version"
+        },
+        {
+          "type": "atom",
+          "value": "field_key"
+        }
+      ],
+      "name": "exact_owner",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "health_assertions_lineage_child_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "parent_id"
+        }
+      ],
+      "name": "lineage_child",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "health_assertions_operation_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "operation_id"
+        }
+      ],
+      "name": "operation",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "health_assertions_subject_version_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "version"
+        }
+      ],
+      "name": "subject_version",
+      "nils_distinct?": true,
+      "where": null
+    },
+    {
+      "all_tenants?": false,
+      "base_filter": null,
+      "index_name": "health_assertions_activation_target_index",
+      "keys": [
+        {
+          "type": "atom",
+          "value": "id"
+        },
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        },
+        {
+          "type": "atom",
+          "value": "purchase_id"
+        },
+        {
+          "type": "atom",
+          "value": "right_id"
+        },
+        {
+          "type": "atom",
+          "value": "payment_id"
+        },
+        {
+          "type": "atom",
+          "value": "catalogue_version"
+        }
+      ],
+      "name": "activation_target",
+      "nils_distinct?": true,
+      "where": null
+    }
+  ],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "health_assertions",
+  "temporal": null
+}

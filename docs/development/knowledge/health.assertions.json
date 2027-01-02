@@ -3,11 +3,12 @@
   "capability_id": "health.assertions",
   "purpose": "First native Health owner with bounded fictional self-report history, exact source binding and separate synthetic storage purpose; no participant route, clinical rules or Safety authority.",
   "implementing_tickets": [
-    "WELL-605"
+    "WELL-605",
+    "WELL-608"
   ],
   "implementation_revision": {
-    "git_sha": "06922c60b784d86609108fd08048a76a8e65e315",
-    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted."
+    "git_sha": "1c095f71b33d9628c11ef1002a1d119e952821a5",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted. WELL-608 preserves existing legacy APIs on sentinel field/version while sharing current owner locks, one global fixture history cap, immutable operations and terminal erasure with structured fictional intake. Parent FK now also binds field and catalogue; no structured access through legacy interface."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -92,7 +93,8 @@
       ],
       "caller_constraints": [
         "TEST only; current exact recipient/right/health storage scope. Closed input rejects forged provenance.",
-        "Closed non-struct map of three to five fields; only valid ISO date/time and bounded offsets. Fixed fictional 64-row per original source test limit rejects new records without invalidating prior exact replay."
+        "Closed non-struct map of three to five fields; only valid ISO date/time and bounded offsets. Fixed fictional 64-row per original source test limit rejects new records without invalidating prior exact replay.",
+        "Legacy sentinel field and catalogue are assigned by owner; no structured parent or activation permitted."
       ],
       "source_ids": [
         "domain",
@@ -115,11 +117,12 @@
         "{:error, :health_unavailable}"
       ],
       "side_effects": [
-        "No Health mutation. Returns only ordered scoped historical projection."
+        "No Health mutation. Returns only ordered legacy scoped history, never structured intake fields."
       ],
       "caller_constraints": [
         "Recheck current original right, same actor and purpose; denied is not empty.",
-        "Read at most fictional limit + one; deny rather than silently truncate invalid over-limit state."
+        "Read at most fictional limit + one; deny rather than silently truncate invalid over-limit state.",
+        "Legacy fixture sentinel only; excludes structured intake rows. Shared 64-record write cap and terminal erasure include both categories."
       ],
       "source_ids": [
         "domain",
@@ -196,6 +199,20 @@
       "source_ids": [
         "constraints"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "tables": [
+        "health_assertions"
+      ],
+      "constraints": [
+        "health_assertions_parent_id_fkey",
+        "health_assertions_activation_id_fkey",
+        "health_assertion_catalogue_shape"
+      ],
+      "source_ids": [
+        "intake_constraints"
+      ]
     }
   ],
   "request_flow": [
@@ -222,6 +239,15 @@
         "actions",
         "privacy",
         "domain"
+      ]
+    },
+    {
+      "summary": "Legacy history remains sentinel-scoped; exact operations, total record cap, subject ordering, reconciliation and erasure are unified across legacy and structured intake.",
+      "source_ids": [
+        "domain",
+        "actions",
+        "replay",
+        "intake_constraints"
       ]
     }
   ],
@@ -476,11 +502,11 @@
   ],
   "safe_extensions": [
     {
-      "summary": "Add structured intake, actual governed field catalogue and consumer currentness only after scope-specific approval and the actual owner delivery path. Preserve exact source binding and original observations.",
+      "summary": "Extend governed actual Health catalogue and owner consumers only after scope-specific requirements. W608 provides fixed fictional structured intake, never clinical authority.",
       "source_ids": [
         "domain",
         "actions",
-        "lineage"
+        "intake_constraints"
       ]
     }
   ],
@@ -522,37 +548,37 @@
       "id": "domain",
       "path": "lib/new_you/health.ex",
       "symbol": "defdelegate record_assertion",
-      "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
+      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
     },
     {
       "id": "review",
       "path": "lib/new_you/health.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "ded87bd629999abc02abd342d20c94013402c3d9c93d9ed1ddccf064f6deb1cb"
+      "sha256": "0f19b38cf106e75424f21b2c4c94497940ad83effb0ba9c3080ced26a2816622"
     },
     {
       "id": "actions",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp apply_locked",
-      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
     },
     {
       "id": "lineage",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_lineage",
-      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
     },
     {
       "id": "replay",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp record_locked",
-      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
+      "sha256": "fabc2dd0c81fea3f7a80bac9781a5e098c2b592c9faf9447ff24dc7832c439ac"
     },
     {
       "id": "resource",
       "path": "lib/new_you/health/assertion.ex",
       "symbol": "identity :lineage_child",
-      "sha256": "fba1f2e814e815f3777e01f65728f9c798888ba12c0933c88bdce77917df2e85"
+      "sha256": "958d6ff733b3c366bce6ec647ece6306d128050e1c96695222506e325ab65832"
     },
     {
       "id": "constraints",
@@ -637,6 +663,12 @@
       "path": "test/support/proof/p8_05.ex",
       "symbol": "health_assertions",
       "sha256": "c54781eb9ef69595ecbe1ea2bb2bb93f312f3be9d167ba1291b9e349e50a17ad"
+    },
+    {
+      "id": "intake_constraints",
+      "path": "priv/repo/migrations/20270102064041_well608_native_intake.exs",
+      "symbol": "health_assertions_activation_id_fkey",
+      "sha256": "6e438fd3fe36787eae6043b3f446ebefc7c0627d4579ecfb5673acb2d5a590fb"
     }
   ]
 }
