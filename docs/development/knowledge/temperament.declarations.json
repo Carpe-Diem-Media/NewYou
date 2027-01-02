@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "7e1784f716c528c422343f9cb96870d5b5f74c64",
+    "git_sha": "14c8c71e4352df740586029814988fef747cff54",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
+      "sha256": "2ae0ee0063947687c46cadd5aa94b3941eecfe28cf1e0d3c5d541a765ba1b7bd"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
+      "sha256": "2ae0ee0063947687c46cadd5aa94b3941eecfe28cf1e0d3c5d541a765ba1b7bd"
     },
     {
       "id": "actions",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "dff69687ad6822a97223a7ac57ff3a71a8445b1447a57e7541540c8f1c48447f"
+      "sha256": "2ae0ee0063947687c46cadd5aa94b3941eecfe28cf1e0d3c5d541a765ba1b7bd"
     },
     {
       "id": "browser",
