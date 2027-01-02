@@ -7,7 +7,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1351,7 +1351,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp claim",
-      "sha256": "cb8270d399618a52c2b95a91317c014c5ff7d81dc369f148f05c595ec0e5b54a"
+      "sha256": "6cf2e9da375dc429e4e31305be09bb368613208ce9146f4a675f48844c29c73f"
     },
     {
       "id": "transport",
@@ -1447,7 +1447,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "f24efc7db88b2c2041ccb6492a3a2ba34af6b764765639f9e896fc6b3f17499f"
+      "sha256": "c6d5ab367c3bc1f020d7b8f30ff3b6666d0204bd2c360738520b0a509e95c3f5"
     },
     {
       "id": "privacy_telemetry",

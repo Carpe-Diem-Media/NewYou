@@ -7,7 +7,7 @@
     "WELL-611"
   ],
   "implementation_revision": {
-    "git_sha": "aa126aae493922ba062f4310788d201854e8cfcc",
+    "git_sha": "ac131a4fb70d970a7487a10b0da767f39a06caff",
     "semantics": "Scoped FP-004 VS-01-T02 preparation reuses WELL-297 donor shape/currentness and WELL-605 owner. One table, fixed fictional 19 required and 7 optional categories, legacy sentinel. No actual clinical catalogue or full WELL-297 acceptance. Never-landed W608 migration and generated snapshot reissued after actual W617 latest landed migration; byte-identical DDL/snapshot and dynamic exact applied prefix preservation; current actual scoped proof pending. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed."
   },
   "authoritative_domain": "Health",
@@ -532,7 +532,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "44d6249d172371982b95d3d73a5c017994409d7a25b8f8c07a12f7966908cfe7"
+      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
     },
     {
       "id": "session",
