@@ -156,6 +156,19 @@ defmodule NewYou.Temperament do
     @spec read_delivered_report(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate read_delivered_report(credentials, delivery_id), to: NewYou.Temperament.Attempts
 
+    @doc """
+    Read a bounded synthetic neutral committed delivery metadata page.
+
+    Each selected source is reauthorized independently and the bounded own
+    inventory and current purpose are checked again before returning. This is
+    not a multi-source atomic snapshot or a report/selection/release interface.
+    """
+    @spec list_retained_delivery_metadata(map(), %{limit: 1..16, cursor: binary() | nil}) ::
+            {:ok, %{deliveries: [map()], next_cursor: binary() | nil}} | {:error, :unavailable}
+    defdelegate list_retained_delivery_metadata(credentials, request),
+      to: NewYou.Temperament.HistoryMetadata,
+      as: :list
+
     @doc false
     defdelegate delivery_fact_locked(delivery_id, right), to: NewYou.Temperament.Deliveries
 

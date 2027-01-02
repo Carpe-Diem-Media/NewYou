@@ -136,6 +136,10 @@ if Mix.env() == :test do
     def read_delivered_answers(credentials, delivery_id),
       do: read_delivery_source(credentials, delivery_id, :neutral, :answers)
 
+    @doc false
+    def read_neutral_delivery_metadata(credentials, delivery_id),
+      do: read_delivery_source(credentials, delivery_id, :neutral, :metadata)
+
     @doc "Dedicated committed external consumed-original TEST report read under current exact receipt."
     def read_external_delivered_report(credentials, delivery_id),
       do: read_delivery_source(credentials, delivery_id, :external, :report)
@@ -199,6 +203,12 @@ if Mix.env() == :test do
     defp read_delivery_owner(:neutral, :answers, credentials, row, right, binding, delivery_id),
       do:
         NewYou.Temperament.Deliveries.read_answers(row, right, binding, delivery_id, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+
+    defp read_delivery_owner(:neutral, :metadata, credentials, row, right, binding, delivery_id),
+      do:
+        NewYou.Temperament.Deliveries.read_metadata(row, right, delivery_id, fn ->
           submission_authority(credentials, row, binding)
         end)
 

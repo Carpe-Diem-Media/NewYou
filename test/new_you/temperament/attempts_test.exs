@@ -3678,6 +3678,411 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
+  test "WELL-630 pure bounded inventory rejects overflow sentinel without truncation" do
+    # Pure size oracle only; the actual owner query supplies at most 129
+    # selected metadata rows. No delivery or ownership is granted by this.
+    assert :ok = Temperament.HistoryMetadata.inventory_bound(List.duplicate(:fixture, 128))
+    assert @denied = Temperament.HistoryMetadata.inventory_bound(List.duplicate(:fixture, 129))
+    assert @denied = Temperament.HistoryMetadata.inventory_bound(:malformed)
+  end
+
+  test "WELL-630 exact own neutral metadata keyset, stale cursor and no business writes" do
+    fixture(fn p, r, f ->
+      assert {:ok, %{deliveries: [], next_cursor: nil}} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      foreign = Offers.verified_party()
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(foreign.credentials, %{
+                 limit: 1,
+                 cursor: nil
+               })
+
+      assert :ok =
+               SyntheticSuppression.allow_attempts(
+                 proof(%{scope: :allow_attempts, subject_id: foreign.account_id})
+               )
+
+      assert {:ok, %{deliveries: [], next_cursor: nil}} =
+               Temperament.list_retained_delivery_metadata(foreign.credentials, %{
+                 limit: 16,
+                 cursor: nil
+               })
+
+      {a, _, _, operation, authority} = prepare_native_delivery(p, r, f)
+      assert {:ok, first} = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+      second = history_next_delivery(p, r, first)
+
+      before = history_read_snapshot(p)
+      first_metadata = Map.take(first, [:delivery_ref, :successful_at])
+      second_metadata = Map.take(second, [:delivery_ref, :successful_at])
+
+      assert {:ok, %{deliveries: [^second_metadata], next_cursor: cursor} = page} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert is_binary(cursor) and byte_size(cursor) <= 512
+
+      assert {:ok, ^page} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert {:ok, %{deliveries: [^first_metadata], next_cursor: nil}} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{
+                 limit: 1,
+                 cursor: cursor
+               })
+
+      assert {:ok, %{deliveries: [^second_metadata, ^first_metadata], next_cursor: nil}} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{
+                 limit: 16,
+                 cursor: nil
+               })
+
+      for invalid <- [0, 17, "1"] do
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: invalid,
+                   cursor: nil
+                 })
+      end
+
+      for invalid <- [cursor <> "a", <<255>>, String.duplicate("a", 513), %{}, "not-a-token"] do
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: invalid
+                 })
+      end
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{
+                 limit: 2,
+                 cursor: cursor
+               })
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(foreign.credentials, %{
+                 limit: 1,
+                 cursor: cursor
+               })
+
+      account = Ash.get!(NewYou.Identity.Account, p.account_id, authorize?: false)
+      assert {:ok, other_session} = NewYou.Identity.PasswordSession.issue_current(account)
+      assert other_session.session_id != p.credentials.session_id
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(other_session, %{
+                 limit: 1,
+                 cursor: cursor
+               })
+
+      assert {:ok, %{deliveries: [^second_metadata], next_cursor: _}} =
+               Temperament.list_retained_delivery_metadata(other_session, %{limit: 1, cursor: nil})
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert @denied =
+                          Temperament.list_retained_delivery_metadata(p.credentials, %{
+                            limit: 1,
+                            cursor: nil
+                          })
+
+                 Ash.DataLayer.rollback(Attempt, :history_nested)
+               end)
+
+      assert history_read_snapshot(p) == before
+      assert [] == actual_history(foreign.account_id)
+
+      # Prepare the third real delivery before the read. Hold the older
+      # lookahead purchase so the reader must finish its initial inventory
+      # and newer-source proof, then demonstrably wait on the old source.
+      prepared = history_prepare_next_delivery(p, r, second, nil)
+      older = Enum.find(actual_history(p.account_id), &(&1.id == first.delivery_ref))
+      observation = {__MODULE__, :retained_history_append, make_ref()}
+
+      holder = fn barrier ->
+        assert {:ok, :held} =
+                 Ash.transact(Commerce.Purchase, fn ->
+                   assert {:ok, %{id: id}} =
+                            Commerce.FixtureCorrectionSource.lock_purchase(older.purchase_id)
+
+                   assert id == older.purchase_id
+                   barrier.()
+                   :held
+                 end)
+
+        :held
+      end
+
+      try do
+        assert {:held, @denied} =
+                 contend_at_commit(
+                   holder,
+                   fn ->
+                     Temperament.list_retained_delivery_metadata(p.credentials, %{
+                       limit: 1,
+                       cursor: nil
+                     })
+                   end,
+                   fn ->
+                     Process.put(observation, history_deliver_prepared(p, prepared))
+                   end
+                 )
+
+        assert %{delivery_ref: _, successful_at: _} = Process.get(observation)
+
+        third = Process.get(observation)
+        third_metadata = Map.take(third, [:delivery_ref, :successful_at])
+        after_append = history_read_snapshot(p)
+
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: cursor
+                 })
+
+        assert {:ok,
+                %{
+                  deliveries: [^third_metadata, ^second_metadata, ^first_metadata],
+                  next_cursor: nil
+                }} =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 16,
+                   cursor: nil
+                 })
+
+        assert history_read_snapshot(p) == after_append
+
+        restrict(p, :session)
+
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: nil
+                 })
+
+        assert history_read_snapshot(p) == after_append
+      after
+        Process.delete(observation)
+      end
+    end)
+  end
+
+  test "WELL-630 withdrawn original lookahead cannot silently skip within otherwise lawful native inventory" do
+    fixture(fn p, r, f ->
+      {a, _, _, operation, authority} = prepare_native_delivery(p, r, f)
+      assert {:ok, first} = Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      # Landed W628 owner proves this exact distinct closed neutral source
+      # and explicit retirement transition; retirement alone retains V1 read.
+      assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, r.binding)
+
+      assert {:ok, %{delivery_ref: original}} =
+               Temperament.read_delivered_report(p.credentials, first.delivery_ref)
+
+      assert original == first.delivery_ref
+
+      neutral = package(2)
+
+      subject =
+        Enum.reduce(~w(questions en af), neutral, fn key, acc ->
+          put_in(acc, [key, "q2"], neutral[key]["q1"])
+        end)
+        |> Map.put("scored", ["q1", "q2"])
+
+      candidate = approved(f, subject)
+      assert {:ok, ^candidate} = Temperament.publish_candidate(f.publisher, candidate)
+      second_request = %{r | binding: candidate, locale: "af"}
+      second = history_next_delivery(p, second_request, first, f)
+      second_metadata = Map.take(second, [:delivery_ref, :successful_at])
+
+      assert {:ok, %{deliveries: [^second_metadata], next_cursor: cursor}} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+      assert @denied = Temperament.read_delivered_report(p.credentials, first.delivery_ref)
+
+      assert {:ok, %{delivery_ref: id}} =
+               Temperament.read_delivered_report(p.credentials, second.delivery_ref)
+
+      assert id == second.delivery_ref
+
+      before = history_read_snapshot(p)
+      assert length(actual_history(p.account_id)) == 2
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{
+                 limit: 1,
+                 cursor: cursor
+               })
+
+      assert history_read_snapshot(p) == before
+    end)
+  end
+
+  test "WELL-630 actual consumed original correction denies metadata without false empty" do
+    with_dispute_delivery(fn p, r, f ->
+      {a, _, _, operation, authority} = prepare_native_delivery(p, r, f)
+      held = credit(p)
+      payment = Ash.get!(Commerce.VerifiedPayment, held.payment_id, authorize?: false)
+      provider_id = Offers.large_provider_id()
+
+      assert {:ok, delivery} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      metadata = Map.take(delivery, [:delivery_ref, :successful_at])
+
+      assert {:ok, %{deliveries: [^metadata], next_cursor: nil}} =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert {:ok, dispute} =
+               Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+
+      restricted = history_read_snapshot(p)
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert history_read_snapshot(p) == restricted
+      qualify_delivery_dispute(dispute, payment, provider_id, :lost)
+      ended = history_read_snapshot(p)
+      assert credit(p).state == :ended
+
+      assert @denied =
+               Temperament.list_retained_delivery_metadata(p.credentials, %{limit: 1, cursor: nil})
+
+      assert history_read_snapshot(p) == ended
+      assert [%{id: id}] = actual_history(p.account_id)
+      assert id == delivery.delivery_ref
+    end)
+  end
+
+  for mode <- [:purpose_withdrawal, :deletion] do
+    @history_disposition mode
+    test "WELL-630 lawful #{@history_disposition} erases private source but cannot restore metadata" do
+      fixture(fn p, r, f ->
+        {a, result, _, operation, authority} = prepare_native_delivery(p, r, f)
+
+        assert {:ok, delivery} =
+                 Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+        metadata = Map.take(delivery, [:delivery_ref, :successful_at])
+
+        assert {:ok, %{deliveries: [^metadata], next_cursor: nil}} =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: nil
+                 })
+
+        if @history_disposition == :deletion do
+          assert :ok = restrict(p, :deletion)
+        else
+          assert :ok =
+                   SyntheticSuppression.withdraw_attempts(
+                     proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                   )
+        end
+
+        before = history_read_snapshot(p)
+        assert [] == rows(Attempt, p)
+        assert is_nil(stored_report(result.id))
+        assert [%{id: id}] = actual_history(p.account_id)
+        assert id == delivery.delivery_ref
+
+        assert @denied =
+                 Temperament.list_retained_delivery_metadata(p.credentials, %{
+                   limit: 1,
+                   cursor: nil
+                 })
+
+        assert history_read_snapshot(p) == before
+      end)
+    end
+  end
+
+  # Actual current annual admission is used to create each new original
+  # delivery. The history read itself never invokes this eligibility path.
+  defp history_next_delivery(p, r, previous, interpretation \\ nil),
+    do: history_deliver_prepared(p, history_prepare_next_delivery(p, r, previous, interpretation))
+
+  defp history_prepare_next_delivery(p, r, %{successful_at: previous_at}, interpretation) do
+    # The current owner correctly refuses a persisted future receipt when
+    # the scoped synthetic journey clock has been restored to wall time.
+    # Read the actual latest receipt at its exact previously witnessed
+    # successful time, never invent a new anniversary or bypass the owner.
+    assert %{delivered_at: ^previous_at, anniversary: anniversary} =
+             history_clock(previous_at, fn -> latest_history(p.account_id) end)
+
+    history_clock(anniversary, fn ->
+      purchase = dispute_assessment(p)
+      request = %{r | purchase_id: purchase, operation_id: Ecto.UUID.generate()}
+
+      if interpretation do
+        {a, _result, _report, operation, authority, _item} =
+          retained_label_delivery(p, request, interpretation, [{"q1", "o2"}, {"q2", "o3"}], false)
+
+        {a, operation, authority, anniversary}
+      else
+        a = complete_result(p, request)
+        result = prepared_result(a)
+        assert {:ok, %{state: :report_prepared}} = Temperament.recover_report(p.credentials, a.id)
+        report = stored_report(result.id)
+        operation = Ecto.UUID.generate()
+        authority = delivery_proof(p, a, result, report, operation)
+        {a, operation, authority, anniversary}
+      end
+    end)
+  end
+
+  defp history_deliver_prepared(p, {a, operation, authority, anniversary}) do
+    history_clock(anniversary, fn ->
+      assert {:ok, delivery} =
+               Temperament.deliver_report(p.credentials, a.id, operation, authority)
+
+      delivery
+    end)
+  end
+
+  defp history_clock(at, run) do
+    keys = [
+      {Commerce.AssessmentAdmissions, :clock},
+      {Temperament.Attempts, :clock},
+      {Temperament.Deliveries, :clock}
+    ]
+
+    previous = Enum.map(keys, &{&1, Process.get(&1)})
+    Enum.each(keys, &Process.put(&1, at))
+
+    try do
+      run.()
+    after
+      Enum.each(previous, fn
+        {key, nil} -> Process.delete(key)
+        {key, value} -> Process.put(key, value)
+      end)
+    end
+  end
+
+  defp history_read_snapshot(p) do
+    attempts = rows(Attempt, p)
+
+    %{
+      attempts: attempts,
+      results: Enum.map(attempts, &prepared_result/1),
+      reports:
+        Enum.map(attempts, fn attempt ->
+          if result = prepared_result(attempt), do: stored_report(result.id)
+        end),
+      histories: rows(AssessmentDeliveryHistory, p),
+      availabilities: rows(AssessmentAvailability, p),
+      rights: rows(PlanRight, p),
+      selections: rows(NewYou.Temperament.ProfileSelection, p)
+    }
+  end
+
   for winner <- [:delivery, :deletion] do
     @availability_winner winner
     test "WELL-617 actual independent delivery vs lawful deletion #{@availability_winner} first" do

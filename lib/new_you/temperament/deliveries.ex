@@ -167,7 +167,11 @@ if Mix.env() == :test do
 
     @doc false
     def read(row, right, delivery_id, reauthorize),
-      do: read_source(row, right, delivery_id, reauthorize, :neutral)
+      do: read_source(row, right, delivery_id, reauthorize, :neutral, :report)
+
+    @doc false
+    def read_metadata(row, right, delivery_id, reauthorize),
+      do: read_source(row, right, delivery_id, reauthorize, :neutral, :metadata)
 
     @doc """
     Internal neutral-only own submitted-label projection. Call inside the same
@@ -234,9 +238,9 @@ if Mix.env() == :test do
 
     @doc "Exact historical external report read only after original delivery and consumption."
     def read_external(row, right, binding, delivery_id, reauthorize),
-      do: read_source(row, right, delivery_id, reauthorize, {:external, binding})
+      do: read_source(row, right, delivery_id, reauthorize, {:external, binding}, :report)
 
-    defp read_source(row, right, delivery_id, reauthorize, source_scope) do
+    defp read_source(row, right, delivery_id, reauthorize, source_scope, projection_kind) do
       with true <-
              Ash.DataLayer.in_transaction?(Attempt) and row.state == :delivered and
                row.delivery_id == delivery_id,
@@ -257,7 +261,8 @@ if Mix.env() == :test do
                result,
                report,
                reauthorize,
-               source_scope
+               source_scope,
+               projection_kind
              ) do
         projection
       else
@@ -299,26 +304,42 @@ if Mix.env() == :test do
       end
     end
 
-    defp authorized_projection(available, row, right, result, report, reauthorize, source_scope) do
+    defp authorized_projection(
+           available,
+           row,
+           right,
+           result,
+           report,
+           reauthorize,
+           source_scope,
+           projection_kind \\ :report
+         ) do
       with true <- exact_availability?(available, row, right, report),
            :ok <- reauthorize.(),
            :ok <- verify_report(source_scope, row, right, result, report),
            :ok <- right_matches(available, row, right),
            :ok <- reauthorize.() do
-        {:ok,
-         %{
-           state: :available,
-           delivery_ref: available.id,
-           report_ref: report.id,
-           successful_at: available.successful_at,
-           locale: report.locale,
-           generated_on: report.generated_on,
-           sections: report.sections
-         }}
+        {:ok, projection(available, report, projection_kind)}
       else
         _ -> @denied
       end
     end
+
+    # Share every existing exact consumed/current owner check; only the
+    # final projection differs. No report body leaves the metadata read.
+    defp projection(available, _report, :metadata),
+      do: %{delivery_ref: available.id, successful_at: available.successful_at}
+
+    defp projection(available, report, :report),
+      do: %{
+        state: :available,
+        delivery_ref: available.id,
+        report_ref: report.id,
+        successful_at: available.successful_at,
+        locale: report.locale,
+        generated_on: report.generated_on,
+        sections: report.sections
+      }
 
     defp verify_report(:neutral, _row, _right, result, report),
       do: Reports.verify_candidate(result, report)
