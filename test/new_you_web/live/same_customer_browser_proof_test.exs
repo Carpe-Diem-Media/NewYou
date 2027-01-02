@@ -43,6 +43,25 @@ defmodule NewYouWeb.SameCustomerBrowserProofTest do
     refute Proof.ack_allowed?(10, 10, 0)
   end
 
+  defp assert_cleanup_authority do
+    known = %{"123" => "old-birth"}
+    assert Proof.cleanup_authority(%{}, known, true) == :gone
+    assert Proof.cleanup_authority(%{}, known, false) == :wait
+    assert Proof.cleanup_authority(%{"123" => "old-birth"}, known, false) == :signal
+    assert Proof.cleanup_authority(%{"123" => "rebound"}, known, false) == :unconfirmed
+
+    assert Proof.cleanup_authority(
+             %{"123" => "old-birth", "456" => "rebound"},
+             %{"123" => "old-birth", "456" => "prior"},
+             false
+           ) == :unconfirmed
+
+    assert Proof.cleanup_authority(%{"123" => nil}, known, false) == :unconfirmed
+    assert Proof.cleanup_authority(%{"456" => "foreign"}, known, false) == :unconfirmed
+    assert Proof.cleanup_authority(%{"123" => "old-birth"}, known, true) == :unconfirmed
+    assert Proof.cleanup_authority(%{}, known, :unknown) == :unconfirmed
+  end
+
   defp assert_fixed_diagnostics do
     assert Proof.failure_category(11, 0) == {:environment, 0, :child_cleanup_not_flagged}
     assert Proof.failure_category(82, 2) == {:renderer_sandbox, 2, :child_cleanup_unconfirmed}
@@ -58,6 +77,7 @@ defmodule NewYouWeb.SameCustomerBrowserProofTest do
 
   test "WELL-600 browser child carries no ambient database or agent authority" do
     assert_fixed_diagnostics()
+    assert_cleanup_authority()
 
     ambient = %{
       "PATH" => "/pinned/bin",

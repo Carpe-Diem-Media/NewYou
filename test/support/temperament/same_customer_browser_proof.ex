@@ -97,6 +97,26 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
   def failure_category(_, _), do: {:invalid_terminal, 0, :child_cleanup_unconfirmed}
 
+  @doc "Cleanup-only authority: a vanished group is never signalled."
+  def cleanup_authority(current, _known, true) when map_size(current) == 0, do: :gone
+  def cleanup_authority(current, _known, false) when map_size(current) == 0, do: :wait
+
+  def cleanup_authority(current, known, false) when is_map(current) and is_map(known) do
+    cond do
+      rebound?(current, known) -> :unconfirmed
+      Enum.any?(current, fn {pid, identity} -> known[pid] == identity end) -> :signal
+      true -> :unconfirmed
+    end
+  end
+
+  def cleanup_authority(_, _, _), do: :unconfirmed
+
+  defp rebound?(current, known) do
+    Enum.any?(current, fn {pid, identity} ->
+      not is_binary(identity) or (Map.has_key?(known, pid) and known[pid] != identity)
+    end)
+  end
+
   @doc "Recognize only the stock adapter's short browser temporary directory shape."
   def short_temp_path?(path) when is_binary(path),
     do: Regex.match?(~r/\A\/proc\/[1-9][0-9]*\/fd\/[0-9]+\z/, path) and byte_size(path) <= 40
@@ -916,12 +936,26 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
           {:failed,
            {:launcher_protocol, Process.get({__MODULE__, :frame_count}, 0),
             :child_cleanup_not_flagged}}
-      after
-        stop_owned(port, pid, Process.delete({__MODULE__, :owned_group}) == pid)
       end
 
-    unless browser_processes() == baseline and profile_absent?(data.profile),
-      do: exit(:cleanup_unconfirmed)
+    if match?({:failed, _}, result) do
+      {:failed, {category, count, child}} = result
+      IO.puts("W600 browser terminal stage=#{category} frames=#{count} child=#{child}")
+    end
+
+    try do
+      stop_owned(port, pid, Process.delete({__MODULE__, :owned_group}) == pid)
+
+      unless browser_processes() == baseline and profile_absent?(data.profile),
+        do: exit(:cleanup_unconfirmed)
+    catch
+      _, _ ->
+        IO.puts(
+          "W600 owned_cleanup=unconfirmed frames=#{Process.get({__MODULE__, :frame_count}, 0)}"
+        )
+
+        exit(:cleanup_unconfirmed)
+    end
 
     if Process.alive?(owner), do: send(owner, {ref, :terminal, result})
   end
@@ -1013,19 +1047,62 @@ defmodule NewYou.Temperament.SameCustomerBrowserProof do
 
   defp signal_owned(port, pid, group?, signal) do
     if group? do
-      # Reconfirm a previously observed identity and every surviving member's
-      # exact cgroup before negative-PGID signals.
-      observe_group!(pid)
-      System.cmd("kill", ["-s", signal, "--", "-#{pid}"], stderr_to_stdout: true)
+      current = group_members(pid)
+      known = Process.get({__MODULE__, :owned_members}, %{})
+      gone? = map_size(current) == 0 and P815Port.external_stopped?(pid)
+
+      case cleanup_authority(current, known, gone?) do
+        :gone ->
+          :ok
+
+        :wait ->
+          await_gone_without_signal(pid)
+
+        :signal ->
+          Process.put({__MODULE__, :owned_members}, Map.merge(known, current))
+          System.cmd("kill", ["-s", signal, "--", "-#{pid}"], stderr_to_stdout: true)
+
+        :unconfirmed ->
+          exit(:cleanup_unconfirmed)
+      end
     else
-      member = Integer.to_string(pid)
-      known = Process.get({__MODULE__, :owned_members})
-
-      true =
-        Port.info(port, :os_pid) == {:os_pid, pid} and process_identity(member) == known[member]
-
-      System.cmd("kill", ["-s", signal, "--", member], stderr_to_stdout: true)
+      signal_direct(port, pid, signal)
     end
+  end
+
+  defp signal_direct(port, pid, signal) do
+    member = Integer.to_string(pid)
+    known = Process.get({__MODULE__, :owned_members})
+    identity = process_identity(member)
+
+    cond do
+      is_nil(identity) and P815Port.external_stopped?(pid) ->
+        :ok
+
+      is_nil(identity) ->
+        await_gone_without_signal(pid)
+
+      direct_pid_owned?(port, pid, identity, known[member]) ->
+        System.cmd("kill", ["-s", signal, "--", member], stderr_to_stdout: true)
+
+      true ->
+        exit(:cleanup_unconfirmed)
+    end
+  end
+
+  defp direct_pid_owned?(port, pid, identity, known) do
+    with true <- Port.info(port, :os_pid) == {:os_pid, pid},
+         true <- is_binary(identity) and identity == known,
+         {:ok, scope} <- File.read("/proc/self/cgroup"),
+         {:ok, ^scope} <- File.read("/proc/#{pid}/cgroup") do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp await_gone_without_signal(pid) do
+    unless wait_stopped(pid, 20), do: exit(:cleanup_unconfirmed)
   end
 
   defp stop_owned(port, pid, group?) do
