@@ -10,7 +10,7 @@
     "WELL-636"
   ],
   "implementation_revision": {
-    "git_sha": "7b04cc49be1b2a4f7446dc9263dd9845444dd5a8",
+    "git_sha": "5f4832e99e00de993afbae4d2f9cb3170134bcc0",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-614 registers independent Safety owner, bounded TEST evidence receipt/currentness and separate purpose with atomic dependent erasure. No evaluator, clinical outcome or positive permission. Existing mapped behavior retained except explicit owner inventory/Health-dependent erasure. WELL-635 adds cross-owner TEST proof source only: a prior original paid Plan-only explicitly chosen self-reported or book-derived declaration and second unselected declaration remain exact through later separately paid original bundle neutral/external digital result, report, consumption and read/replay for the same recipient. No digital selection writer, material comparison/U003, source conversion, real processing or full WELL-376/AC072 qualification. WELL-641 adds only a bounded compile-TEST native exact same original neutral fictional Plan-and-Assessment bundle deliberate profile choice under protected Product v1.23 DEC-332 and explicit-choice addendum. Actual existing selected legacy declared origin and current committed delivered original must both be eligible at the same top-level owner transaction: Plan/Purchase, original Assessment right/claim/consumption, candidate/interpretation and current canonical Identity/both Privacy purposes. Recorded provenance recommendation only; one explicit digital confirmation or keep incumbent, no automatic selection, score comparison/tie resolution or real methodology. Existing Declarations is the sole guarded selection ledger writer, tagged XOR declaration/availability and derived recipient-scoped current pointer advanced only on new insert; keep and digital immutable replay binding links exact prior legacy event and actual offered availability, cascades on source erasure without raw deleted identifiers. New exact current-only operation acknowledgement; old genuine legacy historical ACK never advances. Current keep does not repeat recommendation or authorize another fresh offer until a new deliberate legacy event. Pointer cannot rewind, source erasure removes affected pointer with no history fallback; kept declaration survives offered-only erasure while replay binding is removed. Existing declaration-only projection denies digital current, no new downstream authority. Generated schema and guarded historical latest backfill/down protection; actual current populated/migration/physical/scoped verification pending. No UI copy or production, actual rights, U003, materiality, DEC036, clinical or new benefit/credit, full W376. Separate standalone migration proof now requires actual real committed same-bundle TEST keep event and exact binding with every current head still latest, actual downgrade refusal preserving schema and rows, then fixture cleanup and independent missing-head refusal. Separate ordinary compiled no-start DEV/PROD TEST API/action exclusion witness source; both executions pending. Initial exact current focus 42/43 red at fixture setup: actual local fixture collection is not a qualified primary Paystack provider receipt. Test-only correction uses recognized local same-original full bundled receipt discovery/application, actual pending and contested unallocated disposition, exact owner refund-clear false; current offer/confirmation denial and all original facts retained. No owner/DDL change; fresh current proof required. WELL-636 adds the residual same-original actual paid bundle proof source only: one chosen self-reported or book-derived declaration and opposite unselected remain immutable through that bundle’s own neutral/external actual digital result/report/consume/replay. Exactly one original purchase, two components, no reset or digital V01 writer; same-source choice positive, actual foreign/payer/no-purchase/wrong-kind negatives. Both prior Plan-only cells and this same-bundle scope are distinct bounded proof contributions, not full WELL-376 or integrated exit."
   },
   "authoritative_domain": "Temperament",
@@ -646,13 +646,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "actions",
@@ -700,7 +700,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_declaration_source",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "source",
@@ -724,7 +724,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "browser",
@@ -778,7 +778,7 @@
       "id": "discovery",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def declaration_purchase",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "transport",
@@ -814,13 +814,13 @@
       "id": "explicit_choice_delivery_authority",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def profile_choice_authority_locked",
-      "sha256": "b23a07cae6f1f70ac4ebd53493327bca0cbbe5daa8bf769a99ad91b4634efd56"
+      "sha256": "704b7d7d39704f6fbba4dcf2523a477e405d89320433172600e167419a88c50f"
     },
     {
       "id": "explicit_choice_facade",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate confirm_profile_choice",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "explicit_choice_ledger",

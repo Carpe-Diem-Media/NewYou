@@ -14,11 +14,12 @@
     "WELL-609",
     "WELL-631",
     "WELL-634",
-    "WELL-638"
+    "WELL-638",
+    "WELL-637"
   ],
   "implementation_revision": {
-    "git_sha": "55b5183fd47e7dd3031ab3910b6fed81a8d4ff40",
-    "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure in the qualification, privacy, purpose or disclosure steps after the bundle terms are established, including the disclosure write, renders the approved unavailable line; earlier failures render no section. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases. WELL-598 changes only the TEST correction-race winner checkpoint handshake: a bounded three-second exact-task acknowledgement wait rejects early task return or exit, and cleans only the owned failed winner; existing independent transaction/lock, durable result, denial and provider-disabled assertions are preserved. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-631 adds a separate bounded unmounted TEST external preserved technical custody terminal reconciliation, only positively qualified local staff-approved non-dispatchable exact original Assessment allocation refund with applied commercial fixture settlement receipt digest/reference/transaction/amount and acknowledged actual Entitlements terminal effect. Current reconciled original ended unconsumed right, exact retained claim and bounded signed stable attempt/source/receipt identity with current publication/role/Identity/Privacy before and after effect. Active preserved unaccepted original can clear only its existing marker to closed; current same exact closed replay read-only. Owed/reserved/pending/processed-before-end or end-before-ack, bare ended, generic obsolete, alternate or unknown/disputed correction, stale/foreign or withdrawn source deny. No new credit/release/consume/claim/reopen/change to saved work, deadline/cutoff/result/report/history or sibling, no provider/real remedy, no genuine late or restricted first preservation, no full W341/production. Actual current proof pending. Historical first exact scoped proof RED: combined grant fence folds the already processed assessment refund into end. Correction separates actual dispute-only current availability and pending/known dispute clear from the already positively qualified local staff settlement; no reinterpreting generic end, actual receipt/ack and original ended unconsumed claim still mandatory. One positive fresh execution required before subsequent stage/physical proof. W631 corrected positive bilingual and six remaining owner/physical cases passed on prior exact scope; only two concurrency harness cases red. Actual sanitized diagnostic showed nested owner denial rolled back enclosing holder before expected barrier; tentative close existed before nested denial aborted rollback witness. TEST-only bounded actual denial checkpoint before normal owner rollback, no authority or durable change; actual independent waiter/settlement then close. Rollback holder verifies tentative full retained original using read-only checks before barrier and deliberate rollback; existing generic denial checks remain after committed retry. Fresh two-case proof still required. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-634 adds a distinct narrowly recognized local staff non-dispatchable applied original Assessment refund owed restriction for existing unaccepted scored claimed external TEST technical custody only. Exact immutable accepted original allocation/amount/quote/payer/payment/purchase/recipient/fingerprint/applied staff decision/positive owed refund ID, no processed receipt/ack/pending settlement/reference evidence, no other synthetic correction, provider intent or current disputed/payment ambiguity. Actual original reconciled held unconsumed claim and current exact registered source/publication/Identity/Privacy, distinct signed bounded exact stable original attempt/claim/start op/revision/deadline/fixed technical operation+owed ID. Actual W629 one-way marker initial before deadline and final natural deadline and current same original receipt/right/row recheck; read-only exact replay while recognized owed remains current including after deadline. No generic aggregate unavailable, bare suspended or unknown cause, no ordinary exercise/accept/reopen/release/refund/consume/new credit/cutoff/result/report/history/sibling mutation, no late first incident or real restoration. Transition to pending/processed/ended/ack denies owed preservation; separate W631 qualified terminal closure only. Actual both independent staff award/ordinary preservation orders, normal denial and original facts, reserved/accepted/unclaimed/foreign/wrong/unknown/dispute/withdraw/expiry negatives, physical pre/post and nested rollback/natural deadline. Current execution pending; no real operational authority or full W341/release. W614 refreshes shared source locators for isolated native TEST Safety basis owner; existing mapped behavior retained. WELL-638 external participant TEST-only proof file decomposition retains all 124 existing generated test cases, exact assertions and per-test cleanup; the four synchronous modules retain separate bounded owner scenarios and share only existing test fixture helpers. No application, owner, authorization or coverage-policy changes. Fresh current full affected and hosted discovery proof required."
+    "git_sha": "5f4832e99e00de993afbae4d2f9cb3170134bcc0",
+    "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure in the qualification, privacy, purpose or disclosure steps after the bundle terms are established, including the disclosure write, renders the approved unavailable line; earlier failures render no section. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases. WELL-598 changes only the TEST correction-race winner checkpoint handshake: a bounded three-second exact-task acknowledgement wait rejects early task return or exit, and cleans only the owned failed winner; existing independent transaction/lock, durable result, denial and provider-disabled assertions are preserved. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards. WELL-631 adds a separate bounded unmounted TEST external preserved technical custody terminal reconciliation, only positively qualified local staff-approved non-dispatchable exact original Assessment allocation refund with applied commercial fixture settlement receipt digest/reference/transaction/amount and acknowledged actual Entitlements terminal effect. Current reconciled original ended unconsumed right, exact retained claim and bounded signed stable attempt/source/receipt identity with current publication/role/Identity/Privacy before and after effect. Active preserved unaccepted original can clear only its existing marker to closed; current same exact closed replay read-only. Owed/reserved/pending/processed-before-end or end-before-ack, bare ended, generic obsolete, alternate or unknown/disputed correction, stale/foreign or withdrawn source deny. No new credit/release/consume/claim/reopen/change to saved work, deadline/cutoff/result/report/history or sibling, no provider/real remedy, no genuine late or restricted first preservation, no full W341/production. Actual current proof pending. Historical first exact scoped proof RED: combined grant fence folds the already processed assessment refund into end. Correction separates actual dispute-only current availability and pending/known dispute clear from the already positively qualified local staff settlement; no reinterpreting generic end, actual receipt/ack and original ended unconsumed claim still mandatory. One positive fresh execution required before subsequent stage/physical proof. W631 corrected positive bilingual and six remaining owner/physical cases passed on prior exact scope; only two concurrency harness cases red. Actual sanitized diagnostic showed nested owner denial rolled back enclosing holder before expected barrier; tentative close existed before nested denial aborted rollback witness. TEST-only bounded actual denial checkpoint before normal owner rollback, no authority or durable change; actual independent waiter/settlement then close. Rollback holder verifies tentative full retained original using read-only checks before barrier and deliberate rollback; existing generic denial checks remain after committed retry. Fresh two-case proof still required. WELL-611 adds separate TEST-only private Health fixture browser entry and exact bound source intent. Existing mapped behavior retained; shared browser boundary/router and/or Entitlements and Health source locators refreshed. WELL-634 adds a distinct narrowly recognized local staff non-dispatchable applied original Assessment refund owed restriction for existing unaccepted scored claimed external TEST technical custody only. Exact immutable accepted original allocation/amount/quote/payer/payment/purchase/recipient/fingerprint/applied staff decision/positive owed refund ID, no processed receipt/ack/pending settlement/reference evidence, no other synthetic correction, provider intent or current disputed/payment ambiguity. Actual original reconciled held unconsumed claim and current exact registered source/publication/Identity/Privacy, distinct signed bounded exact stable original attempt/claim/start op/revision/deadline/fixed technical operation+owed ID. Actual W629 one-way marker initial before deadline and final natural deadline and current same original receipt/right/row recheck; read-only exact replay while recognized owed remains current including after deadline. No generic aggregate unavailable, bare suspended or unknown cause, no ordinary exercise/accept/reopen/release/refund/consume/new credit/cutoff/result/report/history/sibling mutation, no late first incident or real restoration. Transition to pending/processed/ended/ack denies owed preservation; separate W631 qualified terminal closure only. Actual both independent staff award/ordinary preservation orders, normal denial and original facts, reserved/accepted/unclaimed/foreign/wrong/unknown/dispute/withdraw/expiry negatives, physical pre/post and nested rollback/natural deadline. Current execution pending; no real operational authority or full W341/release. W614 refreshes shared source locators for isolated native TEST Safety basis owner; existing mapped behavior retained. WELL-638 external participant TEST-only proof file decomposition retains all 124 existing generated test cases, exact assertions and per-test cleanup; the four synchronous modules retain separate bounded owner scenarios and share only existing test fixture helpers. No application, owner, authorization or coverage-policy changes. Fresh current full affected and hosted discovery proof required. WELL-637 adds separate bounded unmounted TEST external technical custody during one positively acknowledged initial contested original TEST Assessment-only payment dispute. Exact unique primary verified qualified success collection and original accepted assessment terms, exact first create webhook fully matched amount/currency/reference/transaction and qualified applied receipt version1, exact unique contested case reconcile/effect/ack version1 and no other receipt/case/read lineage/refund/local dispute/synthetic correction/ambiguous observation. Actual original reconciled suspended unconsumed claim; distinct signed stable original saved unaccepted attempt/claim/revision/start operation/deadline/current registered source and case/receipt/version. Separate suspended-only publication pin and matcher; ordinary held exercise/consumed delivery/terminal/owed gates unchanged. Current authorized worker Identity/Privacy, first marker strictly before deadline and final current exact restriction/right/row/source/clock check; current same qualifying generation read-only replay including after deadline. No generic suspended/aggregate :suspend, other cause/late first, no new right or exercise/reopen/release/consume/refund/closure/credit/cutoff/report/history or clinical/production/real provider/remedy. Actual TEST known dispute admission versus ordinary preservation independent native commit orders, then actual separate top-level qualified receipt and acknowledgement (not claimed atomic or ack-race), actual preack and postack, partial/unknown/bare/accepted/other case/restored/lost and authority negatives, natural cutoff/rollback/fresh BEAM proof source pending current execution. No full W341."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -470,6 +471,35 @@
         "external_owed_entitlements",
         "external_owed_tests"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "preserve_external_disputed_attempt",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Bounded signed exact original TEST incident, recipient source, case/receipt and initial versions"
+      ],
+      "returns": [
+        "{:ok, %{state: :recovery_required}}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Existing one-way original marker under current locked acknowledged suspended source, initial predeadline and final clock; same current exact tuple late replay read-only."
+      ],
+      "caller_constraints": [
+        "Dedicated TEST positive custody only, unique actual initial full-payment contested receipt and owner acknowledgment, exact suspended unconsumed original claim, no competing correction; current exact source and worker Identity/Privacy; no generic exercise or remedy."
+      ],
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "persistence": [
@@ -841,6 +871,19 @@
         "external_owed_proof",
         "external_owed_tests"
       ]
+    },
+    {
+      "summary": "WELL-637 adds separate bounded unmounted TEST external technical custody during one positively acknowledged initial contested original TEST Assessment-only payment dispute. Exact unique primary verified qualified success collection and original accepted assessment terms, exact first create webhook fully matched amount/currency/reference/transaction and qualified applied receipt version1, exact unique contested case reconcile/effect/ack version1 and no other receipt/case/read lineage/refund/local dispute/synthetic correction/ambiguous observation. Actual original reconciled suspended unconsumed claim; distinct signed stable original saved unaccepted attempt/claim/revision/start operation/deadline/current registered source and case/receipt/version. Separate suspended-only publication pin and matcher; ordinary held exercise/consumed delivery/terminal/owed gates unchanged. Current authorized worker Identity/Privacy, first marker strictly before deadline and final current exact restriction/right/row/source/clock check; current same qualifying generation read-only replay including after deadline. No generic suspended/aggregate :suspend, other cause/late first, no new right or exercise/reopen/release/consume/refund/closure/credit/cutoff/report/history or clinical/production/real provider/remedy. Actual TEST known dispute admission versus ordinary preservation independent native commit orders, then actual separate top-level qualified receipt and acknowledgement (not claimed atomic or ack-race), actual preack and postack, partial/unknown/bare/accepted/other case/restored/lost and authority negatives, natural cutoff/rollback/fresh BEAM proof source pending current execution. No full W341.",
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "concurrency": [
@@ -1168,6 +1211,26 @@
         "external_owed_discovery",
         "external_participant_shared_fixtures"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/external_assessment_disputed_custody_test.exs",
+      "cases": [
+        "WELL-637 initial acknowledged contested custody EN/AF, actual preack E suspension deny, late first and exact read-only current replay",
+        "Actual partial/unknown/bare/new case/prior accepted/restore/loss and source/Privacy negatives",
+        "Actual known admission vs ordinary preserve independent orders then separate actual qualified suspension; true natural owner/marker lock deadline, outer rollback/independent retry, fresh physical pre/post loss"
+      ],
+      "proves": "Bounded existing one-way technical marker during exact positively qualified sole current initial TEST dispute, no generic access/new benefit and immutable original claim/work/source and no delivery/cutoff.",
+      "limits": "WELL-637 scoped TEST proof source only, current actual scoped and protected evidence required. Known admission contention and subsequent separate actual acknowledgement are distinct; no claim of actual acknowledgment order in the same transaction or real provider authority. Other dispute generations, late-first, restoration/reopening, real remedy and full W341/production remain separate.",
+      "source_ids": [
+        "disputed_custody_commerce",
+        "disputed_custody_right",
+        "disputed_custody_domain",
+        "disputed_custody_owner",
+        "disputed_custody_authority",
+        "disputed_custody_publication",
+        "disputed_custody_tests",
+        "disputed_custody_restart"
+      ]
     }
   ],
   "safe_extensions": [
@@ -1214,7 +1277,8 @@
     "The WELL-325 actual-render inert-copy controls distinguish the self-contained operator POST form renderer (no root meta) from the denied Checkout browser-root meta renderer, supplementing the pure synthetic oracle. Credential authenticity and historical masked failure causes remain outside this proof; current exact scenario execution and other governed verification remain required.",
     "WELL-609 covers explicit fixture ordinary assessment refund classification and exact cutoff only. Unknown assessment commitment after cutoff needs separate owner adjudication; no automatic classification as statutory, technical, deficiency or other qualifying remedy.",
     "WELL-631 only TEST local staff settlement positive terminal reconciliation of already preserved original; genuine restricted/late first protection, source-specific actual disputes/provider/statutory remedy, restored active work, broader W341 and real release remain outside scope.",
-    "WELL-634 staff local owed only, actual current qualified bounded TEST source pending; no alternate actual dispute/suspended outstanding cause, late-first, genuine remedy/resurrection, release or full W341."
+    "WELL-634 staff local owed only, actual current qualified bounded TEST source pending; no alternate actual dispute/suspended outstanding cause, late-first, genuine remedy/resurrection, release or full W341.",
+    "WELL-637 scoped TEST proof source only, current actual scoped and protected evidence required. Known admission contention and subsequent separate actual acknowledgement are distinct; no claim of actual acknowledgment order in the same transaction or real provider authority. Other dispute generations, late-first, restoration/reopening, real remedy and full W341/production remain separate."
   ],
   "follow_up_tickets": [
     "WELL-199",
@@ -1298,7 +1362,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "migration",
@@ -1496,13 +1560,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "operator_qualification_tests",
@@ -1634,31 +1698,31 @@
       "id": "external_terminal_domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate reconcile_external_attempt",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "external_terminal_owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def reconcile_external_attempt",
-      "sha256": "b23a07cae6f1f70ac4ebd53493327bca0cbbe5daa8bf769a99ad91b4634efd56"
+      "sha256": "704b7d7d39704f6fbba4dcf2523a477e405d89320433172600e167419a88c50f"
     },
     {
       "id": "external_terminal_proof",
       "path": "lib/new_you/temperament/external_assessment_participant.ex",
       "symbol": "def terminal_authority",
-      "sha256": "58928448d042105fb2e729b66cd2ee70123e32a90fabda3558310d8ffe0ab115"
+      "sha256": "074f453f70dd1347f68074ce8c61fdf70b09bd023baf1aec06d1fc751550bc3a"
     },
     {
       "id": "external_terminal_publication",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "def pinned_external_terminal",
-      "sha256": "c664fb7fb42ef0b3b8853ba6fd78ae4e29ebeda281e6e3ccb388c0804f2738e2"
+      "sha256": "bb29d781437643cc77ca85f7c7e2589acf02f29bca6a48d75cc1aea2a895e1a9"
     },
     {
       "id": "external_terminal_entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_external_terminal_claim",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "external_terminal_commerce",
@@ -1682,31 +1746,31 @@
       "id": "external_terminal_discovery",
       "path": "mix.exs",
       "symbol": "well631_external_terminal_restart",
-      "sha256": "ace6f0d229af42a34f5b0f6f7d8a3d1c97497bed3ad98b91e55adee64d6a1b51"
+      "sha256": "a09aacae1cffb918c410a9f5669d1ff2eb3117ebd38bfaede9584321460433af"
     },
     {
       "id": "external_owed_domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate preserve_external_owed_attempt",
-      "sha256": "0d395e57926386d4dfd4944608ac950d9be33c81dd399546ccbb5157e718e68a"
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
     },
     {
       "id": "external_owed_owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def preserve_external_owed_attempt",
-      "sha256": "b23a07cae6f1f70ac4ebd53493327bca0cbbe5daa8bf769a99ad91b4634efd56"
+      "sha256": "704b7d7d39704f6fbba4dcf2523a477e405d89320433172600e167419a88c50f"
     },
     {
       "id": "external_owed_proof",
       "path": "lib/new_you/temperament/external_assessment_participant.ex",
       "symbol": "def owed_technical_authority",
-      "sha256": "58928448d042105fb2e729b66cd2ee70123e32a90fabda3558310d8ffe0ab115"
+      "sha256": "074f453f70dd1347f68074ce8c61fdf70b09bd023baf1aec06d1fc751550bc3a"
     },
     {
       "id": "external_owed_entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_external_owed_claim",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "external_owed_commerce",
@@ -1730,13 +1794,61 @@
       "id": "external_owed_discovery",
       "path": "mix.exs",
       "symbol": "well634_external_owed_restart",
-      "sha256": "ace6f0d229af42a34f5b0f6f7d8a3d1c97497bed3ad98b91e55adee64d6a1b51"
+      "sha256": "a09aacae1cffb918c410a9f5669d1ff2eb3117ebd38bfaede9584321460433af"
     },
     {
       "id": "external_participant_shared_fixtures",
       "path": "test/support/external_participant_proof_fixtures.ex",
       "symbol": "defmodule NewYou.ExternalParticipantProofFixtures",
       "sha256": "1defe99485e013b29101044755ece5978c2df29887bd9d297aedc9c0b80a8c7a"
+    },
+    {
+      "id": "disputed_custody_commerce",
+      "path": "test/support/commerce/fixture_dispute_custody.ex",
+      "symbol": "def acknowledged_assessment_locked",
+      "sha256": "3a99188862f5f08397dd0e2320539fbd2417e4574f960e42e3ecef37d8d486e2"
+    },
+    {
+      "id": "disputed_custody_right",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_external_disputed_claim",
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
+    },
+    {
+      "id": "disputed_custody_domain",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate preserve_external_disputed_attempt",
+      "sha256": "7287ea96e747c620998721bee54d1f0393228d3ce5555dcbebfc1b1119f962ed"
+    },
+    {
+      "id": "disputed_custody_owner",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "defp preserve_external_disputed_locked",
+      "sha256": "704b7d7d39704f6fbba4dcf2523a477e405d89320433172600e167419a88c50f"
+    },
+    {
+      "id": "disputed_custody_authority",
+      "path": "lib/new_you/temperament/external_assessment_participant.ex",
+      "symbol": "def disputed_technical_authority",
+      "sha256": "074f453f70dd1347f68074ce8c61fdf70b09bd023baf1aec06d1fc751550bc3a"
+    },
+    {
+      "id": "disputed_custody_publication",
+      "path": "lib/new_you/temperament/publications.ex",
+      "symbol": "def pinned_external_disputed_custody",
+      "sha256": "bb29d781437643cc77ca85f7c7e2589acf02f29bca6a48d75cc1aea2a895e1a9"
+    },
+    {
+      "id": "disputed_custody_tests",
+      "path": "test/new_you/temperament/external_assessment_disputed_custody_test.exs",
+      "symbol": "WELL-637 exact first acknowledged contested dispute custody",
+      "sha256": "0c17802b05253f7376d5f63f904bee7572a5b64a18a1aaa179d6cf421bc638fa"
+    },
+    {
+      "id": "disputed_custody_restart",
+      "path": "test/proof/well637_external_disputed_restart.exs",
+      "symbol": "defmodule NewYou.Proof.Well637ExternalDisputedRestart",
+      "sha256": "a611ad41ead8da7f81e302e23d283584767684548f971c2b2ce842a36277c701"
     }
   ]
 }

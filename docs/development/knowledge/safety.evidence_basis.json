@@ -6,7 +6,7 @@
     "WELL-614"
   ],
   "implementation_revision": {
-    "git_sha": "85a5c991088e66f2a262126690fb469a24ce2a76",
+    "git_sha": "5f4832e99e00de993afbae4d2f9cb3170134bcc0",
     "semantics": "Scoped FP-004 VS-02-T01/WELL-301 actual Safety owner substrate; same current original payment/right/recipient, canonical session, separate Health and Safety purposes, minimum opaque nonempty structured lineage receipt. No clinical protocol/risk oracle, clinical outcome, positive permission or full WELL-301. DB insert guard verifies exact current structured source/revision/digest under same commercial/Account/Privacy lock order; explicit monotone terminal synthetic purposes; final canonical recheck after receipt operation before commit. Match actual ordinary Ash filtered read contract with durable owner row and deny valid-shaped direct create before actual owner receipt. W611 landed actual Health retained, W614 tests same visible surviving trigger after competing retraction creates new epoch and old Safety receipt historical only. No clinical evaluation or W620 envelope acceptance."
   },
   "authoritative_domain": "Safety",
@@ -580,7 +580,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "65a84820d55334b7487e992ce7c8052daf2ba7b8ccf013dfbc619d1dc6fffd26"
+      "sha256": "eaeb11b4de05e16ba0ce1b76e2ab53192512e0df6f000dac0ba65b8f55b430b1"
     },
     {
       "id": "session",
