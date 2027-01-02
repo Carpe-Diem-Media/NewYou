@@ -6,8 +6,8 @@
     "WELL-605"
   ],
   "implementation_revision": {
-    "git_sha": "bec06d2dc4aac0188507b8ec184126bd6e9450c8",
-    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation."
+    "git_sha": "38f3e1783a0c914f842f076810f233f40d0e20ec",
+    "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK."
   },
   "authoritative_domain": "Health",
   "collaborating_domains": [
@@ -91,7 +91,8 @@
         "Append exactly once under current owner locks, or return exact prior ID. No paid or Safety effect."
       ],
       "caller_constraints": [
-        "TEST only; current exact recipient/right/health storage scope. Closed input rejects forged provenance."
+        "TEST only; current exact recipient/right/health storage scope. Closed input rejects forged provenance.",
+        "Closed non-struct map of three to five fields; only valid ISO date/time and bounded offsets. Fixed fictional 64-row per original source test limit rejects new records without invalidating prior exact replay."
       ],
       "source_ids": [
         "domain",
@@ -117,7 +118,8 @@
         "No Health mutation. Returns only ordered scoped historical projection."
       ],
       "caller_constraints": [
-        "Recheck current original right, same actor and purpose; denied is not empty."
+        "Recheck current original right, same actor and purpose; denied is not empty.",
+        "Read at most fictional limit + one; deny rather than silently truncate invalid over-limit state."
       ],
       "source_ids": [
         "domain",
@@ -188,7 +190,8 @@
         "health_assertions_lineage_child_index",
         "health_assertions_parent_id_fkey",
         "health_assertion_shape",
-        "health_assertion_provenance"
+        "health_assertion_provenance",
+        "privacy_synthetic_health_storage_purpose_shape"
       ],
       "source_ids": [
         "constraints"
@@ -363,6 +366,15 @@
         "registry",
         "identity_test"
       ]
+    },
+    {
+      "summary": "Current TEST source and purpose are reinforced by exact payment-bound parent FK and separate stored health-purpose enum; bounded ISO fixture input and no silent truncation of over-limit history.",
+      "source_ids": [
+        "actions",
+        "constraints",
+        "scope",
+        "test"
+      ]
     }
   ],
   "concurrency": [
@@ -375,7 +387,7 @@
       ]
     },
     {
-      "summary": "Exact Plan source locks precede Account and distinct Privacy lock; terminal Privacy update and Health erasure share commit. Unique subject operation/version and same-owner parent FK enforce durable bounds.",
+      "summary": "Exact Plan source locks precede Account and distinct Privacy lock; terminal Privacy update and Health erasure share commit. Unique subject operation/version and same-owner, exact purchase/right/payment parent FK enforce durable bounds.",
       "source_ids": [
         "rights",
         "actions",
@@ -413,7 +425,8 @@
         "Exact original source, distinct purpose, hostile caller and private policies",
         "Independent observations; lineage, parent scope and replay",
         "Two-connection assertion and restriction orderings, terminal erasure and unrelated rights",
-        "Actual owner review composition and previous snapshot guard; rollback, rejected insert, lost acknowledgement, real BEAM restart; diagnostic canary"
+        "Actual owner review composition and previous snapshot guard; rollback, rejected insert, lost acknowledgement, real BEAM restart; diagnostic canary",
+        "Malformed calendar/oversized map, owner 64-row fixture boundary with unchanged exact replay; actual parent-payment FK and independent purpose enum violation controls."
       ],
       "proves": "Actual owner action effects with real paid synthetic source and isolated PostgreSQL; ordinary self-report storage and recovery only.",
       "limits": "Full eligible Identity apply race is not manufactured because actual positive purchase/right already refuses empty-owner approval. No production, real clinical facts, human or browser test.",
@@ -497,7 +510,8 @@
     "WELL-605 is a native source-only TEST preparation outcome. Not full FP-004 VS-01-T01, actual participant/Privacy/retention approval, P01 certification, actual selected profile, qualified clinical oracle or release.",
     "No Health browser route, external processing, Safety/Eligibility decision or paid component mutation. The fictional field catalogue is intentionally not a clinical intake.",
     "Effective and known time are separate; accepted version is committed ordering per subject. Insertion/known timestamp is not proof of clinical reliance or an approval instant.",
-    "No E1/E2 selected privileged disclosure newly introduced. Existing Identity reconciliation E1/E2 unchanged; future actual protected disclosures retain scoped evidence requirements."
+    "No E1/E2 selected privileged disclosure newly introduced. Existing Identity reconciliation E1/E2 unchanged; future actual protected disclosures retain scoped evidence requirements.",
+    "64 assertions per exact original TEST source is a bounded fixture limit, not a future participant or clinical retention policy. No implicit product cap."
   ],
   "follow_up_tickets": [
     "WELL-296",
@@ -520,37 +534,37 @@
       "id": "actions",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp apply_locked",
-      "sha256": "cadfcab5394ab97ce87e99096d4fb6c1d2ffd2375cd6cbf2c0b643d96249038a"
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
     },
     {
       "id": "lineage",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp verify_lineage",
-      "sha256": "cadfcab5394ab97ce87e99096d4fb6c1d2ffd2375cd6cbf2c0b643d96249038a"
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
     },
     {
       "id": "replay",
       "path": "lib/new_you/health/assertions.ex",
       "symbol": "defp record_locked",
-      "sha256": "cadfcab5394ab97ce87e99096d4fb6c1d2ffd2375cd6cbf2c0b643d96249038a"
+      "sha256": "7fe920fe87e3491e42f3c57bf5cb9b9344fcb98185f5ec160e1d4c682db5e134"
     },
     {
       "id": "resource",
       "path": "lib/new_you/health/assertion.ex",
       "symbol": "identity :lineage_child",
-      "sha256": "4086730be61a0dcb3ae7b509667517eac5e2dbfba51529e1a40d1c6412abbf75"
+      "sha256": "fba1f2e814e815f3777e01f65728f9c798888ba12c0933c88bdce77917df2e85"
     },
     {
       "id": "constraints",
       "path": "priv/repo/migrations/20270102052108_well605_native_health_assertions.exs",
       "symbol": "health_assertions_parent_id_fkey",
-      "sha256": "aa8406b46711138b69cb65d02abdcb7f9182ed8c1e12249d5d781f31cf54bdaa"
+      "sha256": "605f53c1226e225963039d56a6db7c16054039aed634aebdd8451573d9a5d2e6"
     },
     {
       "id": "scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :allow_health_storage",
-      "sha256": "f9cae282ec3e66bbae1070833ca90b1827b39ab8f4f7930b28b1a26cac1e434a"
+      "sha256": "c2c911439e00fe7a5d356ba364c6ed4e201269ffca5a057b9a23e32f91ed9f8d"
     },
     {
       "id": "privacy",
@@ -586,19 +600,19 @@
       "id": "test",
       "path": "test/new_you/health/assertions_test.exs",
       "symbol": "current original TEST source",
-      "sha256": "8eeaccd86caba101651d0434ba5ff3f11fd9c47be49664009d2291c06c7096a8"
+      "sha256": "932824d247102f9ffd34e174c41802886075034d382279edce540eda77c7c0d3"
     },
     {
       "id": "race",
       "path": "test/new_you/health/assertions_test.exs",
       "symbol": "real BEAM loss before versus after commit",
-      "sha256": "8eeaccd86caba101651d0434ba5ff3f11fd9c47be49664009d2291c06c7096a8"
+      "sha256": "932824d247102f9ffd34e174c41802886075034d382279edce540eda77c7c0d3"
     },
     {
       "id": "identity_test",
       "path": "test/new_you/identity/reconciliation_test.exs",
       "symbol": "a snapshot without Health requires fresh review",
-      "sha256": "98cb6c4abeb693747ddfce624cfb10af51160310430925d1e48a04426484948b"
+      "sha256": "a049d5a7d2f3c4d28a3342aeeb85be9ea2790488f03f20b29548e47443e55edb"
     },
     {
       "id": "restart",
@@ -622,7 +636,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "health_assertions",
-      "sha256": "fadb1a3a7d80cd2f21585980f30aaaf44e57198906674100abd97ab851c5dbaf"
+      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
     }
   ]
 }

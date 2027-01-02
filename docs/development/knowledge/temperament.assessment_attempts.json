@@ -13,7 +13,7 @@
     "WELL-599"
   ],
   "implementation_revision": {
-    "git_sha": "bec06d2dc4aac0188507b8ec184126bd6e9450c8",
+    "git_sha": "38f3e1783a0c914f842f076810f233f40d0e20ec",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render. WELL-345 adds scoped TEST regression coverage for an actual participant journey across fictional 25- and 37-question versions: ordinary retirement preserves the incumbent pin and saved resume, while new admission resolves only the eligible successor. WELL-599 adds bounded TEST same verified purchaser/recipient checkout-to-Assessment start/save/fresh resume proof over existing owner interfaces."
   },
   "sources": [
@@ -195,7 +195,7 @@
       "id": "fault",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "def with_rejected_attempt_update",
-      "sha256": "fadb1a3a7d80cd2f21585980f30aaaf44e57198906674100abd97ab851c5dbaf"
+      "sha256": "a6912f7e19f7c89658a618a45babdcd08bdc512b711af8952e1c535d359f1c24"
     },
     {
       "id": "claim_status",
