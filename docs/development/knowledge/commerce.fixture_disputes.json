@@ -7,7 +7,7 @@
     "WELL-617"
   ],
   "implementation_revision": {
-    "git_sha": "08204679406664adebd82cdbe0fbb5657b0d8b78",
+    "git_sha": "6057267a29157b9d142a52dce0964a3c37a776e3",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants. WELL-605 registers only its three explicit standalone non-ExUnit proof scripts with pinned Mix discovery; actual mapped behavior and loaded ExUnit coverage unchanged. WELL-617 preserves exact originally consumed Assessment right and immutable consumption receipt through synthetic Paystack restriction/end/restoration. Restoring a consumed right returns to consumed, not unused."
   },
   "authoritative_domain": "NewYou.Commerce",
