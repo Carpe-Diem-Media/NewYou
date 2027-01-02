@@ -154,7 +154,7 @@ if Mix.env() == :test do
       Repo.without_query_telemetry(fn ->
         Attempt
         |> Ash.Query.filter(
-          state == :active and
+          state == :active and is_nil(accepted_at) and
             (recovery_required or deadline <= ^now or
                (not exists(reminder, true) and warning_at <= ^now))
         )
@@ -184,7 +184,7 @@ if Mix.env() == :test do
     defp preserve_locked(id, cycle) do
       with {:ok, %{claim_id: ^cycle} = source} <- Ash.get(Attempt, id, authorize?: false),
            {:ok, :outstanding} <- claim_source(source),
-           {:ok, %{state: :active, claim_id: ^cycle} = row} <-
+           {:ok, %{state: :active, claim_id: ^cycle, accepted_at: nil} = row} <-
              Ash.get(Attempt, id, lock: :for_update, authorize?: false),
            {:ok, _} <- Ash.update(row, %{}, action: :preserve, authorize?: false) do
         %{state: :recovery_required}
@@ -207,7 +207,7 @@ if Mix.env() == :test do
         with {:ok, %Attempt{claim_id: cycle} = source} when not is_nil(cycle) <-
                Ash.get(Attempt, id, authorize?: false),
              {:error, :obsolete} <- claim_source(source),
-             {:ok, %{claim_id: ^cycle} = row} <-
+             {:ok, %{claim_id: ^cycle, accepted_at: nil} = row} <-
                Ash.get(Attempt, id, lock: :for_update, authorize?: false) do
           close_obligation(row)
         else
@@ -239,6 +239,7 @@ if Mix.env() == :test do
       end)
     end
 
+    defp settle(%{accepted_at: accepted}) when not is_nil(accepted), do: @denied
     defp settle(%{state: :expired}), do: :ok
 
     defp settle(%{state: :closed}), do: @denied
@@ -457,6 +458,8 @@ if Mix.env() == :test do
       end
     end
 
+    # The substrate deliberately has no participant-facing pending status yet.
+    # A future native fulfilment boundary will supply it under current authority.
     defp perform({operation, _}, row, binding, at, right) when operation != :status do
       if open?(row, at) and right.claim_id == row.claim_id do
         case operation do
@@ -467,6 +470,9 @@ if Mix.env() == :test do
         @denied
       end
     end
+
+    defp perform({:status, _}, %{accepted_at: accepted}, _, _, _) when not is_nil(accepted),
+      do: @denied
 
     defp perform({:status, _}, %{recovery_required: true}, _, _, _), do: @denied
 
@@ -500,7 +506,7 @@ if Mix.env() == :test do
     def open?(row, now),
       do:
         row.state == :active and not Map.get(row, :recovery_required, false) and
-          DateTime.before?(now, row.deadline)
+          is_nil(Map.get(row, :accepted_at)) and DateTime.before?(now, row.deadline)
 
     def eligible?(:none, _), do: true
     def eligible?(%{anniversary: date}, now), do: DateTime.compare(now, date) != :lt

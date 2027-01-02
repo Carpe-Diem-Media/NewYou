@@ -1662,6 +1662,196 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
+  # Actual native storage witness only: no accepted-submission owner, scorer,
+  # report or consumer route is present. The fixture supplies its known pin.
+  defp freeze_storage(row, binding, attrs \\ %{}, opts \\ [authorize?: false]) do
+    defaults = %{
+      accepted_at: DateTime.utc_now(),
+      submission_operation_id: Ecto.UUID.generate(),
+      expected_candidate_digest: binding.digest,
+      expected_revision: row.revision,
+      expected_claim_id: row.claim_id,
+      expected_candidate_id: row.candidate_id
+    }
+
+    Ash.update(row, Map.merge(defaults, attrs), Keyword.put(opts, :action, :freeze_storage))
+  end
+
+  test "WELL-603 stored freeze is distinct from recovery and fences old participant and worker actions" do
+    fixture(fn p, r, f ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      assert [row] = rows(Attempt, p)
+      original_right = credit(p)
+      original_history = Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+      assert {:error, _} = freeze_storage(row, r.binding, %{}, authorize?: true)
+      assert {:error, _} = freeze_storage(row, r.binding, %{expected_revision: 0})
+
+      assert {:error, _} =
+               freeze_storage(row, r.binding, %{expected_claim_id: Ecto.UUID.generate()})
+
+      assert {:error, _} =
+               freeze_storage(row, r.binding, %{expected_candidate_id: Ecto.UUID.generate()})
+
+      assert {:error, _} = freeze_storage(row, r.binding, %{accepted_at: row.deadline})
+
+      assert {:error, _} =
+               freeze_storage(row, r.binding, %{
+                 accepted_at: DateTime.add(row.started_scoring_at, -1, :microsecond)
+               })
+
+      assert {:error, _} = freeze_storage(row, r.binding, %{expected_candidate_digest: "invalid"})
+
+      assert {:error, _} =
+               freeze_storage(row, r.binding, %{
+                 expected_candidate_digest: String.duplicate("f", 64)
+               })
+
+      assert [^row] = rows(Attempt, p)
+
+      submitted = %{
+        submission_operation_id: Ecto.UUID.generate(),
+        accepted_at: DateTime.utc_now()
+      }
+
+      assert {:ok, frozen} = freeze_storage(row, r.binding, submitted)
+      assert frozen.frozen_revision == row.revision
+      assert frozen.accepted_at == submitted.accepted_at
+      assert frozen.submission_operation_id == submitted.submission_operation_id
+      assert frozen.frozen_candidate_digest == r.binding.digest
+      assert frozen.state == :active and not frozen.recovery_required
+      assert frozen.answers == row.answers and frozen.claim_id == row.claim_id
+
+      assert {:error, _} = freeze_storage(row, r.binding, submitted)
+      assert {:error, _} = freeze_storage(frozen, r.binding)
+      assert [^frozen] = rows(Attempt, p)
+
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+      assert @denied = Temperament.attempt_status(p.credentials, a.id)
+      assert @denied = Temperament.start_attempt(p.credentials, r)
+
+      assert @denied =
+               Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+      assert @denied =
+               Temperament.save_progress(
+                 p.credentials,
+                 a.id,
+                 edit(a, row.revision, %{"q1" => "o2"})
+               )
+
+      evidence =
+        proof(%{scope: :assessment_technical_failure, attempt_id: a.id, claim_id: row.claim_id})
+
+      assert @denied = Temperament.preserve_attempt(evidence)
+
+      for action <- [:preserve, :expire, :close_obligation] do
+        assert {:error, _} = Ash.update(frozen, %{}, action: action, authorize?: false)
+      end
+
+      assert {:error, _} =
+               Ash.update(frozen, %{revision: row.revision + 1},
+                 action: :save_progress,
+                 authorize?: false
+               )
+
+      Process.put({Temperament.Attempts, :clock}, row.deadline)
+      assert {:ok, []} = Temperament.Attempts.due(nil)
+      assert @denied = Temperament.Attempts.expire(a.id)
+      assert @denied = Communications.execute_assessment_warning(a.id)
+      assert @denied = Temperament.Attempts.reconcile(a.id)
+      assert is_nil(receipt(a.id))
+      assert [^frozen] = rows(Attempt, p)
+      assert original_right == credit(p)
+
+      assert original_history ==
+               Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+      assert {:error, :temperament_scope_unavailable} =
+               Temperament.review_identity_reconciliation(p.account_id, f.payer.account_id)
+
+      restrict(p, :deletion)
+      assert [] = rows(Attempt, p)
+      assert {:error, _} = freeze_storage(frozen, r.binding, submitted)
+      assert original_right == credit(p)
+    end)
+  end
+
+  test "WELL-603 actual independent transactions permit one storage freeze, rollback leaves no tuple" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      assert [row] = rows(Attempt, p)
+
+      assert {:error, :abort_storage} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, _} = freeze_storage(row, r.binding)
+                 Ash.DataLayer.rollback(Attempt, :abort_storage)
+               end)
+
+      assert [^row] = rows(Attempt, p)
+      first = fn -> freeze_storage(row, r.binding) end
+      second = fn -> freeze_storage(row, r.binding) end
+      assert {{:ok, winner}, {:error, _}} = contend(first, second)
+      assert [^winner] = rows(Attempt, p)
+      assert winner.frozen_revision == row.revision
+      assert winner.answers == row.answers
+
+      task =
+        P805.independent_fixture_task(fn ->
+          Ash.get!(Attempt, row.id, authorize?: false)
+        end)
+
+      assert ^winner = Task.await(task)
+    end)
+  end
+
+  for winner <- [:freeze, :edit] do
+    @storage_race_winner winner
+    test "WELL-603 storage vs edit independent transaction #{@storage_race_winner} wins" do
+      fixture(fn p, r, _ ->
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        assert [row] = rows(Attempt, p)
+        freeze = fn -> freeze_storage(row, r.binding) end
+
+        save = fn ->
+          Temperament.save_progress(p.credentials, a.id, edit(a, row.revision, %{"q1" => "o2"}))
+        end
+
+        case @storage_race_winner do
+          :freeze ->
+            assert {{:ok, frozen}, @denied} = contend(freeze, save)
+            assert [^frozen] = rows(Attempt, p)
+            assert frozen.answers == row.answers and frozen.frozen_revision == row.revision
+
+            assert {:error, _} =
+                     Ash.update(row, %{revision: row.revision + 1},
+                       action: :save_progress,
+                       authorize?: false
+                     )
+
+          :edit ->
+            assert {{:ok, _}, {:error, _}} = contend(save, freeze)
+            assert [edited] = rows(Attempt, p)
+            assert edited.revision == row.revision + 1
+            assert edited.answers == %{"q1" => "o2"}
+            assert is_nil(edited.accepted_at) and is_nil(edited.frozen_revision)
+        end
+      end)
+    end
+  end
+
   defp paid_attempt(seconds, run, subject \\ package()) do
     f = with_publisher(parties(seconds))
     c = approved(f, subject)
