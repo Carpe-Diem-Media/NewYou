@@ -6,7 +6,7 @@
     "WELL-605"
   ],
   "implementation_revision": {
-    "git_sha": "cb9dee36bc6881d352c57bb353b11f4174e9fde9",
+    "git_sha": "1e894666ccd5104c671f7e087e305d373b26e396",
     "semantics": "Scoped FP-004 VS-01-T01 preparation using WELL-296 TEST donor observation, replay and lineage invariants in actual native owner. No copied fictional credential-authority resource. This is not complete WELL-296, programme entry, clinical or production activation. The 64-record limit applies only to the fictional per-original-source TEST history, never as a production health data policy. Exact ISO calendar validation, payment-bound parent FK and persisted independent purpose CHECK. Explicit migration proof derives greatest actual checked-in predecessor below Health, asserts full applied prefix and exact only Health up/down/up while preserving predecessor facts and nonempty/terminal-only refusal. Unmerged migration/snapshot filenames reissued after actual W607 latest landed migration, exact DDL/snapshot bytes retained and sole actual target/prefix asserted."
   },
   "authoritative_domain": "Health",
@@ -576,7 +576,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_health_storage_source",
-      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
+      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
     },
     {
       "id": "session",

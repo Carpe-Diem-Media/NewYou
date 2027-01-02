@@ -3,11 +3,12 @@
   "capability_id": "commerce.fixture_refunds",
   "purpose": "Provider-disabled refund obligations, one committed dispatch winner and same-reference reconciliation for source-qualified TEST fixtures.",
   "implementing_tickets": [
-    "WELL-221"
+    "WELL-221",
+    "WELL-609"
   ],
   "implementation_revision": {
-    "git_sha": "4b761b78ad369b960cc1d93daa91b23e04b16629",
-    "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
+    "git_sha": "1e894666ccd5104c671f7e087e305d373b26e396",
+    "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence. WELL-609 preserves the original component final valid TEST submission vs ordinary irrevocable refund mutual exclusion; explicit ordinary classification, minimal immutable acceptance timestamp, unknown assessment correction re-adjudication, sibling/excess safeguards."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -572,6 +573,15 @@
       "source_ids": [
         "component_settlement"
       ]
+    },
+    {
+      "summary": "Within the original Purchase lock, an ordinary request alone remains nonbinding; actual irrevocable commitment precedes and denies submit, or accepted durable cutoff prevents ordinary/new unknown assessment commitment and dispatch. Minimum retained immutable financial fact survives private erasure. Existing sibling, verified excess and committed legacy correction paths are not relabeled.",
+      "source_ids": [
+        "submission_cutoff",
+        "submission_refund_logic",
+        "submission_cutoff_schema",
+        "submission_cutoff_test"
+      ]
     }
   ],
   "concurrency": [
@@ -730,6 +740,20 @@
         "well194_lookup_fixture",
         "well194_observation_proof"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "Actual original purchase lock independent commitment orderings",
+        "Unclassified/ordinary new denial, staff unused-component guard, sibling and rollback controls"
+      ],
+      "proves": "TEST-native ordinary precedence and exact retained acceptance cutoff.",
+      "limits": "Synthetic fixture transport only; no live provider, mandatory remedy classification or release.",
+      "source_ids": [
+        "submission_cutoff",
+        "submission_refund_logic",
+        "submission_cutoff_test"
+      ]
     }
   ],
   "safe_extensions": [
@@ -802,11 +826,12 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
     "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority.",
-    "WELL-194 groundwork adds a provider observation decoder and pinned local transport probes. No genuine Commerce dispatch, persistence, signed refund intake or provider egress is enabled by those probes."
+    "WELL-194 groundwork adds a provider observation decoder and pinned local transport probes. No genuine Commerce dispatch, persistence, signed refund intake or provider egress is enabled by those probes.",
+    "WELL-609 covers explicit fixture ordinary assessment refund classification and exact cutoff only. Unknown assessment commitment after cutoff needs separate owner adjudication; no automatic classification as statutory, technical, deficiency or other qualifying remedy."
   ],
   "follow_up_tickets": [
     "WELL-194",
@@ -824,7 +849,7 @@
       "id": "refund",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureRefund",
-      "sha256": "0521dbe30e6940030abbc4b5649b9c7d0d1c8d67188a60e86bcf42af36fc4102"
+      "sha256": "e6c7b0aee873b1dd20424b5700ccb8854108b6f551fc39254dace06b3b9352cc"
     },
     {
       "id": "receipt",
@@ -836,25 +861,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
     },
     {
       "id": "excess",
@@ -890,7 +915,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def apply_fixture_refund",
-      "sha256": "ba28eee96c1f7b9b91e6b967042f8fc7e6c8218017c881b5694a190feb2d709d"
+      "sha256": "ebf7d89dbacecb6c08801eab62f21848f851342bee8923a5135769bf6762018d"
     },
     {
       "id": "convergence",
@@ -998,7 +1023,31 @@
       "id": "component_settlement",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def settle_approved_paystack_locked",
-      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
+    },
+    {
+      "id": "submission_cutoff",
+      "path": "lib/new_you/commerce/assessment_admissions.ex",
+      "symbol": "def record_ordinary_cutoff_locked",
+      "sha256": "41a0e1a24dc20003393e6ee2112f649a385d9e6cac53eb6a131ad51a1f5eeccb"
+    },
+    {
+      "id": "submission_cutoff_schema",
+      "path": "priv/repo/migrations/20270102055723_well609_submission_owner.exs",
+      "symbol": "retained accepted assessment",
+      "sha256": "1ed0119a10e3eb724344e3f13ab10bb8f3c58bc78541cb966c1206e60e4472b5"
+    },
+    {
+      "id": "submission_cutoff_test",
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "symbol": "WELL-609 independent original purchase commitment",
+      "sha256": "067301fd7968b1f35b6e2f65a6483dc782161eb03266a5d9b2b3e56e13108002"
+    },
+    {
+      "id": "submission_refund_logic",
+      "path": "test/support/commerce/fixture_refunds.ex",
+      "symbol": "def assessment_exercise_correction",
+      "sha256": "17a37b952968ff4c041f532abea688cb7a0684816ac2d391e01da8e1a8496c84"
     }
   ]
 }
