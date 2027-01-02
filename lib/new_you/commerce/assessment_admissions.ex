@@ -276,6 +276,74 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
     end
   end
 
+  if Mix.env() == :test do
+    @doc "Record only the original assessment component cutoff from the actual locked Temperament owner."
+    @spec record_ordinary_cutoff_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+            :ok | {:error, :refund_unavailable}
+    def record_ordinary_cutoff_locked(purchase_id, right_id, claim_id) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentAdmission),
+           {:ok, %Purchase{recipient_id: recipient}} <- lock_purchase(purchase_id),
+           {:ok, %{state: :reconciled, recipient_id: ^recipient, resolution_id: ^right_id} = row} <-
+             Ash.get(AssessmentAdmission, purchase_id, authorize?: false, lock: :for_update),
+           {:ok, %DateTime{} = accepted_at} <-
+             Temperament.accepted_submission_cutoff_locked(purchase_id, right_id, claim_id) do
+        record_cutoff(row, accepted_at)
+      else
+        _ -> {:error, :refund_unavailable}
+      end
+    end
+
+    defp record_cutoff(%{ordinary_refund_cutoff_at: nil} = row, accepted_at) do
+      with {:ok, _} <-
+             Ash.update(row, %{ordinary_refund_cutoff_at: accepted_at},
+               action: :record_ordinary_cutoff,
+               authorize?: false
+             ),
+           do: :ok
+    end
+
+    defp record_cutoff(%{ordinary_refund_cutoff_at: accepted_at}, accepted_at), do: :ok
+    defp record_cutoff(_, _), do: {:error, :refund_unavailable}
+
+    @doc "Replay/recovery must already have the same committed financial cutoff; never create one from a retry."
+    @spec verify_ordinary_cutoff_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+            :ok | {:error, :refund_unavailable}
+    def verify_ordinary_cutoff_locked(purchase_id, right_id, claim_id) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentAdmission),
+           {:ok, %Purchase{recipient_id: recipient}} <- lock_purchase(purchase_id),
+           {:ok,
+            %{
+              state: :reconciled,
+              recipient_id: ^recipient,
+              resolution_id: ^right_id,
+              ordinary_refund_cutoff_at: %DateTime{} = accepted_at
+            }} <-
+             Ash.get(AssessmentAdmission, purchase_id, authorize?: false, lock: :for_update),
+           {:ok, ^accepted_at} <-
+             Temperament.accepted_submission_cutoff_locked(purchase_id, right_id, claim_id) do
+        :ok
+      else
+        _ -> {:error, :refund_unavailable}
+      end
+    end
+
+    @doc "An ordinary or unclassified new assessment commitment is safe only before the known cutoff."
+    @spec ordinary_refund_open_locked(Ecto.UUID.t()) :: :ok | {:error, :refund_unavailable}
+    def ordinary_refund_open_locked(purchase_id) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentAdmission),
+           {:ok, %Purchase{recipient_id: recipient}} <- lock_purchase(purchase_id),
+           # Before grant acknowledgement (pending/paid), actual acceptance is
+           # impossible; the original verified payment may still be refundable.
+           {:ok, %{state: state, recipient_id: ^recipient, ordinary_refund_cutoff_at: nil}}
+           when state in [:pending, :paid, :reconciled] <-
+             Ash.get(AssessmentAdmission, purchase_id, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :refund_unavailable}
+      end
+    end
+  end
+
   defp lock_purchase(id) do
     Purchase
     |> Ash.Query.filter(id == ^id)

@@ -28,6 +28,40 @@ defmodule NewYou.Temperament.Attempt do
       reference :frozen_candidate, ignore?: true
     end
 
+    # Accepted input and its provenance are immutable even beneath Ash actions.
+    # Ordinary old edits remain allowed; erasure still destroys the same row.
+    custom_statements do
+      statement :attempt_frozen_immutable_function do
+        up """
+        CREATE FUNCTION temperament_attempt_frozen_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD.accepted_at IS NOT NULL AND
+            ROW(NEW.recipient_id,NEW.purchase_id,NEW.right_id,NEW.claim_id,NEW.operation_id,
+                NEW.author_id,NEW.candidate_id,NEW.locale,NEW.answers,NEW.feedback,NEW.last_edit,
+                NEW.revision,NEW.started_at,NEW.started_scoring_at,NEW.deadline,NEW.warning_at,
+                NEW.accepted_at,NEW.submission_operation_id,NEW.frozen_revision,NEW.frozen_candidate_digest,
+                NEW.frozen_method_id,NEW.frozen_method_version,NEW.frozen_method_digest,NEW.frozen_source_digest)
+            IS DISTINCT FROM
+            ROW(OLD.recipient_id,OLD.purchase_id,OLD.right_id,OLD.claim_id,OLD.operation_id,
+                OLD.author_id,OLD.candidate_id,OLD.locale,OLD.answers,OLD.feedback,OLD.last_edit,
+                OLD.revision,OLD.started_at,OLD.started_scoring_at,OLD.deadline,OLD.warning_at,
+                OLD.accepted_at,OLD.submission_operation_id,OLD.frozen_revision,OLD.frozen_candidate_digest,
+                OLD.frozen_method_id,OLD.frozen_method_version,OLD.frozen_method_digest,OLD.frozen_source_digest)
+          THEN RAISE EXCEPTION 'accepted assessment input is immutable' USING ERRCODE = '23514'; END IF;
+          RETURN NEW;
+        END;
+        $$;
+        """
+
+        down "DROP FUNCTION temperament_attempt_frozen_immutable();"
+      end
+
+      statement :attempt_frozen_immutable_trigger do
+        up "CREATE TRIGGER temperament_attempt_frozen_immutable BEFORE UPDATE ON temperament_attempts FOR EACH ROW EXECUTE FUNCTION temperament_attempt_frozen_immutable();"
+        down "DROP TRIGGER temperament_attempt_frozen_immutable ON temperament_attempts;"
+      end
+    end
+
     check_constraints do
       check_constraint [:started_at, :deadline, :warning_at], "attempt_elapsed_clock",
         check:
@@ -54,6 +88,22 @@ defmodule NewYou.Temperament.Attempt do
                          AND frozen_candidate_digest IS NOT NULL AND frozen_candidate_digest ~ '^[a-f0-9]{64}$'
                          AND state = 'active' AND NOT recovery_required AND claim_id IS NOT NULL
                          AND frozen_revision >= 0 AND frozen_revision = revision AND accepted_at >= started_scoring_at AND accepted_at < deadline)) IS TRUE
+                       """
+
+      check_constraint [
+                         :frozen_method_id,
+                         :frozen_method_version,
+                         :frozen_method_digest,
+                         :frozen_source_digest
+                       ],
+                       "attempt_frozen_method",
+                       check: """
+                       ((frozen_method_id IS NULL AND frozen_method_version IS NULL AND frozen_method_digest IS NULL
+                         AND frozen_source_digest IS NULL) OR
+                        (accepted_at IS NOT NULL AND frozen_method_id IS NOT NULL AND length(frozen_method_id) BETWEEN 1 AND 48
+                         AND frozen_method_version IS NOT NULL AND frozen_method_version > 0
+                         AND frozen_method_digest IS NOT NULL AND frozen_method_digest ~ '^[a-f0-9]{64}$'
+                         AND frozen_source_digest IS NOT NULL AND frozen_source_digest ~ '^[a-f0-9]{64}$')) IS TRUE
                        """
     end
   end
@@ -136,6 +186,47 @@ defmodule NewYou.Temperament.Attempt do
         change set_attribute(:frozen_candidate_digest, arg(:expected_candidate_digest))
       end
 
+      # Full owner-validated acceptance is the only path to a method-pinned
+      # pending fulfilment. The earlier storage fixture lacks method provenance.
+      update :freeze_submission do
+        public? false
+
+        accept [
+          :accepted_at,
+          :submission_operation_id,
+          :frozen_method_id,
+          :frozen_method_version,
+          :frozen_method_digest,
+          :frozen_source_digest
+        ]
+
+        require_attributes [
+          :accepted_at,
+          :submission_operation_id,
+          :frozen_method_id,
+          :frozen_method_version,
+          :frozen_method_digest,
+          :frozen_source_digest
+        ]
+
+        argument :expected_revision, :integer, allow_nil?: false
+        argument :expected_claim_id, :uuid, allow_nil?: false
+        argument :expected_candidate_id, :uuid, allow_nil?: false
+        argument :expected_candidate_digest, :string, allow_nil?: false, sensitive?: true
+
+        change filter(
+                 expr(
+                   state == :active and not recovery_required and is_nil(accepted_at) and
+                     claim_id == ^arg(:expected_claim_id) and revision == ^arg(:expected_revision) and
+                     candidate_id == ^arg(:expected_candidate_id) and
+                     exists(frozen_candidate, digest == ^arg(:expected_candidate_digest))
+                 )
+               )
+
+        change atomic_update(:frozen_revision, expr(revision))
+        change set_attribute(:frozen_candidate_digest, arg(:expected_candidate_digest))
+      end
+
       destroy :erase do
         public? false
       end
@@ -176,6 +267,10 @@ defmodule NewYou.Temperament.Attempt do
     attribute :submission_operation_id, :uuid
     attribute :frozen_revision, :integer
     attribute :frozen_candidate_digest, :string, sensitive?: true
+    attribute :frozen_method_id, :string
+    attribute :frozen_method_version, :integer
+    attribute :frozen_method_digest, :string, sensitive?: true
+    attribute :frozen_source_digest, :string, sensitive?: true
 
     attribute :state, :atom,
       allow_nil?: false,

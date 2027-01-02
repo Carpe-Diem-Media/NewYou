@@ -2,6 +2,7 @@ defmodule NewYou.Commerce.FixtureRefunds do
   @moduledoc false
 
   alias NewYou.Commerce.{
+    AssessmentAdmissions,
     FixtureCommercialDecision,
     FixtureCorrectionSource,
     FixtureDisputes,
@@ -119,7 +120,12 @@ defmodule NewYou.Commerce.FixtureRefunds do
   @spec authorize(map(), term()) :: {:ok, FixtureRefund.t()} | {:error, :refund_unavailable}
   def authorize(credentials, proof) do
     with {:ok, fields} <- PlanPaymentObservation.verify(proof),
-         %{scope: :hosted_refund_authorization, purchase_id: purchase_id} <- fields,
+         %{scope: scope, purchase_id: purchase_id} <- fields,
+         true <-
+           scope in [:hosted_refund_authorization, :ordinary_assessment_refund_authorization],
+         true <-
+           scope != :ordinary_assessment_refund_authorization or
+             fields[:allocation] == :assessment,
          true <- map_size(fields) == 10,
          {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
          {:ok, %FixtureRefund{} = refund} <-
@@ -233,6 +239,7 @@ defmodule NewYou.Commerce.FixtureRefunds do
 
   defp claim(%{state: :reserved} = refund, purchase) do
     with {:ok, true} <- FixtureDisputes.refund_clear?(refund.payment_id),
+         :ok <- new_assessment_commitment_open(purchase, refund.allocation),
          {:ok, listener} <- pinned_listener(purchase),
          %FixtureRefund{} = claimed <-
            mutate(refund, :claim, %{
@@ -610,6 +617,36 @@ defmodule NewYou.Commerce.FixtureRefunds do
     end
   end
 
+  @doc "Assessment exercise excludes only explicitly ordinary, not-yet-committed payer requests."
+  def assessment_exercise_correction(payment_id) do
+    if Ash.DataLayer.in_transaction?(Purchase) do
+      with {:ok, refunds} <-
+             FixtureRefund
+             |> Ash.Query.filter(payment_id == ^payment_id)
+             |> Ash.Query.select([
+               :state,
+               :claim_id,
+               :allocation,
+               :ordinary_assessment?,
+               :dispatchable?
+             ])
+             |> Ash.read(authorize?: false) do
+        {processed, open} = Enum.split_with(refunds, &(&1.state == :processed))
+
+        blocking = Enum.reject(open, &uncommitted_ordinary_assessment?/1)
+
+        {:ok, %{status: correction_status(processed, blocking)}}
+      end
+    else
+      @unavailable
+    end
+  end
+
+  defp uncommitted_ordinary_assessment?(row),
+    do:
+      row.ordinary_assessment? and row.dispatchable? and row.allocation == :assessment and
+        row.state in [:owed, :reserved] and is_nil(row.claim_id)
+
   @doc """
   Read purchase-wide financial correction status and outstanding minor units
   from all owned obligations. This projection determines no right effect.
@@ -772,11 +809,19 @@ defmodule NewYou.Commerce.FixtureRefunds do
            Ash.get(VerifiedPayment, fields[:payment_id], authorize?: false),
          {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
          true <- authorized_terms?(purchase, payment, terms, fields) do
-      establish(purchase, fields)
+      establish(purchase, fields, true, fields.scope == :ordinary_assessment_refund_authorization)
     else
       _ -> @unavailable
     end
   end
+
+  # No unclassified assessment claim may escape a known cutoff. Existing
+  # committed cases replay/reconcile through their unchanged owner paths,
+  # and no sibling/excess or genuine mandatory-remedy classification is added.
+  defp new_assessment_commitment_open(purchase, :assessment),
+    do: AssessmentAdmissions.ordinary_refund_open_locked(purchase.id)
+
+  defp new_assessment_commitment_open(_, allocation) when allocation in [:plan, :excess], do: :ok
 
   defp authorized_terms?(
          purchase,
@@ -968,8 +1013,11 @@ defmodule NewYou.Commerce.FixtureRefunds do
   defp eligible_staff_refund?(_, _, _), do: false
 
   def commit_staff_refund_locked(purchase, request) do
+    ordinary? = request.allocation == :assessment and request.reason == :unused_component
+
     with {:ok, fields, _, existing} <- staff_binding_locked(purchase, request),
-         %FixtureRefund{} = refund <- existing || establish(purchase, fields, false) do
+         :ok <- new_assessment_commitment_open(purchase, request.allocation),
+         %FixtureRefund{} = refund <- existing || establish(purchase, fields, false, ordinary?) do
       {:ok, refund}
     else
       _ -> @unavailable
@@ -984,20 +1032,21 @@ defmodule NewYou.Commerce.FixtureRefunds do
 
   defp allocation_minor(_, _, _, _), do: nil
 
-  defp establish(purchase, fields, dispatchable? \\ true) do
+  defp establish(purchase, fields, dispatchable? \\ true, ordinary? \\ false) do
     fingerprint = HostedDispatch.source_digest(fields)
 
     case read_allocation(fields.payment_id, fields.allocation) do
       {:ok, nil} ->
-        with {:ok, admitted} <- admitted_minor(fields.payment_id),
+        with :ok <- new_assessment_commitment_open(purchase, fields.allocation),
+             {:ok, admitted} <- admitted_minor(fields.payment_id),
              true <- admitted + fields.amount_minor <= purchase.amount_minor,
-             {:ok, refund} <- create_request(fields, fingerprint, dispatchable?) do
+             {:ok, refund} <- create_request(fields, fingerprint, dispatchable?, ordinary?) do
           refund
         else
           _ -> @unavailable
         end
 
-      {:ok, %FixtureRefund{fingerprint: ^fingerprint} = refund} ->
+      {:ok, %FixtureRefund{fingerprint: ^fingerprint, ordinary_assessment?: ^ordinary?} = refund} ->
         refund
 
       _ ->
@@ -1017,13 +1066,14 @@ defmodule NewYou.Commerce.FixtureRefunds do
     |> Ash.sum(:amount_minor, authorize?: false, default: 0)
   end
 
-  defp create_request(fields, fingerprint, dispatchable?) do
+  defp create_request(fields, fingerprint, dispatchable?, ordinary?) do
     attrs =
       fields
       |> Map.drop([:scope, :recipient_id])
       |> Map.merge(%{
         fingerprint: fingerprint,
         dispatchable?: dispatchable?,
+        ordinary_assessment?: ordinary?,
         reference: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
       })
 

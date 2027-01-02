@@ -1,0 +1,272 @@
+if Mix.env() == :test do
+  defmodule NewYou.Temperament.Submissions do
+    @moduledoc """
+    Internal TEST helper called only by the existing locked attempt owner.
+    The complete saved choices are never caller-provided. An accepted freeze
+    and minimum Commerce cutoff receipt are one transaction; a later
+    recoverable raw result is not report availability or consumption.
+    """
+
+    alias NewYou.Commerce.AssessmentAdmissions
+
+    alias NewYou.Temperament.{
+      AssessmentResult,
+      Attempt,
+      Candidate,
+      CandidatePackage,
+      Progress,
+      UnitScoring
+    }
+
+    require Ash.Query
+
+    @denied {:error, :unavailable}
+
+    def accept(row, binding, right, request, clock, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt),
+           true <- owns_claim?(row, right),
+           true <-
+             request.binding == binding and request.locale == row.locale and
+               request.revision == row.revision do
+        if is_nil(row.accepted_at) do
+          freeze(row, binding, request.operation_id, clock, reauthorize)
+        else
+          replay(row, binding, request.operation_id, reauthorize)
+        end
+      else
+        _ -> @denied
+      end
+    end
+
+    defp freeze(row, binding, operation, clock, reauthorize) do
+      with true <- NewYou.Temperament.Attempts.open?(row, clock.()),
+           {:ok, candidate, method, expected} <- method_context(row, binding),
+           :ok <-
+             NewYou.Temperament.PresentedQuestions.validate_complete(
+               candidate.subject,
+               binding,
+               row.locale,
+               Progress.view(row, binding)
+             ),
+           {:ok, _} <- score(row, method, expected),
+           :ok <- reauthorize.(),
+           at = clock.(),
+           true <- NewYou.Temperament.Attempts.open?(row, at),
+           {:ok, frozen} <-
+             Ash.update(row, freeze_attrs(row, binding, operation, expected, at),
+               action: :freeze_submission,
+               authorize?: false
+             ),
+           :ok <-
+             AssessmentAdmissions.record_ordinary_cutoff_locked(
+               row.purchase_id,
+               row.right_id,
+               row.claim_id
+             ),
+           :ok <- reauthorize.() do
+        receipt(frozen)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp replay(row, binding, operation, reauthorize) do
+      with true <-
+             method_pinned?(row) and row.submission_operation_id == operation and
+               row.frozen_revision == row.revision and
+               row.frozen_candidate_digest == binding.digest,
+           {:ok, _, _, expected} <- method_context(row, binding),
+           true <- pin_matches?(row, expected),
+           :ok <-
+             AssessmentAdmissions.verify_ordinary_cutoff_locked(
+               row.purchase_id,
+               row.right_id,
+               row.claim_id
+             ),
+           :ok <- reauthorize.() do
+        receipt(row)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp receipt(row),
+      do: %{
+        state: :accepted_pending,
+        id: row.id,
+        operation_id: row.submission_operation_id,
+        revision: row.frozen_revision,
+        accepted_at: row.accepted_at
+      }
+
+    def recover(row, binding, right, reauthorize) do
+      with true <- Ash.DataLayer.in_transaction?(Attempt),
+           true <- owns_claim?(row, right) and method_pinned?(row),
+           true <-
+             row.frozen_revision == row.revision and row.frozen_candidate_digest == binding.digest,
+           :ok <-
+             AssessmentAdmissions.verify_ordinary_cutoff_locked(
+               row.purchase_id,
+               row.right_id,
+               row.claim_id
+             ),
+           {:ok, candidate, method, expected} <- method_context(row, binding),
+           true <- pin_matches?(row, expected),
+           {:ok, previous} <- read_result(row.id) do
+        prepare_or_ack(previous, row, candidate.version, method, expected, reauthorize)
+      else
+        _ -> @denied
+      end
+    end
+
+    def accepted_cutoff_locked(purchase_id, right_id, claim_id) do
+      if Ash.DataLayer.in_transaction?(Attempt) and not is_nil(claim_id) do
+        with {:ok, %{id: ^purchase_id}} <-
+               NewYou.Commerce.FixtureCorrectionSource.lock_purchase(purchase_id),
+             {:ok, %Attempt{} = row} <-
+               Attempt
+               |> Ash.Query.filter(
+                 purchase_id == ^purchase_id and right_id == ^right_id and claim_id == ^claim_id
+               )
+               |> Ash.Query.lock(:for_update)
+               |> Ash.read_one(authorize?: false),
+             true <- method_pinned?(row) do
+          {:ok, row.accepted_at}
+        else
+          _ -> @denied
+        end
+      else
+        @denied
+      end
+    end
+
+    defp read_result(id),
+      do:
+        AssessmentResult |> Ash.Query.filter(attempt_id == ^id) |> Ash.read_one(authorize?: false)
+
+    defp prepare_or_ack(nil, row, version, method, expected, reauthorize) do
+      with {:ok, result} <- score(row, method, expected),
+           projection = result |> UnitScoring.Result.project() |> stored_projection(),
+           :ok <- reauthorize.(),
+           {:ok, _} <-
+             Ash.create(
+               AssessmentResult,
+               Map.put(result_pins(row, version), :projection, projection),
+               action: :prepare,
+               authorize?: false
+             ),
+           :ok <- reauthorize.() do
+        %{state: :result_prepared, id: row.id}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp prepare_or_ack(result, row, version, method, expected, reauthorize) do
+      pins = result_pins(row, version)
+
+      with true <- Map.take(result, Map.keys(pins)) == pins,
+           {:ok, computed} <- score(row, method, expected),
+           true <- stored_projection(UnitScoring.Result.project(computed)) == result.projection,
+           :ok <- reauthorize.() do
+        %{state: :result_prepared, id: row.id}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp result_pins(row, candidate_version) do
+      %{
+        attempt_id: row.id,
+        submission_operation_id: row.submission_operation_id,
+        candidate_id: row.candidate_id,
+        candidate_version: candidate_version,
+        candidate_digest: row.frozen_candidate_digest,
+        method_id: row.frozen_method_id,
+        method_version: row.frozen_method_version,
+        method_digest: row.frozen_method_digest,
+        source_digest: row.frozen_source_digest,
+        locale: row.locale,
+        frozen_revision: row.frozen_revision,
+        accepted_at: row.accepted_at
+      }
+    end
+
+    defp stored_projection(projection) do
+      %{
+        "raw" => projection.raw,
+        "fractions" => Map.new(projection.fractions, fn {axis, {n, d}} -> {axis, [n, d]} end),
+        # Sort only within an equal-score group for storage, never select a winner.
+        "rank_groups" => Enum.map(projection.rank_groups, &Enum.sort/1)
+      }
+    end
+
+    defp method_context(row, binding) do
+      with {:ok, %Candidate{} = candidate} <-
+             Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <-
+             candidate.id == binding.id and candidate.digest == binding.digest and
+               candidate.version == binding.version and candidate.author_id == row.author_id,
+           {:ok, digest} <-
+             CandidatePackage.validate_application(candidate.subject, candidate.author_id),
+           true <- digest == binding.digest,
+           {:ok, %{method: method, method_pin: pin}} <-
+             CandidatePackage.scoring_method(candidate.subject, candidate.author_id),
+           source_digest when is_binary(source_digest) <- method.locale_digests[row.locale] do
+        {:ok, candidate, method,
+         %{pin: pin, revision: row.revision, locale: row.locale, source_digest: source_digest}}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp score(row, method, expected),
+      do:
+        UnitScoring.score_pinned(
+          method,
+          expected,
+          Map.put(expected, :choices, Map.to_list(row.answers))
+        )
+
+    defp freeze_attrs(row, binding, operation, expected, at) do
+      %{
+        accepted_at: at,
+        submission_operation_id: operation,
+        expected_revision: row.revision,
+        expected_claim_id: row.claim_id,
+        expected_candidate_id: row.candidate_id,
+        expected_candidate_digest: binding.digest,
+        frozen_method_id: expected.pin.id,
+        frozen_method_version: expected.pin.version,
+        frozen_method_digest: expected.pin.digest,
+        frozen_source_digest: expected.source_digest
+      }
+    end
+
+    defp owns_claim?(row, right),
+      do:
+        not is_nil(row.claim_id) and row.claim_id == right.claim_id and
+          row.right_id == right.id and row.purchase_id == right.purchase_id
+
+    defp method_pinned?(%Attempt{
+           state: :active,
+           accepted_at: %DateTime{},
+           frozen_method_id: id,
+           frozen_method_version: version,
+           frozen_method_digest: digest,
+           frozen_source_digest: source
+         })
+         when is_binary(id) and is_integer(version) and is_binary(digest) and is_binary(source),
+         do: true
+
+    defp method_pinned?(_), do: false
+
+    defp pin_matches?(row, expected),
+      do:
+        row.frozen_method_id == expected.pin.id and
+          row.frozen_method_version == expected.pin.version and
+          row.frozen_method_digest == expected.pin.digest and
+          row.frozen_source_digest == expected.source_digest and
+          row.frozen_revision == expected.revision
+  end
+end

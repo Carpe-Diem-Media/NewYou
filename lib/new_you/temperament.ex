@@ -14,6 +14,7 @@ defmodule NewYou.Temperament do
   resources do
     resource AssessmentDeliveryEvidence
     resource NewYou.Temperament.Attempt
+    resource NewYou.Temperament.AssessmentResult
     resource Declaration
     resource ProfileSelection
     resource NewYou.Temperament.Candidate
@@ -66,6 +67,21 @@ defmodule NewYou.Temperament do
     @doc "Save one pinned scored selection or separate feedback against the current TEST revision."
     @spec save_progress(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate save_progress(credentials, id, input), to: NewYou.Temperament.Attempts
+
+    @doc "Accept complete saved selections only on the current bounded TEST owner path."
+    @spec submit_attempt(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate submit_attempt(credentials, id, input), to: NewYou.Temperament.Attempts
+
+    @doc "Recover the exact frozen TEST result without exposing raw output or paid availability."
+    @spec recover_submission(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate recover_submission(credentials, id), to: NewYou.Temperament.Attempts
+
+    @doc "Minimum source fact for the original Commerce cutoff transaction only."
+    @spec accepted_submission_cutoff_locked(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+            {:ok, DateTime.t()} | {:error, :unavailable}
+    defdelegate accepted_submission_cutoff_locked(purchase_id, right_id, claim_id),
+      to: NewYou.Temperament.Submissions,
+      as: :accepted_cutoff_locked
 
     @doc "Discover the TEST participant attempt or reauthorize a server-selected screen reference."
     @spec participant_assessment(map(), String.t(), :home | :screen | {:screen, Ecto.UUID.t()}) ::

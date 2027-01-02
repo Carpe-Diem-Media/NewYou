@@ -8,7 +8,8 @@ if Mix.env() == :test do
       Candidate,
       ExternalAssessmentParticipant,
       Progress,
-      Publications
+      Publications,
+      Submissions
     }
 
     alias NewYou.Privacy.SyntheticSuppression
@@ -71,6 +72,21 @@ if Mix.env() == :test do
         do: current(id, {{:save, input}, credentials}),
         else: @denied
     end
+
+    def submit_attempt(
+          credentials,
+          id,
+          %{binding: binding, locale: locale, revision: revision, operation_id: operation} = input
+        )
+        when map_size(input) == 4 and locale in ["en", "af"] and is_integer(revision) and
+               revision >= 0 do
+      if bounded?(credentials, binding) and uuid?(operation),
+        do: current(id, {{:submit, input}, credentials}),
+        else: @denied
+    end
+
+    def submit_attempt(_, _, _), do: @denied
+    def recover_submission(credentials, id), do: current(id, {:recover_submission, credentials})
 
     def participant_assessment(credentials, locale, view)
         when locale in ["en", "af"] and view in [:home, :screen] do
@@ -555,6 +571,18 @@ if Mix.env() == :test do
       end
     end
 
+    defp perform({{:submit, input}, credentials}, row, binding, _, right),
+      do:
+        Submissions.accept(row, binding, right, input, &now/0, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+
+    defp perform({:recover_submission, credentials}, row, binding, _, right),
+      do:
+        Submissions.recover(row, binding, right, fn ->
+          submission_authority(credentials, row, binding)
+        end)
+
     # The substrate deliberately has no participant-facing pending status yet.
     # A future native fulfilment boundary will supply it under current authority.
     defp perform({operation, _}, row, binding, at, right) when operation != :status do
@@ -579,6 +607,15 @@ if Mix.env() == :test do
       else
         view(row, binding)
       end
+    end
+
+    # Same original publication/account/Privacy/attempt locks were already
+    # acquired by authorized_row/2. Recheck the exact scope after calculation
+    # and source writes, since natural grant/session expiry can cross a lock.
+    defp submission_authority(credentials, row, binding) do
+      with :ok <- authorize(credentials, row.recipient_id),
+           {:ok, ^binding} <- Publications.pinned(row),
+           do: :ok
     end
 
     defp expiry_projection(:screen, row), do: %{state: :expired, id: row.id}

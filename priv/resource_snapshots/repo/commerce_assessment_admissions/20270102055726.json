@@ -1,0 +1,197 @@
+{
+  "attributes": [
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": true,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "commerce_assessment_admissions_purchase_id_fkey",
+        "on_delete": "restrict",
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "commerce_plan_purchases"
+      },
+      "scale": null,
+      "size": null,
+      "source": "purchase_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "recipient_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "\"pending\"",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "state",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "resolved_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "ordinary_refund_cutoff_at",
+      "type": "timestamptz(6)"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "resolution_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "admitted_at",
+      "type": "utc_datetime_usec"
+    }
+  ],
+  "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "state",
+        "resolved_at"
+      ],
+      "base_filter": null,
+      "check": "(state IN ('pending', 'paid') AND resolved_at IS NULL AND resolution_id IS NULL) OR\n(state IN ('nonpayable', 'reconciled') AND resolved_at IS NOT NULL AND resolution_id IS NOT NULL)\n",
+      "name": "commerce_assessment_admissions_lifecycle"
+    },
+    {
+      "attribute": [
+        "ordinary_refund_cutoff_at"
+      ],
+      "base_filter": null,
+      "check": "(ordinary_refund_cutoff_at IS NULL OR (state = 'reconciled' AND resolution_id IS NOT NULL AND ordinary_refund_cutoff_at >= resolved_at)) IS TRUE",
+      "name": "assessment_admission_ordinary_cutoff"
+    }
+  ],
+  "create_table_options": null,
+  "custom_indexes": [
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "recipient_id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "recipient_id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": "commerce_assessment_admissions_active_recipient",
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": true,
+      "using": null,
+      "where": "state IN ('pending', 'paid')"
+    }
+  ],
+  "custom_statements": [
+    {
+      "after_tables": [
+        "temperament_attempts"
+      ],
+      "code?": false,
+      "down": "DROP FUNCTION assessment_ordinary_cutoff_immutable();",
+      "global?": false,
+      "name": "assessment_ordinary_cutoff_guard_function",
+      "up": "CREATE FUNCTION assessment_ordinary_cutoff_immutable() RETURNS trigger\nLANGUAGE plpgsql SET search_path = pg_catalog AS $$\nBEGIN\n  IF ((OLD.state='pending' AND NEW.state IN ('paid','nonpayable')) OR\n      (OLD.state='paid' AND NEW.state='reconciled')) AND\n     to_jsonb(NEW) - ARRAY['state','resolved_at','resolution_id'] =\n     to_jsonb(OLD) - ARRAY['state','resolved_at','resolution_id'] THEN\n    RETURN NEW;\n  END IF;\n\n  IF OLD.state='reconciled' AND NEW.state='reconciled'\n     AND OLD.ordinary_refund_cutoff_at IS NULL AND NEW.ordinary_refund_cutoff_at IS NOT NULL\n     AND to_jsonb(NEW) - 'ordinary_refund_cutoff_at' = to_jsonb(OLD) - 'ordinary_refund_cutoff_at'\n     AND EXISTS (SELECT 1 FROM public.temperament_attempts a\n                 WHERE a.purchase_id=OLD.purchase_id AND a.recipient_id=OLD.recipient_id\n                   AND a.right_id=OLD.resolution_id AND a.accepted_at=NEW.ordinary_refund_cutoff_at\n                   AND a.frozen_method_id IS NOT NULL AND a.state='active') THEN\n    RETURN NEW;\n  END IF;\n\n  RAISE EXCEPTION 'immutable assessment admission evidence or invalid lifecycle transition'\n    USING ERRCODE = '23514', CONSTRAINT = 'well197_history_update';\nEND;\n$$;\n"
+    },
+    {
+      "after_tables": [],
+      "code?": false,
+      "down": "CREATE TRIGGER well197_guard_update BEFORE UPDATE ON commerce_assessment_admissions FOR EACH ROW EXECUTE FUNCTION public.well197_guard_update();",
+      "global?": false,
+      "name": "assessment_admission_previous_guard",
+      "up": "DROP TRIGGER well197_guard_update ON commerce_assessment_admissions;"
+    },
+    {
+      "after_tables": [
+        "temperament_attempts"
+      ],
+      "code?": false,
+      "down": "DROP TRIGGER well197_guard_update ON commerce_assessment_admissions;",
+      "global?": false,
+      "name": "assessment_ordinary_cutoff_guard_trigger",
+      "up": "CREATE TRIGGER well197_guard_update BEFORE UPDATE ON commerce_assessment_admissions FOR EACH ROW EXECUTE FUNCTION assessment_ordinary_cutoff_immutable();"
+    }
+  ],
+  "has_create_action": true,
+  "hash": "5D8F4D35409CDECD5B6C7E3EB692A2671141CA2D8FA9267DE4403896FD798944",
+  "identities": [],
+  "multitenancy": {
+    "attribute": null,
+    "global": null,
+    "strategy": null
+  },
+  "repo": "Elixir.NewYou.Repo",
+  "schema": null,
+  "table": "commerce_assessment_admissions",
+  "temporal": null
+}
