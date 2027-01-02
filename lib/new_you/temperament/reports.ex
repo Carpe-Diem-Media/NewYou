@@ -52,9 +52,33 @@ if Mix.env() == :test do
     @doc false
     # Verify the exact previously materialized report without creating a row,
     # changing its date or deriving a replacement interpretation.
-    def verify_candidate(%AssessmentResult{} = result, %AssessmentReport{} = report) do
+    def verify_candidate(%AssessmentResult{} = result, %AssessmentReport{} = report),
+      do:
+        verify_source_candidate(result, report, fn ->
+          AssessmentInterpretations.current_locked(result)
+        end)
+
+    @doc "Exact existing external fictional report verification only for dedicated delivery; never regenerate."
+    def verify_external_delivery_candidate(
+          %AssessmentResult{} = result,
+          %AssessmentReport{} = report,
+          row,
+          binding,
+          right
+        ),
+        do:
+          verify_source_candidate(result, report, fn ->
+            AssessmentInterpretations.current_external_delivery_locked(
+              result,
+              row,
+              binding,
+              right
+            )
+          end)
+
+    defp verify_source_candidate(result, report, lookup) do
       with true <- Ash.DataLayer.in_transaction?(AssessmentResult),
-           {:ok, interpretation} <- AssessmentInterpretations.current_locked(result),
+           {:ok, interpretation} <- lookup.(),
            {:ok, attrs} <- materialize(result, interpretation, report.generated_on),
            true <- Map.take(report, Map.keys(attrs)) == attrs do
         :ok

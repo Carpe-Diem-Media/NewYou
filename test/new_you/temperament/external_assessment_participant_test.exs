@@ -8,6 +8,8 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   alias NewYou.Proof.P805
 
   alias NewYou.Temperament.{
+    AssessmentAvailability,
+    AssessmentDeliveryHistory,
     AssessmentReport,
     AssessmentResult,
     Attempt,
@@ -1313,6 +1315,605 @@ defmodule NewYou.Temperament.ExternalAssessmentParticipantTest do
   defp assert_external_report_order(:duplicate, report, _, raw) do
     assert {{:ok, receipt}, {:ok, duplicate}} = contend(report, report)
     assert receipt == duplicate and stored_external_report(raw.id).id == receipt.report_ref
+  end
+
+  for locale <- ~w(en af) do
+    test "WELL-621 actual external availability consumes exact original claim once and retains minimal history (#{locale})" do
+      locale = unquote(locale)
+
+      fixture(locale, 2, fn f, paid, _, binding, entry, right ->
+        p = paid.recipient
+        attempt = complete_external_result(p, binding, entry, locale, 2)
+        raw = result(attempt)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        held = reload(right)
+        operation = uuid()
+        fields = external_delivery_fields(p, attempt, binding, raw, report, held, operation)
+        authority = proof(fields)
+
+        deliver = fn ->
+          Temperament.deliver_external_report(p.credentials, attempt.id, operation, authority)
+        end
+
+        assert held.state == :held_unconsumed and is_nil(held.consumed_delivery_id)
+        assert [] == delivery_history(p.account_id)
+
+        assert @denied =
+                 Temperament.deliver_report(p.credentials, attempt.id, operation, authority)
+
+        assert @denied = Temperament.read_external_delivered_report(p.credentials, uuid())
+
+        assert @denied =
+                 Temperament.deliver_external_report(
+                   verified_party().credentials,
+                   attempt.id,
+                   operation,
+                   authority
+                 )
+
+        for wrong <- [
+              %{fields | scope: :assessment_native_delivery_initial},
+              %{fields | retention_class: :unknown},
+              %{fields | payment_id: uuid()},
+              %{fields | candidate_reviews: %{}},
+              %{fields | locale: opposite(locale)},
+              %{fields | report_id: uuid()},
+              %{fields | operation_id: uuid()}
+            ] do
+          assert @denied =
+                   Temperament.deliver_external_report(
+                     p.credentials,
+                     attempt.id,
+                     operation,
+                     proof(wrong)
+                   )
+        end
+
+        Application.delete_env(:new_you, @registry)
+        assert @denied = deliver.()
+        register_recipient(p, entry)
+
+        P805.with_rejected_insert("temperament_assessment_delivery_history", fn reached? ->
+          assert @denied = deliver.()
+          assert reached?.()
+        end)
+
+        P805.with_rejected_attempt_update(:deliver, fn reached? ->
+          assert @denied = deliver.()
+          assert reached?.()
+        end)
+
+        assert {:error, _} =
+                 Ash.transact(Attempt, fn ->
+                   assert {:ok, %{state: :delivered, delivery_ref: id}} = deliver.()
+                   assert reload(right).consumed_delivery_id == id
+                   assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+                   Ash.DataLayer.rollback(Attempt, :external_delivery_abort)
+                 end)
+
+        assert reload(right) == held and delivery_history(p.account_id) == []
+        assert [%{state: :active, delivery_id: nil}] = rows(Attempt, p)
+        assert {:ok, receipt} = deliver.()
+        id = receipt.delivery_ref
+        at = receipt.successful_at
+        consumed = reload(right)
+        assert consumed.state == :consumed and consumed.claim_id == held.claim_id
+        assert consumed.consumed_delivery_id == id and consumed.consumed_at == at
+        assert [%{id: ^id, successful_at: ^at}] = delivery_history(p.account_id)
+        assert {:ok, ^receipt} = P805.independent_fixture_task(deliver) |> Task.await(15_000)
+
+        assert @denied =
+                 Temperament.deliver_external_report(p.credentials, attempt.id, uuid(), authority)
+
+        assert @denied = Temperament.read_delivered_report(p.credentials, id)
+
+        assert @denied =
+                 Temperament.read_external_delivered_report(verified_party().credentials, id)
+
+        assert {:ok, read} = Temperament.read_external_delivered_report(p.credentials, id)
+
+        assert read.sections == report.sections and read.report_ref == report.id and
+                 read.successful_at == at
+
+        assert @denied = Temperament.recover_external_report(p.credentials, attempt.id)
+        assert @denied = Temperament.recover_external_submission(p.credentials, attempt.id)
+        assert @denied = Temperament.start_external_attempt(p.credentials, locale, uuid())
+        Application.delete_env(:new_you, @registry)
+        assert @denied = deliver.()
+        assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+        register_recipient(p, entry)
+        assert {:ok, ^read} = Temperament.read_external_delivered_report(p.credentials, id)
+        source_registry = Application.fetch_env!(:new_you, @source)
+        Application.delete_env(:new_you, @source)
+        assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+        assert @denied = deliver.()
+        Application.put_env(:new_you, @source, source_registry)
+        assert {:ok, ^read} = Temperament.read_external_delivered_report(p.credentials, id)
+
+        assert {:ok, :withdrawn} =
+                 AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+
+        assert @denied = deliver.()
+        assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+                 )
+
+        assert [] == rows(Attempt, p)
+        assert is_nil(stored_external_report(raw.id)) and is_nil(result(attempt))
+        assert is_nil(Ash.get!(AssessmentAvailability, id, authorize?: false, error?: false))
+        assert [%{id: ^id, successful_at: ^at}] = delivery_history(p.account_id)
+        assert reload(right) == consumed and cutoff(paid)
+        assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+      end)
+    end
+  end
+
+  test "WELL-621 revoked recipient session denies both historical read and exact replay" do
+    fixture("en", fn f, paid, _, binding, entry, right ->
+      p = paid.recipient
+      attempt = complete_external_result(p, binding, entry, "en", 1)
+      raw = result(attempt)
+      {item, reviews} = external_interpretation_review(f, binding)
+      approve_external_interpretation(f, item, reviews)
+      assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+      report = stored_external_report(raw.id)
+      operation = uuid()
+
+      authority =
+        proof(
+          external_delivery_fields(p, attempt, binding, raw, report, reload(right), operation)
+        )
+
+      assert {:ok, delivery} =
+               Temperament.deliver_external_report(
+                 p.credentials,
+                 attempt.id,
+                 operation,
+                 authority
+               )
+
+      consumed = reload(right)
+      assert :ok = Identity.revoke_session(p.credentials)
+
+      assert @denied =
+               Temperament.read_external_delivered_report(p.credentials, delivery.delivery_ref)
+
+      assert @denied =
+               Temperament.deliver_external_report(
+                 p.credentials,
+                 attempt.id,
+                 operation,
+                 authority
+               )
+
+      assert reload(right) == consumed
+      assert [%{id: id}] = delivery_history(p.account_id)
+      assert id == delivery.delivery_ref
+    end)
+  end
+
+  for first <- [:delivery, :withdrawal] do
+    test "WELL-621 independent external delivery versus purpose withdrawal #{first} first" do
+      fixture("en", fn f, paid, _, binding, entry, right ->
+        p = paid.recipient
+        attempt = complete_external_result(p, binding, entry, "en", 1)
+        raw = result(attempt)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        operation = uuid()
+
+        authority =
+          proof(
+            external_delivery_fields(p, attempt, binding, raw, report, reload(right), operation)
+          )
+
+        deliver = fn ->
+          Temperament.deliver_external_report(p.credentials, attempt.id, operation, authority)
+        end
+
+        erase = fn ->
+          SyntheticSuppression.withdraw_attempts(
+            proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+          )
+        end
+
+        assert_external_delivery_order(unquote(first), deliver, erase, p, right)
+        assert is_nil(result(attempt)) and is_nil(stored_external_report(raw.id))
+        assert cutoff(paid)
+      end)
+    end
+  end
+
+  for first <- [:delivery, :interpretation] do
+    test "WELL-621 independent external delivery versus interpretation withdrawal #{first} first" do
+      fixture("en", fn f, paid, _, binding, entry, right ->
+        p = paid.recipient
+        attempt = complete_external_result(p, binding, entry, "en", 1)
+        raw = result(attempt)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        operation = uuid()
+
+        authority =
+          proof(
+            external_delivery_fields(p, attempt, binding, raw, report, reload(right), operation)
+          )
+
+        deliver = fn ->
+          Temperament.deliver_external_report(p.credentials, attempt.id, operation, authority)
+        end
+
+        withdraw = fn ->
+          AssessmentInterpretations.withdraw_external(f.publisher, item.id, item.digest)
+        end
+
+        assert_external_interpretation_order(unquote(first), deliver, withdraw, p, right)
+        assert stored_external_report(raw.id).id == report.id and cutoff(paid)
+      end)
+    end
+  end
+
+  defp assert_external_interpretation_order(:delivery, deliver, withdraw, p, right) do
+    assert {{:ok, receipt}, {:ok, :withdrawn}} = contend(deliver, withdraw)
+    assert [%{id: id, successful_at: at}] = delivery_history(p.account_id)
+    assert id == receipt.delivery_ref and at == receipt.successful_at
+    assert reload(right).state == :consumed
+    assert @denied = deliver.()
+    assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+  end
+
+  defp assert_external_interpretation_order(:interpretation, deliver, withdraw, p, right) do
+    assert {{:ok, :withdrawn}, @denied} = contend(withdraw, deliver)
+    assert [] == delivery_history(p.account_id)
+    assert reload(right).state == :held_unconsumed and is_nil(reload(right).consumed_delivery_id)
+  end
+
+  defp assert_external_delivery_order(:delivery, deliver, erase, p, right) do
+    assert {{:ok, receipt}, :ok} = contend(deliver, erase)
+    assert [%{id: id, successful_at: at}] = delivery_history(p.account_id)
+    assert id == receipt.delivery_ref and at == receipt.successful_at
+    assert reload(right).state == :consumed
+    assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+  end
+
+  defp assert_external_delivery_order(:withdrawal, deliver, erase, p, right) do
+    assert {:ok, @denied} = contend(erase, deliver)
+    assert [] == delivery_history(p.account_id)
+    assert is_nil(reload(right).consumed_delivery_id)
+  end
+
+  for mode <- [:correction_first, :restore_after_delivery, :end_after_delivery] do
+    test "WELL-621 exact external original provider restriction #{mode}" do
+      external_dispute_fixture(fn f, p, binding, entry, right ->
+        attempt = complete_external_result(p, binding, entry, "en", 1)
+        raw = result(attempt)
+        {item, reviews} = external_interpretation_review(f, binding)
+        approve_external_interpretation(f, item, reviews)
+        assert {:ok, _} = Temperament.recover_external_report(p.credentials, attempt.id)
+        report = stored_external_report(raw.id)
+        held = reload(right)
+        operation = uuid()
+
+        authority =
+          proof(external_delivery_fields(p, attempt, binding, raw, report, held, operation))
+
+        payment = Ash.get!(Commerce.VerifiedPayment, held.payment_id, authorize?: false)
+        provider_id = NewYou.Commerce.OfferFixtures.large_provider_id()
+
+        restrict_source = fn ->
+          Commerce.PaystackDisputeReconciliation.admit_known(payment.id, provider_id)
+        end
+
+        deliver = fn ->
+          Temperament.deliver_external_report(p.credentials, attempt.id, operation, authority)
+        end
+
+        assert_external_correction(
+          unquote(mode),
+          deliver,
+          restrict_source,
+          p,
+          right,
+          report,
+          payment,
+          provider_id
+        )
+      end)
+    end
+  end
+
+  defp assert_external_correction(
+         :correction_first,
+         deliver,
+         restrict,
+         p,
+         right,
+         _report,
+         payment,
+         provider_id
+       ) do
+    held = reload(right)
+    assert {{:ok, dispute}, @denied} = contend(restrict, deliver)
+    assert [] == delivery_history(p.account_id) and reload(right) == held
+    qualify_delivery_dispute(dispute, payment, provider_id, :lost)
+    assert reload(right).state == :ended and is_nil(reload(right).consumed_delivery_id)
+    assert @denied = deliver.()
+  end
+
+  defp assert_external_correction(mode, deliver, restrict, p, right, report, payment, provider_id) do
+    assert {{:ok, receipt}, {:ok, dispute}} = contend(deliver, restrict)
+    consumed = reload(right)
+    id = receipt.delivery_ref
+    assert consumed.state == :consumed and consumed.consumed_delivery_id == id
+    assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+    outcome = if mode == :restore_after_delivery, do: :restored, else: :lost
+    qualify_delivery_dispute(dispute, payment, provider_id, outcome)
+    final = reload(right)
+
+    assert final.claim_id == consumed.claim_id and final.consumed_delivery_id == id and
+             final.consumed_at == consumed.consumed_at
+
+    assert [%{id: ^id, successful_at: at}] = delivery_history(p.account_id)
+    assert at == receipt.successful_at
+
+    if outcome == :restored do
+      assert final.state == :consumed
+      assert {:ok, read} = Temperament.read_external_delivered_report(p.credentials, id)
+      assert read.report_ref == report.id
+      assert {:ok, ^receipt} = deliver.()
+    else
+      assert final.state == :ended
+      assert @denied = Temperament.read_external_delivered_report(p.credentials, id)
+      assert @denied = deliver.()
+    end
+  end
+
+  defp external_dispute_fixture(run) do
+    P805.with_credential_fixture(fn ->
+      f = with_publisher(parties())
+      {subject, _} = external_fixture(1)
+      register(subject, f.author.id)
+      binding = approved(f, subject)
+      assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
+      p = verified_party()
+      assert :ok = NewYou.Commerce.OfferFixtures.establish_clear_eligibility(p)
+      purchase = dispute_assessment(p)
+      [right] = Enum.filter(rows(PlanRight, p), &(&1.component == :assessment))
+      assert right.purchase_id == purchase
+
+      assert {:ok, %{method: method, method_pin: pin}} =
+               CandidatePackage.scoring_method(subject, f.author.id)
+
+      entry = %{
+        recipient_id: p.account_id,
+        purchase_id: purchase,
+        payment_id: right.payment_id,
+        right_id: right.id,
+        author_id: f.author.id,
+        binding: binding,
+        method_pin: pin,
+        locale: "en",
+        source_digest: method.locale_digests["en"]
+      }
+
+      run.(f, p, binding, entry, right)
+    end)
+  end
+
+  defp dispute_assessment(p) do
+    NewYou.Commerce.OfferFixtures.publish!(:assessment)
+
+    auth =
+      NewYou.Commerce.OfferFixtures.parties(NewYou.Commerce.OfferFixtures.verified_party(), p)
+
+    assert {:ok, accepted} =
+             Commerce.OfferAdmission.accept(
+               auth,
+               NewYou.Commerce.OfferFixtures.acceptance(
+                 NewYou.Commerce.OfferFixtures.quote!(auth, :assessment)
+               )
+             )
+
+    id = accepted.purchase_id
+    reference = Ecto.UUID.generate()
+    transaction = NewYou.Commerce.OfferFixtures.large_provider_id()
+
+    receipt =
+      Ash.create!(
+        Commerce.HostedPaymentReceipt,
+        %{
+          source: :verify,
+          integration: :voelgoedwinkel,
+          digest: :crypto.hash(:sha256, reference),
+          requested_reference: reference,
+          reference: reference,
+          transaction_id: transaction,
+          amount_minor: accepted.terms.amount_minor,
+          currency: accepted.terms.currency,
+          outcome: :succeeded
+        },
+        action: :receive_evidence,
+        authorize?: false
+      )
+
+    payment =
+      Ash.create!(
+        Commerce.VerifiedPayment,
+        %{purchase_id: id, provider_receipt_id: receipt.id, provider_transaction_id: transaction},
+        action: :apply,
+        authorize?: false
+      )
+
+    Ash.update!(receipt, %{state: :qualified, classification: :applied},
+      action: :classify,
+      authorize?: false
+    )
+
+    assert :ok =
+             Commerce.AssessmentAdmissions.record_payment(
+               Ash.get!(Commerce.Purchase, id, authorize?: false),
+               :s1_fixture
+             )
+
+    source = %{purchase_id: id, payment_id: payment.id}
+
+    consequence =
+      Ash.create!(Commerce.PaymentConsequence, Map.put(source, :delivery_kind, :s1_fixture),
+        action: :establish,
+        authorize?: false
+      )
+
+    Ash.create!(
+      PlanRight,
+      Map.merge(source, %{recipient_id: p.account_id, component: :assessment}),
+      action: :grant,
+      authorize?: false
+    )
+
+    assert :ok = Commerce.AssessmentAdmissions.acknowledge_credit(consequence.id)
+    id
+  end
+
+  defp dispute_webhook(payment, dispute, status, resolution, key) do
+    receipt =
+      Ash.get!(Commerce.HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+
+    event = %{
+      "event" =>
+        if(status == "pending", do: "charge.dispute.create", else: "charge.dispute.resolve"),
+      "data" => %{
+        "id" => dispute,
+        "domain" => "test",
+        "status" => status,
+        "resolution" => resolution,
+        "refund_amount" => receipt.amount_minor,
+        "currency" => receipt.currency,
+        "transaction" => %{
+          "id" => payment.provider_transaction_id,
+          "domain" => "test",
+          "reference" => receipt.reference,
+          "amount" => receipt.amount_minor,
+          "currency" => receipt.currency
+        }
+      }
+    }
+
+    raw = Jason.encode!(event)
+    signature = Base.encode16(:crypto.mac(:hmac, :sha512, key, raw), case: :lower)
+    assert :ok = Commerce.HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+  end
+
+  defp qualify_delivery_dispute(dispute_id, payment, provider_id, outcome) do
+    require Ash.Query
+    previous = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      dispute_webhook(payment, provider_id, "pending", nil, key)
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_id)
+      disputed = Ash.get!(Commerce.PaystackDisputeCase, dispute_id, authorize?: false)
+      assert disputed.qualified_effect == :suspend
+
+      assert %{state: :suspended} =
+               Ash.get!(
+                 PlanRight,
+                 Ash.read_one!(
+                   Ash.Query.filter(
+                     PlanRight,
+                     payment_id == ^payment.id and component == :assessment
+                   ),
+                   authorize?: false
+                 ).id,
+                 authorize?: false
+               )
+
+      dispute_webhook(payment, provider_id, "resolved", "declined", key)
+      current = Ash.get!(Commerce.PaystackDisputeCase, dispute_id, authorize?: false)
+
+      receipt =
+        Ash.get!(Commerce.PaystackDisputeReceipt, current.last_receipt_id, authorize?: false)
+
+      authority =
+        proof(%{
+          scope: :paystack_dispute_terminal_qualification,
+          qualification: :controlled_terminal_fixture,
+          outcome: outcome,
+          payment_id: current.payment_id,
+          dispute_id: current.dispute_id,
+          receipt_id: receipt.id,
+          source: receipt.source,
+          provider_status: receipt.provider_status,
+          resolution: receipt.resolution,
+          component_scope: :payment,
+          effect_version: current.effect_version,
+          reconcile_version: current.reconcile_version
+        })
+
+      assert {:ok, _} =
+               Ash.update(
+                 current,
+                 %{
+                   outcome: outcome,
+                   evidence_receipt_id: receipt.id,
+                   component_scope: :payment,
+                   terminal_evidence: %{fields: authority.fields, signature: authority.signature}
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
+
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_id)
+    after
+      if previous,
+        do: Application.put_env(:new_you, :fixture_webhook_key, previous),
+        else: Application.delete_env(:new_you, :fixture_webhook_key)
+    end
+  end
+
+  defp delivery_history(recipient) do
+    AssessmentDeliveryHistory
+    |> Ash.Query.filter(recipient_id == ^recipient)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp external_delivery_fields(p, attempt, binding, raw, report, held, operation) do
+    %{
+      scope: :assessment_external_native_delivery_initial,
+      retention_class: :synthetic_minimum_history,
+      recipient_id: p.account_id,
+      purchase_id: held.purchase_id,
+      payment_id: held.payment_id,
+      right_id: held.id,
+      claim_id: held.claim_id,
+      attempt_id: attempt.id,
+      result_id: raw.id,
+      report_id: report.id,
+      operation_id: operation,
+      source_digest: raw.source_digest,
+      method_digest: raw.method_digest,
+      interpretation_digest: report.interpretation_digest,
+      language_digest: report.language_digest,
+      candidate_id: raw.candidate_id,
+      candidate_version: raw.candidate_version,
+      candidate_digest: raw.candidate_digest,
+      candidate_reviews: binding.reviews,
+      method_id: raw.method_id,
+      method_version: raw.method_version,
+      locale: raw.locale,
+      interpretation_id: report.interpretation_id,
+      language_version: report.language_version
+    }
   end
 
   defp complete_external_result(p, binding, entry, locale, count) do

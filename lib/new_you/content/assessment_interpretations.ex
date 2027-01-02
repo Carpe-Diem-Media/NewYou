@@ -263,6 +263,29 @@ if Mix.env() == :test do
 
     def current_external_locked(_, _, _, _), do: @denied
 
+    @doc """
+    Exact external delivery-only interpretation read. The owner has locked
+    the originally accepted row, original paid right and current recipient
+    authority; only the exact delivered/consumed marker admits history.
+    """
+    def current_external_delivery_locked(
+          %AssessmentResult{} = result,
+          %Attempt{} = row,
+          binding,
+          %{claim_id: claim} = right
+        ) do
+      with true <- Ash.DataLayer.in_transaction?(AssessmentInterpretation),
+           true <- same_accepted_result?(result, row, binding),
+           true <- not is_nil(row.claim_id) and row.claim_id == claim,
+           {:ok, ^binding} <- Publications.pinned_external_delivery(row, right) do
+        current_source_locked(result, {:external_delivery, row, binding, right})
+      else
+        _ -> @denied
+      end
+    end
+
+    def current_external_delivery_locked(_, _, _, _), do: @denied
+
     defp current_source_locked(result, source_scope) do
       with true <- Ash.DataLayer.in_transaction?(AssessmentInterpretation),
            {:ok, ctx} <- original(result.candidate_id, original_scope(source_scope)),
@@ -285,6 +308,7 @@ if Mix.env() == :test do
 
     defp original_scope(:neutral), do: :neutral
     defp original_scope({:external_recipient, _, _, _}), do: :external
+    defp original_scope({:external_delivery, _, _, _}), do: :external
 
     defp pinned_result_source(ctx, :neutral), do: current_original(ctx, :current, :neutral)
 
@@ -292,6 +316,16 @@ if Mix.env() == :test do
       with true <-
              ctx.candidate.id == row.candidate_id and ctx.candidate.author_id == row.author_id,
            {:ok, ^binding} <- Publications.pinned_external_attempt(row, right) do
+        :ok
+      else
+        _ -> @denied
+      end
+    end
+
+    defp pinned_result_source(ctx, {:external_delivery, row, binding, right}) do
+      with true <-
+             ctx.candidate.id == row.candidate_id and ctx.candidate.author_id == row.author_id,
+           {:ok, ^binding} <- Publications.pinned_external_delivery(row, right) do
         :ok
       else
         _ -> @denied

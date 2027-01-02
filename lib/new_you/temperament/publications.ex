@@ -95,6 +95,19 @@ if Mix.env() == :test do
     def pinned_external_attempt(_, _), do: @denied
 
     @doc """
+    Dedicated external delivery-only source pin. Consumed source is not
+    admitted by ordinary external attempt operations; only exact persisted
+    delivered marker and original receipt support historical delivery reads.
+    """
+    def pinned_external_delivery(%Attempt{} = row, right) do
+      if ExternalAssessmentParticipant.same_attempt_right?(row, right),
+        do: pinned_source(row, {:external_delivery, row, right}),
+        else: @denied
+    end
+
+    def pinned_external_delivery(_, _), do: @denied
+
+    @doc """
     Internal Content owner source pin for the distinct external fictional
     interpretation approval lane. Caller separately verifies exact original
     role-bound authority; no participant eligibility or generic source route.
@@ -152,6 +165,9 @@ if Mix.env() == :test do
 
     defp source_allowed?(candidate, binding, {:external, right, locale}),
       do: ExternalAssessmentParticipant.allowed?(candidate, binding, right, locale)
+
+    defp source_allowed?(candidate, binding, {:external_delivery, row, right}),
+      do: ExternalAssessmentParticipant.delivery_allowed?(candidate, binding, row, right)
 
     defp source_allowed?(_, _, _), do: false
 
