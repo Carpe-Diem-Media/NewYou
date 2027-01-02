@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capability_id": "temperament.assessment_candidates",
-  "purpose": "Record exact synthetic Assessment candidates, independent decisions, bilingual activation, current eligibility and restrictions in TEST.",
+  "purpose": "Record exact synthetic Assessment candidates, independent decisions, bilingual activation, current eligibility and restrictions in TEST. Also records the inert owner-level pinned equal-unit calculation contract; no native method publication or activation.",
   "implementing_tickets": [
     "WELL-328",
     "WELL-330",
@@ -15,11 +15,12 @@
     "WELL-403",
     "WELL-437",
     "WELL-395",
-    "WELL-580"
+    "WELL-580",
+    "WELL-362"
   ],
   "implementation_revision": {
-    "git_sha": "1c3e684ebaa3eced3490aac01dd56fe31beb4087",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed. WELL-403 also adds synthetic TEST regression proof for version-bound 25- and 37-question denominators, all four exact unreduced shares and unresolved ties; the historical version is not reinterpreted by a later larger version. No native method, participant or runtime behavior is added."
+    "git_sha": "3688fba5cdc934db2ea6687521d17b1b3f200d3a",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization. WELL-395 projects only the known TEST outcome for the exact admission, never delivery. WELL-580 refines only the TEST withdrawal marker oracle: exact verified withdrawn bilingual form inventory and opaque intent shape permit removal of only the two inert comparison value byte ranges. No admission, access, disclosure or production behaviour is changed. WELL-403 also adds synthetic TEST regression proof for version-bound 25- and 37-question denominators, all four exact unreduced shares and unresolved ties; the historical version is not reinterpreted by a later larger version. No native method, participant or runtime behavior is added. WELL-362 introduces a distinct internal pure semantic-input score_pinned/3, present in ordinary source but with no participant caller, method content, activation or persistence. It validates exact closed bounded equal-unit mapping and both expected/supplied owner bindings before calculation; shares the neutral count, rank and fraction mechanics without changing the neutral validator. Exact 25/37 mathematical fixtures remain fictional. Partial VS-04-T01 source preparation, not AC076 full approved-method proof or WELL-363 authority."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -315,7 +316,7 @@
       "id": "unit_scoring",
       "path": "lib/new_you/temperament/unit_scoring.ex",
       "symbol": "def score(",
-      "sha256": "8adb767107a51974aee9df3511359a4d78a47c9e03d2cb344a3af87f8dbdc09a"
+      "sha256": "e74a95e137f26ffeb07edb0dbaafb68aad12f3f31ba51c7f06b2631a6b30b013"
     },
     {
       "id": "unit_scoring_tests",
@@ -400,6 +401,18 @@
       "path": "test/new_you/audit/assessment_observation_test.exs",
       "symbol": "only successful explicit absence means pending",
       "sha256": "6ff438c8bc5df71d5b4aca877a85d2e88bc4e352e88876c697fd7b0781f10f24"
+    },
+    {
+      "id": "pinned_unit_scoring",
+      "path": "lib/new_you/temperament/unit_scoring.ex",
+      "symbol": "def score_pinned(",
+      "sha256": "e74a95e137f26ffeb07edb0dbaafb68aad12f3f31ba51c7f06b2631a6b30b013"
+    },
+    {
+      "id": "pinned_unit_scoring_tests",
+      "path": "test/new_you/temperament/pinned_unit_scoring_test.exs",
+      "symbol": "versioned equal units produce exact mathematical shares",
+      "sha256": "02630f38609a6ed0c1283bdd531ebc42557f74dfef7deafe871b5e731fb96275"
     }
   ],
   "collaborating_domains": [
@@ -994,6 +1007,52 @@
         "assessment_draft",
         "wording_preview"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "score_pinned",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Closed bounded equal-unit semantic package: method id/version, four distinct axes, exact EN/AF source digests and four option-ID to axis mappings per scored question",
+        "Separately trusted expected package pin, saved revision, exact locale and source digest",
+        "Matching input binding plus list of stable question/option ID pairs"
+      ],
+      "returns": [
+        "{:ok, opaque UnitScoring.Result.t()} with exact distribution and calculation provenance via Result.project/1",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None; no lookup, write, telemetry, participant delivery or authority change."
+      ],
+      "caller_constraints": [
+        "The owner must establish independent immutable source and saved-input authority; structural/digest equality alone confers none. No participant route, job, live submission, method encoding or report availability. Reject unsupported weighted/future policies and duplicate/missing/foreign/malformed selections."
+      ],
+      "source_ids": [
+        "pinned_unit_scoring",
+        "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring.Result",
+      "function": "project",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Inert opaque calculation result from score_pinned/3"
+      ],
+      "returns": [
+        "Projection containing pin, revision, locale, source digest, four raw counts, unreduced exact fractions and unordered rank groups"
+      ],
+      "side_effects": [
+        "None; no selected input IDs or participant identity retained."
+      ],
+      "caller_constraints": [
+        "Not a permission check or accepted submission; no consumer exposure or release authority."
+      ],
+      "source_ids": [
+        "pinned_unit_scoring"
+      ]
     }
   ],
   "persistence": [
@@ -1115,6 +1174,14 @@
         "interface",
         "authority"
       ]
+    },
+    {
+      "summary": "The owner supplies an expected exact pin and saved-input binding separately from the proposed input. Validate each binding before equality, then hash the exact bounded semantic package; match its locale digest, collect one valid option per required question without duplicate flattening, and project counts, common-denominator fractions and unresolved rank groups. No actual method content or owner provenance is established by a caller's pin; no activation or participant caller.",
+      "source_ids": [
+        "pinned_unit_scoring",
+        "unit_scoring",
+        "pinned_unit_scoring_tests"
+      ]
     }
   ],
   "security_invariants": [
@@ -1149,6 +1216,13 @@
         "audit",
         "publication",
         "content"
+      ]
+    },
+    {
+      "summary": "Only fixed bounded data shapes are inspected before hashing or exact equality. Source/revision/locale/pin mismatch, unsupported policy and malformed or duplicate choices fail to one generic error. Result inspection is opaque and result projection excludes selected IDs. The ordinary compiled pure function confers no authority and has no runtime route, persisted effects or participant callers.",
+      "source_ids": [
+        "pinned_unit_scoring",
+        "pinned_unit_scoring_tests"
       ]
     }
   ],
@@ -1266,6 +1340,14 @@
         "submission_input",
         "complete_input_validator",
         "package"
+      ]
+    },
+    {
+      "summary": "Pinned and neutral unit scoring use the same internal count, rank and exact fraction mechanics. The neutral CandidatePackage validation and TEST-only callers remain closed and do not activate the new pure input contract.",
+      "source_ids": [
+        "package",
+        "unit_scoring",
+        "pinned_unit_scoring"
       ]
     }
   ],
@@ -1581,7 +1663,7 @@
         "AC081",
         "MG-333-03"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation. In the withdrawal-first ordering an in-memory copy of the actual response tests the raw intent-marker false positive, mixed visible content and admission-present negative; the original response remains unchanged and the protected preview must be empty.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer’s operation. In the withdrawal-first ordering an in-memory copy of the actual response tests the raw intent-marker false positive, mixed visible content and admission-present negative; the original response remains unchanged and the protected preview must be empty.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
@@ -1785,6 +1867,24 @@
         "observation_projection_test",
         "audit"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/pinned_unit_scoring_test.exs",
+      "cases": [
+        "versioned equal units produce exact mathematical shares and unresolved groups",
+        "old source and denominator remain pinned",
+        "exact semantic option identity",
+        "invalid selections fail",
+        "malformed or unsupported method",
+        "maximum permitted bounded inventory"
+      ],
+      "proves": "Independent fictional 25-, 37- and 36-unit arithmetic controls, EN/AF source-digest-bound calculation, choice order and semantic option mapping, exact historic binding, all four unreduced fractions, ties, bounded malformed/duplicate/wrong-version and wrong-source rejection, no answer IDs in result.",
+      "limits": "No real licensed method payload, private source file verification, approved exact methodology vector, psychometric parity, runtime authorization, personal result, persistence or report is asserted. Deterministic term digest compatibility beyond pinned toolchain is not certified.",
+      "source_ids": [
+        "pinned_unit_scoring",
+        "pinned_unit_scoring_tests",
+        "unit_scoring"
+      ]
     }
   ],
   "proof_limitations": [
@@ -1793,9 +1893,10 @@
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
     "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
     "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
-    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0–4, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
     "WELL-369 has no runtime caller. Its workflow is tested via a fictional dashboard test host; real role, durable change history, error recovery and publication remain WELL-364 concerns. Displayed option order is by stable ID for comparison only.",
-    "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt."
+    "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt.",
+    "WELL-362 scoped source preparation only. Owner-confirmed development permission does not turn a structural pin into qualified methodology authority; no proprietary questions/mappings enter Git. Actual private version and specialist approval, scoped purpose/Privacy/Locale/E02/P01, owner commit/recovery/report acceptance and release remain distinct. No output is wired into production or any participant route."
   ],
   "follow_up_tickets": []
 }
