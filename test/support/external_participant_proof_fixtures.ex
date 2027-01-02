@@ -8,6 +8,7 @@ defmodule NewYou.ExternalParticipantProofFixtures do
   alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
+
   alias NewYou.Temperament.{
     AssessmentAvailability,
     AssessmentDeliveryHistory,
@@ -20,8 +21,10 @@ defmodule NewYou.ExternalParticipantProofFixtures do
 
   import NewYou.CandidateFixtures
   import NewYou.ExternalAssessmentFixtures
+
   import NewYou.Proof.DeclarationFixtures,
     only: [rows: 2, contend: 2, contend: 3, contend_at_commit: 2, contend_at_commit: 3]
+
   import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
 
   require Ash.Query
